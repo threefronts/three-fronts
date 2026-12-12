@@ -40,7 +40,7 @@ Hijack/capture vehicles, hole-rebuild, power economy (new resource).
 |---|---|---|---|
 | 1 | Upgrade framework | high | M |
 | 2 | Stat upgrades: Hardened Rounds (Barracks, +15% dmg), Reactive Plating (Factory, +20% vehicle hp), Light-Armor Kits, Rangefinders (Tech Lab, +10% artillery/sniper range), Optics (Radar, +15% vision), Overdrive Engines (+10% vehicle speed); faction-flavoured prices | high | S |
-| 3 | Kill bounty (% of victim cost, higher for MEC) | high | S |
+| 3 | Kill bounty as an **unlockable perk**, not a base rule (user: it was a commander-point pick in Generals): research upgrade now, moves into the commander perk tree in Wave C | high | S |
 | 4 | Stances at a Command Post: Assault +15% dmg / Fortify −15% dmg taken, +10% bld hp / Recon +25% vision; 8 s switch | high | M |
 | 5 | Market (MEC black-market style): +$5/s passive, Smuggler Routes upgrade +$3/s, fragile raid target | high | S |
 | 6 | Commander rank points from kill value → small 6–9 node perk tree | high | M–L |
