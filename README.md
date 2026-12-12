@@ -26,9 +26,6 @@ All art is procedural. Sound is CC0 sampled audio in `public/sfx` (sources in `p
 ## Maps
 | Map | Size | Players | Biome |
 |---|---|---|---|
-| Skirmish Ridge | 192 | 2 | temperate hills |
-| Green Valley | 256 | up to 4 | temperate, lakes, hamlets, forests |
-| Iron City | 320 | up to 4 | urban: street grid, sidewalks, towers/apartments/shops/warehouses, power plants |
 | Skirmish Ridge | 336 | 2 | temperate hills |
 | Green Valley | 384 | up to 4 | temperate, lakes, hamlets, forests |
 | Iron City | 480 | up to 4 | urban |
