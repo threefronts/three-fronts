@@ -327,3 +327,15 @@ describe('heroes', () => {
     expect(findTarget(w, t)).toBeNull(); expect(validTarget(w, t, ph)).toBe(false); ph.firedT = w.time; expect(validTarget(w, t, ph)).toBe(true);
   });
 });
+
+describe('unit collision', () => {
+  it('tanks never end up inside each other', () => {
+    const w = mk('ridge'), [x, z] = [w.terrain.size / 2, w.terrain.size / 2];
+    const a = w.spawnUnit('tank', 0, x, z), b = w.spawnUnit('tank', 0, x + 0.4, z + 0.2), m = w.spawnUnit('tank', 0, x - 20, z);
+    w.orderMove([m], x + 20, z);
+    let min = 1e9;
+    for (let i = 0; i < 600; i++) { w.step(1 / 30); min = Math.min(min, Math.hypot(m.x - a.x, m.z - a.z), Math.hypot(m.x - b.x, m.z - b.z)); }
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(3);
+    expect(min).toBeGreaterThan(2.9);
+  });
+});

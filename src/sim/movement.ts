@@ -120,8 +120,28 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   } else if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
   else u.turret = u.heading;
 
-  if (!dest || u.garrison || u.deployT >= 0) { u.stuck = 0; return; }
+  if (!dest || u.garrison || u.deployT >= 0) {
+    u.stuck = 0;
+    if (!u.garrison && u.kind !== 'heli' && !isInf(u.kind)) {
+      const [sx, sz] = separation(w, u), nx = u.x + Math.min(0.5, sx * dt * 6), nz = u.z + Math.min(0.5, sz * dt * 6);
+      if ((sx || sz) && !w.nav.isBlocked(clsOf(u), nx, nz)) { u.x = nx; u.z = nz; }
+    }
+    return;
+  }
   move(w, u, dest, useField, dt, d.speed, d.turn);
+}
+
+const hullR = (w: World, u: Unit) => (isInf(u.kind) ? 1.3 : w.def(u.owner, u.kind).size * 0.75);
+
+// Overlap-weighted push away from neighbours; hull radius per unit so a tank (3.8 long) cannot sit inside another.
+function separation(w: World, u: Unit): [number, number] {
+  let sx = 0, sz = 0; const r = hullR(w, u), inf = isInf(u.kind);
+  w.hash.each<Unit>(u.x, u.z, r + 3.4, (e) => {
+    if (e === u || e.kind === 'heli' || !e.alive || (!inf && isInf(e.kind))) return;
+    const ex = u.x - e.x, ez = u.z - e.z, ed = Math.hypot(ex, ez), R = r + hullR(w, e);
+    if (ed < R && ed > 0.01) { const k = (R - ed) / ed; sx += ex * k; sz += ez * k; }
+  });
+  return [sx, sz];
 }
 
 function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: number, speed: number, turn: number) {
@@ -142,13 +162,8 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
     const slope = (w.terrain.heightAt(u.x + c * 2, u.z + s * 2) - u.y) / 2;
     spd *= clamp(1 - slope * 0.9, 0.45, 1.3);
   }
-  let sx = 0, sz = 0;
-  if (ground) w.hash.each<Unit>(u.x, u.z, 2.6, (e) => {
-    if (e === u || e.kind === 'heli' || !e.alive) return;
-    const ex = u.x - e.x, ez = u.z - e.z, ed = Math.hypot(ex, ez);
-    if (ed < 2.6 && ed > 0.01) { const k = (2.6 - ed) / 2.6 / ed; sx += ex * k; sz += ez * k; }
-  });
-  let nx = u.x + c * spd * dt + sx * dt * 3, nz = u.z + s * spd * dt + sz * dt * 3;
+  const [sx, sz] = ground ? separation(w, u) : [0, 0];
+  let nx = u.x + c * spd * dt + sx * dt * 6, nz = u.z + s * spd * dt + sz * dt * 6;
   const S = w.terrain.size; nx = clamp(nx, 3, S - 3); nz = clamp(nz, 3, S - 3);
   if (ground) {
     const inside = w.nav.isBlocked(cls, u.x, u.z);
