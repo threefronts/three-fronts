@@ -198,8 +198,10 @@ export class Stage {
     }
   }
 
-  private frameN = 0;
+  private frameN = 0; private resizePending = false;
   render(frameMs: number, now: number) {
+    // Resizing clears the canvas, so it must happen before drawing, never after.
+    if (this.resizePending) { this.resizePending = false; this.resize(); }
     // Shadows at half the frame rate: the shadow camera is texel-snapped, so static geometry doesn't shimmer and units move little in one frame.
     this.renderer.shadowMap.needsUpdate = (this.frameN++ & 1) === 0;
     const r = this.renderer, rt = this.rt, g = this.grade;
@@ -214,7 +216,7 @@ export class Stage {
       this.lastAdapt = now; const avg = this.ft.reduce((a, b) => a + b, 0) / this.ft.length;
       let r = this.ratio;
       if (avg > 21 && r > 0.55) r = Math.max(0.55, r * 0.88); else if (avg < 13.5 && r < this.targetRatio) r = Math.min(this.targetRatio, r * 1.08);
-      if (Math.abs(r - this.ratio) > 0.01) { this.ratio = r; this.resize(); }
+      if (Math.abs(r - this.ratio) > 0.01) { this.ratio = r; this.resizePending = true; }
     }
   }
 

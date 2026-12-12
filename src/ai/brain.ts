@@ -274,7 +274,7 @@ export class AIPlayer implements Ticker {
 
   private garrisonTask(own: Unit[]) {
     if (!this.def.garrison) return;
-    const w = this.w, squads = own.filter((u) => u.kind === 'squad');
+    const w = this.w, squads = own.filter((u) => u.kind === 'squad' || u.kind === 'rpg');
     for (const [id, t] of this.tasks) if (t.type === 'garrison') { const u = own.find((x) => x.id === id); if (u && !u.garrison && u.order.type !== 'garrison') this.tasks.delete(id); }
     const held = [...this.tasks.values()].filter((t) => t.type === 'garrison').length;
     if (held >= Math.max(1, Math.floor(squads.length * 0.4))) return;

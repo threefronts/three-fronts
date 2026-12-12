@@ -362,10 +362,10 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
         vObj = position; vPiv = aPiv; vTeam = aTeam; vAnim = aAnim; vMask = aMask; vPart = aPart;
         { float ph = aAnim.x, mv = aAnim.y;
         #if SOLDIER
-          if (aPart > 0.5 && aPart < 2.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), (aPart < 1.5 ? 1.0 : -1.0)*sin(ph)*0.65*mv);
-          else if (aPart > 2.5 && aPart < 3.5) transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), -sin(ph)*0.35*mv);
-          if (aPart > 3.5 && aPart < 4.5) { transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), 0.05*sin(ph)*mv - aAnim.w*0.12); transformed.x -= aAnim.w*0.05; }
-          if (aPart < 0.5 || aPart > 2.5) { transformed.y += abs(cos(ph))*0.07*mv + 0.012*sin(uTime*1.9 + aAnim.z*7.0 + ph); transformed.x += 0.08*mv*(position.y - 0.6); }
+          if (aPart > 0.5 && aPart < 2.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), (aPart < 1.5 ? 1.0 : -1.0)*sin(ph)*0.85*mv);
+          else if (aPart > 2.5 && aPart < 3.5) transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), -sin(ph)*0.5*mv);
+          if (aPart > 3.5 && aPart < 4.5) { float k = aAnim.w*aAnim.w; transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), 0.04*sin(ph)*mv + 0.12*mv - k*0.28 + (aAnim.w - k)*0.1); transformed.x -= k*0.09; }
+          if (aPart < 0.5 || aPart > 2.5) { transformed.y += abs(cos(ph))*0.1*mv + 0.012*sin(uTime*1.9 + aAnim.z*7.0 + ph); transformed.x += 0.14*mv*(position.y - 0.6) - aAnim.w*aAnim.w*0.04; }
         #else
           if (aPart > 4.5 && aPart < 5.5) { transformed.x -= aAnim.w*0.55; if (aTeam.a > 0.5) transformed.xy = rot2(transformed.xy, aPiv.xy, aAnim.y); }
           else if (aPart > 16.5) transformed.zy = aPiv.zy + (transformed.zy - aPiv.zy) * mix(0.22, 1.0, aAnim.w);

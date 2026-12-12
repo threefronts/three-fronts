@@ -51,7 +51,7 @@ export interface AiDef {
 export const DEFAULT_BALANCE = {
   tickRate: 30,
   cycle: { enabled: true, dayLength: 420, start: 0.1, nightVision: 0.5 },
-  supply: { stock: 10000, baseStock: 9000, capacity: 75, loadTime: 2.5, startTrucks: 0, dropRange: 6 },
+  supply: { stock: 15000, baseStock: 9000, capacity: 75, loadTime: 2.5, startTrucks: 0, dropRange: 6 },
   economy: { startMoney: 2500, hqIncome: 2, sellRefund: 0.5, hqValue: 800, repairRate: 0.04, repairRadius: 16 },
   build: { startSquads: 2, startBuilders: 1, gap: 2, workRange: 5, crewBonus: 0.6, repairRate: 30, repairCost: 0.1 },
   vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
