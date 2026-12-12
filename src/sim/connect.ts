@@ -53,7 +53,7 @@ export function unreachable(w: World, cls: 0 | 1 = 0) {
 }
 
 export function ensureConnected(w: World) {
-  for (let it = 0; it < 10; it++) {
+  for (let it = 0; it < 40; it++) {
     const { seen, lost } = unreachable(w, 0), NC = w.nav.nc;
     if (!lost.length) return;
     const [x, z] = lost[0]; let best = 1e9, bx = 0, bz = 0;

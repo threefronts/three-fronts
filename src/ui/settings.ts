@@ -9,15 +9,17 @@ export function saveQuality(q: Quality) { localStorage.setItem(KEY, q); subs.for
 export function onQuality(f: (q: Quality) => void) { subs.add(f); return () => subs.delete(f); }
 
 export type DayMode = 'cycle' | 'day' | 'night';
-export interface GameSettings { speed: number; daynight: DayMode }
+export interface GameSettings { speed: number; daynight: DayMode; money: number }
 export const SPEEDS = [0.75, 1, 1.5, 2];
+export const MONEY = [1000, 2500, 5000, 10000, 25000];
 const DAYS: DayMode[] = ['cycle', 'day', 'night'], GKEY = 'bf.game';
 
 export function gameSettings(q?: URLSearchParams): GameSettings {
   let s: Partial<GameSettings> = {};
   try { s = JSON.parse(localStorage.getItem(GKEY) ?? '{}'); } catch { /* ignore corrupt */ }
   const speed = +(q?.get('speed') ?? s.speed ?? 1), day = (q?.get('daynight') ?? s.daynight) as DayMode;
-  return { speed: SPEEDS.includes(speed) ? speed : 1, daynight: DAYS.includes(day) ? day : 'cycle' };
+  const money = +(q?.get('money') ?? s.money ?? 2500);
+  return { speed: SPEEDS.includes(speed) ? speed : 1, daynight: DAYS.includes(day) ? day : 'cycle', money: MONEY.includes(money) ? money : 2500 };
 }
 export function saveGameSettings(g: Partial<GameSettings>) { localStorage.setItem(GKEY, JSON.stringify({ ...gameSettings(), ...g })); }
 // Fixed day/night: the cycle is stretched so the sun stays parked at noon or midnight.

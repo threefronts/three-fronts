@@ -20,7 +20,7 @@ const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 export function showBootLoading() {
   const el = document.getElementById('screen')!;
   el.style.display = 'flex';
-  el.innerHTML = `<div class="card loading boot"><small class="lk">Battlefield</small><h1>STANDING BY</h1><div class="lbar"><i></i></div><div class="lstep">Preparing the front…</div></div>`;
+  el.innerHTML = `<div class="card loading boot"><small class="lk">Red Cell</small><h1>STANDING BY</h1><div class="lbar"><i></i></div><div class="lstep">Preparing the front…</div></div>`;
   const bar = el.querySelector('.lbar i') as HTMLElement, step = el.querySelector('.lstep') as HTMLElement;
   return {
     async set(p: number, text: string) { bar.style.width = `${Math.round(p * 100)}%`; step.textContent = text; await new Promise((f) => setTimeout(f, 0)); },

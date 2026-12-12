@@ -19,7 +19,7 @@ export function layout(r: LobbyResult): { specs: PlayerSpec[]; ai: { pid: number
 export function attractSetup(): LobbyResult {
   const map = getMap(BACKDROP), diff = pick<Difficulty>(['medium', 'hard']);
   return {
-    map: map.id, seed: 1 + ((Math.random() * 9000) | 0), quality: 'medium', speed: 1, daynight: 'cycle', spectate: true,
+    map: map.id, seed: 1 + ((Math.random() * 9000) | 0), quality: 'medium', speed: 1, daynight: 'cycle', money: 2500, spectate: true,
     seats: Array.from({ length: map.maxPlayers }, (_, i) => { const f = pick(FACTIONS); return { slot: i, kind: diff, team: i % 2, faction: f.id, sub: pick(f.subs).id }; }),
   };
 }

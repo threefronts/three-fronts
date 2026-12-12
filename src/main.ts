@@ -18,7 +18,7 @@ import { Spectate } from './ui/spectate';
 import { Director } from './ui/director';
 import { startAttract } from './ui/attract';
 import { layout, launch, takeLaunch, takeMenuFlag, backToMenu } from './ui/session';
-import { dayNightCycle, gameSettings, saveGameSettings, storedQuality } from './ui/settings';
+import { dayNightCycle, gameSettings, storedQuality } from './ui/settings';
 
 async function boot() {
   const q = new URLSearchParams(location.search), stored = takeLaunch(), toMenu = takeMenuFlag();
@@ -33,8 +33,8 @@ async function boot() {
   }
   const load = showLoading(menu); await load.set(0.08, 'Generating terrain and cities…');
 
-  const cfg = loadBalance(), { specs, ai } = layout(menu), cycleBase = { ...cfg.cycle };
-  cfg.cycle = dayNightCycle(cycleBase, menu.daynight);
+  const cfg = loadBalance(), { specs, ai } = layout(menu);
+  cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient();
   const firstSnap = new Promise<void>((r) => (client.onSnap = r));
   client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map }); client.send({ c: 'speed', v: menu.speed });
@@ -53,7 +53,6 @@ async function boot() {
     startBuild(t) { if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t; const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; } ctx.buildType = t; ctx.mode = 'build'; ctx.ghost = null; },
     pushCfg() { clearTimeout(pushT); pushT = window.setTimeout(() => client.setCfg(ctx.cfg), 80); },
     quit() { backToMenu(); },
-    setDayNight(m) { saveGameSettings({ daynight: m }); ctx.cfg.cycle = dayNightCycle(cycleBase, m); stage.cycle = ctx.cfg.cycle; ctx.pushCfg(); },
     menu(open = true) { hud.setMenu(open); },
   };
   stage.cycle = ctx.cfg.cycle;

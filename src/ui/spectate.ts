@@ -6,7 +6,7 @@ const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 // Spectator panel: per-player economy and army readout, time controls, camera director toggle, and the result screen.
 export class Spectate {
-  directed = true; private el = document.createElement('div'); private next = 0; private over = false;
+  directed = false; private el = document.createElement('div'); private next = 0; private over = false;
   constructor(private ctx: Ctx) {
     this.el.id = 'spec'; this.el.className = 'panel';
     document.getElementById('hud')!.appendChild(this.el);

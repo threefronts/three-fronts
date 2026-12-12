@@ -71,6 +71,8 @@ export class Controls {
     if (c.menuOpen) { if (k === 'escape') c.menu(false); return; }
     if (c.spectate) { if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2; if (k === 'escape') c.menu(true); return; }
     if (e.ctrlKey && k === 'a') { e.preventDefault(); c.sel = new Set(c.client.units.filter((u) => u.owner === c.me).map((u) => u.id)); c.selB = null; return; }
+    const gn = /^Digit(\d)$/.exec(e.code)?.[1];
+    if (gn !== undefined && !e.metaKey && (e.ctrlKey || e.altKey)) { e.preventDefault(); this.group(+gn, e.ctrlKey); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2;
     if (k === 'escape') { if (c.mode) { c.mode = null; c.carpet = null; c.ghost = null; } else c.menu(true); }
@@ -82,6 +84,17 @@ export class Controls {
     if (k === 'i') this.nextIdle();
     if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
     for (const kind of Object.keys(KEYS) as UnitKind[]) if (k === KEYS[kind]) c.client.send({ c: 'queue', pid: c.me, kind, bid: this.trainTarget() });
+  }
+
+  private groups = new Map<number, number[]>(); private groupN = -1; private groupT = 0;
+  private group(n: number, assign: boolean) {
+    const c = this.ctx, own = (id: number) => c.client.unitById.get(id)?.owner === c.me;
+    if (assign) { const ids = [...c.sel].filter(own); if (ids.length) { this.groups.set(n, ids); this.flash(`Group ${n} set · ${ids.length} units`); } return; }
+    const ids = (this.groups.get(n) ?? []).filter(own); this.groups.set(n, ids); if (!ids.length) return;
+    c.sel = new Set(ids); c.selB = null; this.ack('select');
+    const now = performance.now();
+    if (this.groupN === n && now - this.groupT < 400) { const us = ids.map((id) => c.client.unitById.get(id)!); c.stage.target.x = us.reduce((a, u) => a + u.x, 0) / us.length; c.stage.target.z = us.reduce((a, u) => a + u.z, 0) / us.length; }
+    this.groupN = n; this.groupT = now;
   }
 
   private idleIdx = 0;

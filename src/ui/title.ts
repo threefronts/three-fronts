@@ -13,7 +13,7 @@ export function showTitle(): Promise<void> {
   const el = document.getElementById('screen')!;
   el.style.display = 'flex';
   el.innerHTML = `<div class="title">
-    <div class="tmain"><h1>BATTLEFIELD</h1><p class="tag2">Slow-burn tactical warfare · three nations · one resource</p>
+    <div class="tmain"><h1>RED CELL</h1><p class="tag2">Slow-burn tactical warfare · three nations · one resource</p>
       <div class="tfac">${FACTIONS.map((f) => `<span class="fc fc-${f.id}"><b>${f.short}</b>${f.name}</span>`).join('')}</div>
       <nav><button class="cta" data-a="play"><span>SKIRMISH</span></button><button class="ghost" data-a="controls">FIELD MANUAL</button><button class="ghost" data-a="settings">SETTINGS</button></nav>
       <div class="tpanel" hidden></div></div>

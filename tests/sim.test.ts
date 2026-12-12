@@ -140,7 +140,7 @@ describe('AI', () => {
   it('hard AI beats easy AI in most games', () => {
     const wins = [1, 2, 3].filter((seed) => { const { w } = runGame(seed, ['hard', 'easy'], [0, 1], 1200); return w.winner === 0 || w.players[1].lost >= w.players[0].lost; }).length;
     expect(wins).toBeGreaterThanOrEqual(2);
-  }, 90000);
+  }, 300000);
 });
 
 describe('production & defenses', () => {

@@ -7,7 +7,6 @@ import type { Sfx } from '../render/audio';
 import type { Stage } from '../render/stage';
 import type { WorldView } from '../render/worldView';
 import type { Controls } from './input';
-import type { DayMode } from './settings';
 
 export type Mode = null | 'attackMove' | 'barrage' | 'carpet' | 'markA' | 'markD' | 'build';
 export interface DebugState { showAI: boolean; showRange: boolean; showPerf: boolean; clickSpawn: boolean; spawnKind: UnitKind; spawnN: number; spawnOwner: number; showHeight: boolean }
@@ -18,7 +17,7 @@ export interface Ctx {
   debug: DebugState; pings: { x: number; z: number; t: number; c: string }[];
   buildType: BuildingType | null; ghost: PlaceResult | null; buildRot: boolean;
   box: { x0: number; y0: number; x1: number; y1: number } | null; carpet: { x: number; z: number } | null;
-  pushCfg(): void; quit(): void; setDayNight(m: DayMode): void; startBuild(t: BuildingType): void; menu(open?: boolean): void;
+  pushCfg(): void; quit(): void; startBuild(t: BuildingType): void; menu(open?: boolean): void;
 }
 export const unitDef = (c: Ctx, kind: UnitKind, pid = c.me) => { const e = c.client.setup[pid]?.eff; return e ? unitDefFor(c.cfg, e, kind) : c.cfg.units[kind]; };
 export const costMult = (c: Ctx, pid = c.me) => c.client.setup[pid]?.eff;

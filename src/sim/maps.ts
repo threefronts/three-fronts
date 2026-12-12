@@ -44,11 +44,14 @@ const RAW: MapDef[] = [
     rivers: [[[86, -10], [80, 40], [92, 86], [84, 130], [88, 182]]], fords: [[86, 63], [88, 110]],
     points: [['rig', 60, 86], ['rig', 112, 86], ['rig', 86, 150], ['supply', 60, 40], ['supply', 112, 132]] },
 ];
-// Maps are authored at base scale and played 25% larger: more room to manoeuvre, slower first contact.
-const SCALE = 1.5;
-const sc2 = ([x, z]: [number, number]) => [x * SCALE, z * SCALE] as [number, number];
-export const MAPS: MapDef[] = RAW.map((m) => ({ ...m, size: m.size * SCALE, slots: m.slots.map(sc2), points: m.points.map(([k, x, z]) => [k, x * SCALE, z * SCALE] as [PointKind, number, number]),
-  rivers: m.rivers?.map((r) => r.map(sc2)), fords: m.fords?.map(sc2), plateaus: m.plateaus?.map(([x, z, r, h]) => [x * SCALE, z * SCALE, r * SCALE, h] as [number, number, number, number]) }));
+// Maps are authored at base scale and played 70% larger: more room to manoeuvre, slower first contact.
+const SCALE = 1.7;
+const rescale = (m: MapDef): MapDef => {
+  const k = Math.round(m.size * SCALE / 8) * 8 / m.size, sc2 = ([x, z]: [number, number]) => [x * k, z * k] as [number, number];
+  return { ...m, size: m.size * k, slots: m.slots.map(sc2), points: m.points.map(([p, x, z]) => [p, x * k, z * k] as [PointKind, number, number]),
+    rivers: m.rivers?.map((r) => r.map(sc2)), fords: m.fords?.map(sc2), plateaus: m.plateaus?.map(([x, z, r, h]) => [x * k, z * k, r * k, h] as [number, number, number, number]) };
+};
+export const MAPS: MapDef[] = RAW.map(rescale);
 export function baseSupply(def: MapDef, i: number): [number, number] {
   const [bx, bz] = def.slots[i], m = def.size / 2, dx = m - bx, dz = m - bz, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 1 : -1;
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
@@ -57,13 +60,14 @@ export const getMap = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[1];
 export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden);
 export const BACKDROP = 'ford';
 
+const BASE_FLAT = [46, 80];
 export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water = 2.4): Terrain {
   const t = new Terrain(def.size, water), S = def.size, N = t.n;
   const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm, can = makeNoise(seed + 5).fbm;
   const bases = def.slots.slice(0, nPlayers), flats: [string, number, number][] = [...def.points, ...bases.map((_, i) => ['supply', ...baseSupply(def, i)] as [string, number, number])];
   const dry = (x: number, z: number) => {
     let d = 0;
-    for (const [bx, bz] of bases) d = Math.max(d, 1 - smooth(30, 52, Math.hypot(x - bx, z - bz)));
+    for (const [bx, bz] of bases) d = Math.max(d, 1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.hypot(x - bx, z - bz)));
     for (const [, px, pz] of flats) d = Math.max(d, 1 - smooth(9, 21, Math.hypot(x - px, z - pz)));
     return d;
   };
@@ -82,7 +86,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     for (const [px, pz, pr, ph] of def.plateaus ?? []) h += (ph - h) * (1 - smooth(pr * 0.4, pr, Math.hypot(x - px, z - pz)));
     const edge = Math.min(x, z, S - x, S - z);
     h += (1 - smooth(0, 10, edge)) * (def.biome === 'urban' ? 3 : 7);
-    for (const [bx, bz] of bases) h += (7 - h) * (1 - smooth(30, 52, Math.hypot(x - bx, z - bz)));
+    for (const [bx, bz] of bases) h += (7 - h) * (1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.hypot(x - bx, z - bz)));
     t.h[j * N + i] = h;
   }
   for (const [, px, pz] of flats) {

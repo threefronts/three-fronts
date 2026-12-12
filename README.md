@@ -1,4 +1,4 @@
-# Battlefield
+# Red Cell
 
 Slow-paced isometric RTS (Generals-flavoured): squads, tanks, howitzers, helicopters, artillery barrage and carpet bombing, destructible terrain and buildings, garrisons, king-of-the-hill oil rigs, team-aware AI. One resource: money.
 
@@ -21,7 +21,7 @@ npm run sim -- --ai hard,medium,hard,medium --map city
 | UI | `src/ui` | DOM HUD, 2D overlay (bars, range viewshed, markers), rotating minimap. |
 | Debug/balance | `src/debug/panel.ts` | **F2**: live balance editing (every number in `config.ts`, saved to localStorage, hot-pushed to the worker), time scale/pause, quality/DRS, perf graph, click-to-spawn, AI difficulty switching, AI-intent + range overlays. `window.__game` exposes everything for the console. |
 
-All art is procedural. Sound is CC0 sampled audio in `public/sfx` (sources in `public/sfx/CREDITS.md`); no voice lines.
+Unit, building and command icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0), by Lorc, Delapouite and contributors. Scene art is procedural. Sound is CC0 sampled audio in `public/sfx` (sources in `public/sfx/CREDITS.md`); no voice lines.
 
 ## Maps
 | Map | Size | Players | Biome |

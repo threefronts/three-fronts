@@ -68,7 +68,7 @@ type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export class WorldView {
-  noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Mesh; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
+  noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private spin: number[] = []; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
   bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation;
@@ -88,14 +88,19 @@ export class WorldView {
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     SHARED.terrain = this.tex;
 
-    const pos = new Float32Array(N * N * 3); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 3; pos[o] = i; pos[o + 2] = j; }
-    const idx = new Uint32Array((N - 1) * (N - 1) * 6); let k = 0;
-    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.set([a, c, b, b, c, d], k); k += 6; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     this.city = bakeCity(client.mapName, client.seed, client.players.length, SIZE); const blank = blankTex();
-    this.terrain = new THREE.Mesh(g, withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank)));
-    this.terrain.customDepthMaterial = terrainDepthMaterial(this.tex, SIZE);
-    this.terrain.receiveShadow = true; this.terrain.castShadow = true; this.terrain.frustumCulled = false; stage.scene.add(this.terrain);
+    const tm = withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank)), dm = terrainDepthMaterial(this.tex, SIZE);
+    this.terrain = new THREE.Group();
+    const T = 48;
+    for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {
+      const w = Math.min(T, SIZE - tx), d = Math.min(T, SIZE - tz), W = w + 1, pos = new Float32Array(W * (d + 1) * 3), idx = new Uint32Array(w * d * 6); let k = 0;
+      for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const o = (j * W + i) * 3; pos[o] = tx + i; pos[o + 2] = tz + j; }
+      for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * W + i, b = a + 1, c = a + W, e = c + 1; idx.set([a, c, b, b, c, e], k); k += 6; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, -40, tz), new THREE.Vector3(tx + w, 90, tz + d)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, tm); m.customDepthMaterial = dm; m.receiveShadow = true; m.castShadow = true; this.terrain.add(m);
+    }
+    stage.scene.add(this.terrain);
 
     this.waterMat = waterMaterial(this.noise, this.tex, 2.4, SIZE);
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2).translate(SIZE / 2, 2.4, SIZE / 2), this.waterMat);

@@ -3,7 +3,7 @@ import { BUILD_KEYS, KEYS, UNIT_NAMES, costMult, factionOf, nameOf, unitDef, typ
 import { daylight } from '../sim/daycycle';
 import { ICONS } from './icons';
 import { cselect } from './select';
-import { SPEEDS, gameSettings, saveGameSettings, saveQuality, type DayMode } from './settings';
+import { saveQuality } from './settings';
 import type { Quality } from '../render/stage';
 import { BUILDABLE, BUILD_REQUIRES, DEFENSES, FACTION_ONLY, POWER_REQUIRES, UNIT_REQUIRES, isInf, sellValue, type BuildingType } from '../sim/config';
 
@@ -45,19 +45,19 @@ export class Hud {
     g('ovw').onclick = (e) => { const o = (e.target as HTMLElement).closest('button')?.dataset.o; if (o === 'hq') ctx.controls?.centerBase(); else if (o === 'idle') ctx.controls?.nextIdle(); else if (o === 'army') ctx.controls?.selectArmy(); };
     g('queue').onclick = (e) => { const s = (e.target as HTMLElement).closest('[data-bid]') as HTMLElement | null; if (s) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: +s.dataset.bid!, index: +s.dataset.i! }); };
     this.mmCanvas = g('mm').querySelector('canvas')!; this.graph = this.perf.querySelector('canvas')!;
-    const prod = g('prod'); let cur = 'power';
+    const prod = g('prod'); let cur = 'power', host: HTMLElement = prod;
     const reg = (el: HTMLElement) => { const l = this.grp.get(cur) ?? []; l.push(el); this.grp.set(cur, l); }, btn = (id: string, name: string, key: string, icon: string, fn: () => void, cd = false) => {
       const b = document.createElement('button');
       b.innerHTML = `${ICONS[icon]}<div class="n"><span class="ln">${name}</span><span class="sn">${SHORT[icon] ?? name}</span></div><div class="c"></div><span class="k">${key}</span><span class="q"></span>${cd ? '<div class="cd"></div>' : ''}`;
-      b.onclick = fn; b.oncontextmenu = (e) => { e.preventDefault(); const tb = this.trainBuilding(); if (tb && ctx.cfg.units[id as UnitKind]) { const i = tb.queue.map((q) => q.kind).lastIndexOf(id as UnitKind); if (i >= 0) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: tb.id, index: i }); } }; b.onmouseenter = () => { this.tipBtn = b; this.tip(id, b); }; b.onmouseleave = () => { this.tipBtn = null; this.tipEl.style.display = 'none'; }; prod.appendChild(b); this.btns.set(id, b); reg(b);
+      b.onclick = fn; b.oncontextmenu = (e) => { e.preventDefault(); const tb = this.trainBuilding(); if (tb && ctx.cfg.units[id as UnitKind]) { const i = tb.queue.map((q) => q.kind).lastIndexOf(id as UnitKind); if (i >= 0) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: tb.id, index: i }); } }; b.onmouseenter = () => { this.tipBtn = b; this.tip(id, b); }; b.onmouseleave = () => { this.tipBtn = null; this.tipEl.style.display = 'none'; }; host.appendChild(b); this.btns.set(id, b); if (host === prod) reg(b);
     }, sep = () => { prod.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); reg(prod.lastElementChild as HTMLElement); };
     prod.insertAdjacentHTML('beforeend', '<div class="dh">Select a <b>building</b> to train units there · select a <b>builder</b> to construct</div>'); this.grp.set('none', [prod.lastElementChild as HTMLElement]);
-    cur = 'build'; for (const t of BUILDABLE) btn(t, nameOf(ctx, t), DEFENSES.includes(t) ? '0' : Object.keys(BUILD_KEYS).find((k) => BUILD_KEYS[k] === t)!, t, () => ctx.startBuild(t));
-    sep(); cur = 'train';
+    cur = 'build'; host = document.createElement('div'); host.className = 'bgrid'; prod.appendChild(host); reg(host);
+    for (const t of BUILDABLE) btn(t, nameOf(ctx, t), DEFENSES.includes(t) ? '0' : Object.keys(BUILD_KEYS).find((k) => BUILD_KEYS[k] === t)!, t, () => ctx.startBuild(t));
+    host = prod; sep(); cur = 'train';
     for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) btn(k, nameOf(ctx, k), KEYS[k].toUpperCase(), k, () => ctx.client.send({ c: 'queue', pid: ctx.me, kind: k, bid: this.trainBuilding()?.id }));
-    sep(); cur = 'power';
+    sep(); cur = 'power'; host = document.createElement('div'); host.className = 'bgrid'; prod.appendChild(host); reg(host);
     btn('barrage', 'Barrage', 'R', 'barrage', () => (ctx.mode = 'barrage'), true); btn('carpet', 'Carpet Bomb', 'T', 'carpet', () => (ctx.mode = 'carpet'), true);
-    sep();
     btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
   }
 
@@ -174,15 +174,13 @@ export class Hud {
     const fac = factionOf(c), t = `${Math.floor(cl.time / 60)}:${Math.floor(cl.time % 60).toString().padStart(2, '0')}`;
     el.innerHTML = `<div class="pmenu"><div class="ph"><span class="tag">${fac?.short ?? ''}</span><div><h2>Operations Paused</h2><small>${cl.mapName} · ${fac?.name ?? ''} · ${t}</small></div></div>
       <button class="cta" data-a="resume"><span>RESUME</span></button>
-      <div class="opts"><div><label>Graphics</label><div id="mq"></div></div><div><label>Game speed</label><div id="ms"></div></div><div><label>Day / night</label><div id="md"></div></div><div><label>Sound</label><div id="mv"></div></div></div>
-      <div class="keys"><div><kbd>LMB</kbd> select / box</div><div><kbd>RMB</kbd> move · attack · garrison</div><div><kbd>A</kbd> attack-move</div><div><kbd>S</kbd> stop</div><div><kbd>Q</kbd>/<kbd>E</kbd> rotate camera</div><div><kbd>Space</kbd> jump to HQ</div><div><kbd>1-4</kbd> <kbd>G</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>O</kbd> train</div><div><kbd>5-0</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>F</kbd> <kbd>L</kbd> construct</div><div><kbd>R</kbd> barrage · <kbd>T</kbd> carpet</div><div><kbd>Z</kbd>/<kbd>X</kbd> ping allies</div>${fac?.id === 'militia' ? '<div><kbd>N</kbd> tunnel</div><div><kbd>U</kbd> unload tunnels</div>' : ''}<div><kbd>RMB</kbd> on building: rally</div><div><kbd>Esc</kbd> menu</div></div>
+      <div class="opts"><div><label>Graphics</label><div id="mq"></div></div><div><label>Sound</label><div id="mv"></div></div></div>
+      <div class="keys"><div><kbd>LMB</kbd> select / box</div><div><kbd>RMB</kbd> move · attack · garrison</div><div><kbd>A</kbd> attack-move</div><div><kbd>S</kbd> stop</div><div><kbd>Q</kbd>/<kbd>E</kbd> rotate camera</div><div><kbd>Space</kbd> jump to HQ</div><div><kbd>1-4</kbd> <kbd>G</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>O</kbd> train</div><div><kbd>5-0</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>F</kbd> <kbd>L</kbd> construct</div><div><kbd>R</kbd> barrage · <kbd>T</kbd> carpet</div><div><kbd>Z</kbd>/<kbd>X</kbd> ping allies</div><div><kbd>Ctrl</kbd>+<kbd>1-9</kbd> set group</div><div><kbd>Alt</kbd>+<kbd>1-9</kbd> recall group</div>${fac?.id === 'militia' ? '<div><kbd>N</kbd> tunnel</div><div><kbd>U</kbd> unload tunnels</div>' : ''}<div><kbd>RMB</kbd> on building: rally</div><div><kbd>Esc</kbd> menu</div></div>
       <button class="ghost danger" data-a="quit">ABANDON MISSION</button></div>`;
-    const mq = el.querySelector('#mq')!, ms = el.querySelector('#ms')!;
+    const mq = el.querySelector('#mq')!;
     const dq = () => mq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), c.stage.quality, (v) => { c.stage.setQuality(v as Quality); saveQuality(v as Quality); dq(); }));
-    let sp = cl.speed; const ds = () => ms.replaceChildren(cselect(SPEEDS.map((v) => ({ v: String(v), l: `×${v}` })), String(sp), (v) => { sp = +v; cl.send({ c: 'speed', v: sp }); saveGameSettings({ speed: sp }); ds(); }));
-    const md = el.querySelector('#md')!, dd = () => md.replaceChildren(cselect([['cycle', 'Day / night cycle'], ['day', 'Always day'], ['night', 'Always night']].map(([v, l]) => ({ v, l })), gameSettings().daynight, (v) => { c.setDayNight(v as DayMode); dd(); }));
     const mv = el.querySelector('#mv')!, dv = () => mv.replaceChildren(cselect([['0', 'Off'], ['0.35', 'Low'], ['0.7', 'Medium'], ['1', 'High']].map(([v, l]) => ({ v, l })), String(c.sfx.volume), (v) => { c.sfx.setVolume(+v); dv(); }));
-    dq(); ds(); dd(); dv();
+    dq(); dv();
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => (b.dataset.a === 'quit' ? (b.classList.contains('arm') ? c.quit() : (b.classList.add('arm'), (b.textContent = 'CLICK AGAIN TO CONFIRM'))) : this.setMenu(false))));
     el.classList.add('on');
   }

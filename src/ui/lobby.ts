@@ -5,11 +5,11 @@ import { PLAYER_COLORS } from '../sim/world';
 import type { Quality } from '../render/stage';
 import { renderPreview } from './preview';
 import { cselect } from './select';
-import { SPEEDS, saveQuality, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
+import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }
-export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; spectate?: boolean }
+export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan'];
@@ -30,34 +30,34 @@ const PRESETS: { name: string; apply: (s: Seat[]) => void }[] = [
 
 export function showLobby(): Promise<LobbyResult> {
   const el = document.getElementById('screen')!, q = new URLSearchParams(location.search);
-  const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? Math.floor(Math.random() * 9000 + 1)), seats: [] as Seat[], pick: 0 };
-  const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; };
+  const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? Math.floor(Math.random() * 9000 + 1)), seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
+  const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
   reset();
 
-  el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>BATTLEFIELD</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
+  el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>RED CELL</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
     <div class="lcols">
-      <section><h3>Battlefield</h3><div id="maps" class="mlist"></div></section>
-      <section><h3>Start positions</h3><div id="pv" class="pvbox"></div><div class="presets" id="presets"></div>
-        <div class="row" style="margin-top:10px"><div><label>Map seed</label><div class="seed"><input id="s" type="number" value="${st.seed}"><button id="dice" title="Random seed">⟳</button></div></div>
-        <div><label>Graphics</label><div id="q"></div></div></div>
-        <div class="row" style="margin-top:10px"><div><label>Game speed</label><div id="gs"></div></div><div><label>Day / night</label><div id="dn"></div></div></div></section>
-      <section><h3>Players</h3><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
+      <section><h3>Battlefield</h3><button id="mapcard" class="mapcard" title="Choose battlefield"></button></section>
+      <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
+      <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
     </div>
-    <div class="lfoot"><div class="lbtns"><button id="go" class="cta"><span>DEPLOY</span></button><button id="specai" class="ghost">SPECTATE AI BATTLE</button></div>
-    <div class="small"><kbd>LMB</kbd> select · <kbd>RMB</kbd> move / attack / garrison / capture · building selected + <kbd>RMB</kbd> rally point · <kbd>A</kbd> attack-move · <kbd>1</kbd>–<kbd>4</kbd> <kbd>G</kbd> train · <kbd>5</kbd>–<kbd>0</kbd> construct · <kbd>R</kbd> barrage · <kbd>T</kbd> carpet bomb · <kbd>Z</kbd>/<kbd>X</kbd> ping · <kbd>Esc</kbd> menu · <kbd>F2</kbd> debug</div></div></div>`;
+    <div class="lfoot"><div class="lbtns"><button id="go" class="cta"><span>DEPLOY</span></button></div>
+    <div class="small"><kbd>LMB</kbd> select · <kbd>RMB</kbd> move / attack / garrison / capture · building selected + <kbd>RMB</kbd> rally point · <kbd>A</kbd> attack-move · <kbd>1</kbd>–<kbd>4</kbd> <kbd>G</kbd> train · <kbd>5</kbd>–<kbd>0</kbd> construct · <kbd>R</kbd> barrage · <kbd>T</kbd> carpet bomb · <kbd>Z</kbd>/<kbd>X</kbd> ping · <kbd>Ctrl</kbd>+<kbd>1-9</kbd> set group / <kbd>Alt</kbd>+<kbd>1-9</kbd> recall · <kbd>Esc</kbd> menu · <kbd>F2</kbd> debug</div></div></div>
+    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose the map, seed and start positions.</p></div>
+      <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div><label>Map seed</label><div class="seed"><input id="s" type="number" value="${st.seed}"><button id="dice" title="Random seed">⟳</button></div></div></div>
+      <button id="mapok" class="cta"><span>CONFIRM MAP</span></button></div></div>`;
   el.style.display = 'flex';
   const $ = (id: string) => el.querySelector('#' + id) as HTMLInputElement;
 
   const mapsEl = $('maps'), cards = new Map<string, HTMLElement>();
   PUBLIC_MAPS.forEach((m, i) => {
     const c = document.createElement('button'); c.className = 'map';
-    c.innerHTML = `<div class="pv"></div><div class="mt"><b>${m.name}</b><small>${m.size}×${m.size} · ${m.maxPlayers} players · ${m.biome}</small><span>${m.desc}</span></div>`;
+    c.innerHTML = `<div class="pv"></div><div class="mt"><b>${m.name}</b><small>${m.maxPlayers} players · ${m.biome}</small><span>${m.desc}</span></div>`;
     c.onclick = () => { st.map = m.id; reset(); render(); }; mapsEl.appendChild(c); cards.set(m.id, c);
     setTimeout(() => (c.querySelector('.pv') as HTMLElement).appendChild(renderPreview(m, st.seed, 110)), 40 + i * 50);
   });
 
   const presets = $('presets');
-  PRESETS.forEach((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => { p.apply(st.seats); st.seats.forEach((s) => { if (s.slot >= getMap(st.map).maxPlayers) s.kind = 'closed'; }); render(); }; presets.appendChild(b); });
+  PRESETS.forEach((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => { p.apply(st.seats); st.seats.forEach((s) => { if (s.slot >= getMap(st.map).maxPlayers) s.kind = 'closed'; }); if (st.spectate) { st.was = 0; st.seats[0].kind = 'medium'; } render(); }; presets.appendChild(b); });
 
   let pvTimer = 0;
   const drawPreview = () => {
@@ -70,22 +70,29 @@ export function showLobby(): Promise<LobbyResult> {
       b.onclick = () => { st.pick = i; render(false); }; b.ondblclick = () => { setHuman(i); render(); };
       box.appendChild(b);
     });
+    const eye = document.createElement('button'); eye.className = 'spec-btn' + (st.spectate ? ' on' : ''); eye.textContent = '◉ Spectator'; eye.title = 'Watch without taking a start position';
+    eye.onclick = () => setSpectate(!st.spectate); box.appendChild(eye);
   };
   const setHuman = (slot: number) => {
-    const old = st.seats.find((s) => s.kind === 'human')!, to = st.seats[slot];
+    const old = st.seats.find((s) => s.kind === 'human'), to = st.seats[slot];
+    if (!old) { st.spectate = false; to.kind = 'human'; return; }
     if (old === to) return;
     old.kind = to.kind === 'closed' ? 'medium' : to.kind; to.kind = 'human';
   };
 
   const gs = gameSettings(q);
   const drawGame = () => {
+    $('mn').replaceChildren(cselect(MONEY.map((v) => ({ v: String(v), l: `$${v.toLocaleString('en-US')}` })), String(gs.money), (v) => { gs.money = +v; saveGameSettings({ money: gs.money }); drawGame(); }));
     $('gs').replaceChildren(cselect(SPEEDS.map((v) => ({ v: String(v), l: `×${v}` })), String(gs.speed), (v) => { gs.speed = +v; saveGameSettings({ speed: gs.speed }); drawGame(); }));
     $('dn').replaceChildren(cselect([['cycle', 'Day / night cycle'], ['day', 'Always day'], ['night', 'Always night']].map(([v, l]) => ({ v, l })), gs.daynight, (v) => { gs.daynight = v as DayMode; saveGameSettings({ daynight: gs.daynight }); drawGame(); }));
   };
   drawGame();
-  let quality: Quality = storedQuality() ?? 'high';
-  const drawQ = () => $('q').replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), quality, (v) => { quality = v as Quality; saveQuality(quality); drawQ(); }));
-  drawQ();
+  const quality: Quality = storedQuality() ?? 'high';
+  const setSpectate = (on: boolean) => {
+    if (on === st.spectate) return;
+    if (on) { const h = st.seats.find((s) => s.kind === 'human'); if (h) { st.was = h.slot; h.kind = 'medium'; } } else st.seats[st.was].kind = 'human';
+    st.spectate = on; render();
+  };
   const drawSeats = () => {
     const box = $('seats'), def = getMap(st.map); box.innerHTML = '';
     st.seats.forEach((s, i) => {
@@ -107,30 +114,44 @@ export function showLobby(): Promise<LobbyResult> {
       row.onclick = () => { if (st.pick !== i) { st.pick = i; render(false); } };
       box.appendChild(row);
     });
+    const sr = document.createElement('div'); sr.className = 'seat specrow';
+    sr.innerHTML = '<span class="dot">◉</span><b>Spectator</b>';
+    sr.append(cselect([{ v: 'off', l: 'Off · I play' }, { v: 'on', l: 'On · watch, no slot' }], st.spectate ? 'on' : 'off', (v) => setSpectate(v === 'on')));
+    box.appendChild(sr);
   };
   const drawDesc = () => {
     const s = st.seats[st.pick], f = getFaction(s.faction), sub = getSub(f, s.sub);
     $('fdesc').innerHTML = `<div class="fh"><span class="tag" style="--c:${hex(PLAYER_COLORS[st.pick % PLAYER_COLORS.length])}">${f.short}</span><b>${f.name}</b><small>Slot ${st.pick + 1}</small></div><span>${f.desc}</span><div class="fsub"><b>${sub.name}</b> — ${sub.desc}</div><div class="froster">${(['squad', 'rpg', 'tank', 'heli', f.defense] as const).map((k) => `<em>${f.names[k]}</em>`).join('')}</div>`;
   };
 
+  const mapcard = $('mapcard'), modal = $('mapmodal');
+  let cardKey = '';
+  const drawCard = () => {
+    const key = `${st.map}:${st.seed}`; if (key === cardKey) return; cardKey = key;
+    const def = getMap(st.map); mapcard.replaceChildren(renderPreview(def, st.seed, 300));
+    mapcard.insertAdjacentHTML('beforeend', `<div class="mt"><b>${def.name}</b><small>${def.maxPlayers} players · ${def.biome}</small><span>${def.desc}</span><em>CHANGE MAP</em></div>`);
+  };
+  const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeMaps(); } };
+  const closeMaps = () => { modal.classList.toggle('on', false); window.removeEventListener('keydown', onEsc, true); };
+  mapcard.onclick = () => { modal.classList.toggle('on', true); window.addEventListener('keydown', onEsc, true); };
+  $('mapok').onclick = closeMaps; modal.onmousedown = (e) => { if (e.target === modal) closeMaps(); };
+
   function render(preview = true) {
     cards.forEach((c, id) => c.classList.toggle('on', id === st.map));
     if (preview) drawPreview(); else el.querySelectorAll('.spot').forEach((b, i) => b.classList.toggle('pick', i === st.pick));
-    drawSeats(); drawDesc();
+    drawSeats(); drawDesc(); if (preview) drawCard();
+    $('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY';
   }
   $('dice').onclick = () => { $('s').value = String(Math.floor(Math.random() * 9000 + 1)); $('s').dispatchEvent(new Event('input')); };
-  $('s').oninput = () => { st.seed = +$('s').value || 1; clearTimeout(pvTimer); pvTimer = window.setTimeout(() => drawPreview(), 200); };
+  $('s').oninput = () => { st.seed = +$('s').value || 1; clearTimeout(pvTimer); pvTimer = window.setTimeout(() => { drawPreview(); drawCard(); }, 200); };
   render();
 
   return new Promise((res) => {
-    const go = (spectate: boolean) => {
-      const seats = st.seats.map((s) => (spectate && s.kind === 'human' ? { ...s, kind: 'medium' as SeatKind } : s));
-      if (new Set(seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { $('go').textContent = 'NEED AT LEAST TWO TEAMS'; setTimeout(() => ($('go').textContent = 'DEPLOY'), 1600); return; }
+    $('go').onclick = () => {
+      if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { $('go').textContent = 'NEED AT LEAST TWO TEAMS'; setTimeout(() => ($('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
-      res({ map: st.map, seed: st.seed, seats: seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, spectate });
+      res({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
     };
-    $('go').onclick = () => go(false);
-    $('specai').onclick = () => go(true);
   });
 }
 

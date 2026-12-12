@@ -1,6 +1,6 @@
 ---
 name: beta-tester
-description: Game beta tester for the Battlefield RTS. Plays and inspects the game (headless sims, Playwright screenshots, code reading) and reports concrete, prioritized findings on one focus area (visual fidelity, gameplay/UX/immersion, or bugs/balance). Reports only; never edits src/.
+description: Game beta tester for the Red Cell RTS. Plays and inspects the game (headless sims, Playwright screenshots, code reading) and reports concrete, prioritized findings on one focus area (visual fidelity, gameplay/UX/immersion, or bugs/balance). Reports only; never edits src/.
 tools: Read, Grep, Glob, Bash, Write
 ---
 

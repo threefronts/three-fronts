@@ -133,7 +133,7 @@ function loop() {
       lastPost = now;
       if (now - stepsT > 1000) { sps = steps * 1000 / (now - stepsT); steps = 0; stepsT = now; }
       const s = snapshot(w); const tr: Transferable[] = [s.units.buffer, s.wrecks.buffer, s.projs.buffer, s.binfo.buffer, s.points.buffer];
-      if (w.terrain.dirty && now - lastTerrain > 120) { s.terrain = packTerrain(w); w.terrain.dirty = false; lastTerrain = now; tr.push(s.terrain.buffer); }
+      if (w.terrain.dirty && now - lastTerrain > 120 * speed) { s.terrain = packTerrain(w); w.terrain.dirty = false; lastTerrain = now; tr.push(s.terrain.buffer); }
       postMessage(s, tr);
     }
   } else if (w && paused && now - lastPost > 100) { lastPost = now; const s = snapshot(w); postMessage(s, [s.units.buffer, s.wrecks.buffer, s.projs.buffer, s.binfo.buffer, s.points.buffer]); }
