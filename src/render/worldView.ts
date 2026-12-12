@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { SimClient, ViewUnit } from '../client/client';
 import { BTYPES } from '../client/protocol';
-import { buildingMaterial, ghostify, panelDepthMaterial, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
+import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
 import { cloneBalance } from '../sim/config';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import * as BM from './buildingModels';
 import { Vegetation } from './vegetation';
+import { PanelTiles } from './tiles';
 import type { ViewBuilding } from '../client/client';
 import * as M from './models';
 import type { Stage } from './stage';
@@ -63,13 +64,13 @@ const FACTION_PROPS: Record<string, Record<string, string[]>> = {
   militia: { hq: ['watchtower', 'flag', 'camo', 'sandbags'], barracks: ['watchtower', 'camo', 'sandbags', 'sandbags'] },
 };
 export interface Ghost { type: string; gx: number; gz: number; w: number; d: number; ok: boolean }
-type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pm: THREE.InstancedMesh; pA: THREE.InstancedBufferAttribute[]; roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }>; n: number; pn: number };
+type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan: PanelTiles; roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }>; n: number };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Mesh; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private spin: number[] = []; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
-  bMesh: THREE.InstancedMesh; pMesh: THREE.InstancedMesh; pAttr: THREE.InstancedBufferAttribute[] = []; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
+  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
@@ -107,11 +108,7 @@ export class WorldView {
     this.bTeam = att(4); this.bInfo = att(4); this.bBlk = att(4); this.bPc = att(3);
     bg.setAttribute('aTeam', this.bTeam); bg.setAttribute('aInfo', this.bInfo); bg.setAttribute('aBlk', this.bBlk); bg.setAttribute('aPc', this.bPc);
     this.bMesh = new THREE.InstancedMesh(bg, withFog(buildingMaterial(this.noise)), cap); this.bMesh.count = 0;
-    const pg = BM.facadePanel(), pcap = 30000, patt = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(pcap * n), n).setUsage(THREE.DynamicDrawUsage);
-    this.pAttr = [patt(4), patt(4), patt(4), patt(3), patt(1)];
-    ['aTeam', 'aInfo', 'aBlk', 'aPc', 'aFace'].forEach((n, i) => pg.setAttribute(n, this.pAttr[i]));
-    this.pMesh = new THREE.InstancedMesh(pg, withFog(buildingMaterial(this.noise, true)), pcap); this.pMesh.count = 0; this.pMesh.customDepthMaterial = panelDepthMaterial();
-    this.pMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.pMesh.castShadow = false; this.pMesh.receiveShadow = true; this.pMesh.frustumCulled = false; stage.scene.add(this.pMesh);
+    const pan = new PanelTiles(stage.scene, withFog(buildingMaterial(this.noise, true)), 0, BM.facadePanel(), BM.facadePanel(true));
     this.bMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.bMesh.castShadow = this.bMesh.receiveShadow = true; this.bMesh.frustumCulled = false; stage.scene.add(this.bMesh);
     this.apron = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), withFog(new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1 })), 400); this.apron.count = 0; this.apron.receiveShadow = true; this.apron.frustumCulled = false; stage.scene.add(this.apron);
     const ac = document.createElement('canvas'); ac.width = ac.height = 128; const ax = ac.getContext('2d')!; ax.filter = 'blur(12px)'; ax.fillStyle = 'rgba(0,0,0,0.75)'; ax.fillRect(34, 34, 60, 60);
@@ -162,7 +159,7 @@ export class WorldView {
       this.lampN = n;
     }
     this.veg = new Vegetation(stage, client);
-    this.main = { bm: this.bMesh, bA: [this.bTeam, this.bInfo, this.bBlk, this.bPc], pm: this.pMesh, pA: this.pAttr, roofs: this.roofs, n: 0, pn: 0 };
+    this.main = { bm: this.bMesh, bA: [this.bTeam, this.bInfo, this.bBlk, this.bPc], pan, roofs: this.roofs, n: 0 };
     this.ghost = this.makeGhostSink(stage.scene);
     stage.scene.fog = new THREE.FogExp2(0x6d8190, 0.0004);
   }
@@ -194,7 +191,7 @@ export class WorldView {
     if (++this.frame % 300 === 0) for (const [id, s] of this.us) if (this.frame - s.seen > 60) this.us.delete(id);
     if (c.terrainVersion !== this.lastTerrain) { this.lastTerrain = c.terrainVersion; this.tex.image.data = c.terrainTex; this.tex.needsUpdate = true; }
     this.waterMat.uniforms.uTime.value = now / 1000; this.waterMat.uniforms.uView.value.copy(this.stage.viewDir);
-    this.veg.update(now); updateFog(c.fog, c.fogN, c.fogVersion, c.size, dt);
+    this.veg.update(now); updateFog(c.fog, c.fogN, c.fogVersion, c.size, dt); this.main.pan.lod(this.stage.target.x, this.stage.target.z, this.stage.zoom * 0.5);
     if (c.buildings.some((b) => b.dirty)) this.rebuildBuildings();
 
     const cnt: Record<string, number> = {}; for (const k in this.I) cnt[k] = 0;
@@ -311,24 +308,22 @@ export class WorldView {
     const att = (cap: number, n: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
     const bg = new THREE.BoxGeometry(1, 1, 1), bA = [att(256, 4), att(256, 4), att(256, 4), att(256, 3)];
     ['aTeam', 'aInfo', 'aBlk', 'aPc'].forEach((n, i) => bg.setAttribute(n, bA[i]));
-    const pg = BM.facadePanel(), pA = [att(256, 4), att(256, 4), att(256, 4), att(256, 3), att(256, 1)];
-    ['aTeam', 'aInfo', 'aBlk', 'aPc', 'aFace'].forEach((n, i) => pg.setAttribute(n, pA[i]));
     const fin = (m: THREE.InstancedMesh) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 8; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
-    const bm = fin(new THREE.InstancedMesh(bg, g(buildingMaterial(this.noise)), 256)), pm = fin(new THREE.InstancedMesh(pg, g(buildingMaterial(this.noise, true)), 256));
+    const bm = fin(new THREE.InstancedMesh(bg, g(buildingMaterial(this.noise)), 256)), pan = new PanelTiles(scene, g(buildingMaterial(this.noise, true)), 8, BM.facadePanel(), BM.facadePanel(true));
     const rmat = g(roofMaterial(this.noise)), roofs: Sink['roofs'] = {};
     for (const [name, geo] of [['gable', BM.roofGable()], ['flat', BM.roofFlat()]] as const) {
       const gg = geo.clone(), ra = att(1, 4), ta = att(1, 4); gg.setAttribute('aTeam', ta); gg.setAttribute('aRoof', ra);
       if (!gg.getAttribute('aIn')) gg.setAttribute('aIn', new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count), 1));
       roofs[name] = { mesh: fin(new THREE.InstancedMesh(gg, rmat, 1)), team: ta, roof: ra, n: 0 };
     }
-    return { bm, bA, pm, pA, roofs, n: 0, pn: 0 };
+    return { bm, bA, pan, roofs, n: 0 };
   }
 
   setGhost(g: Ghost | null) {
     const key = g ? `${g.type}|${g.gx}|${g.gz}|${g.w}|${g.d}` : '';
     if (g) this.ghostOk = g.ok;
     if (key === this.ghostKey) return;
-    this.ghostKey = key; const S = this.ghost; S.n = 0; S.pn = 0; for (const r of Object.values(S.roofs)) r.n = 0;
+    this.ghostKey = key; const S = this.ghost; S.n = 0; S.pan.reset(); for (const r of Object.values(S.roofs)) r.n = 0;
     if (g) {
       const W = g.w, D = g.d, F = BAL.buildings[g.type as keyof typeof BAL.buildings]?.floors ?? 2, t = this.client.terrain;
       let sum = 0, k = 0; for (let j = 0; j <= D; j += D / 2) for (let i = 0; i <= W; i += W / 2) { sum += t.heightAt(g.gx + i * 2, g.gz + j * 2); k++; }
@@ -341,12 +336,12 @@ export class WorldView {
 
   private flush(S: Sink) {
     S.bm.count = S.n; S.bm.instanceMatrix.needsUpdate = true; for (const a of S.bA) a.needsUpdate = true;
-    S.pm.count = S.pn; S.pm.instanceMatrix.needsUpdate = true; for (const a of S.pA) a.needsUpdate = true;
+    S.pan.finish();
     for (const r of Object.values(S.roofs)) { r.mesh.count = r.n; r.mesh.instanceMatrix.needsUpdate = true; r.team.needsUpdate = r.roof.needsUpdate = true; }
   }
 
   private rebuildBuildings() {
-    const S = this.main; S.n = 0; S.pn = 0; for (const r of Object.values(S.roofs)) r.n = 0;
+    const S = this.main; S.n = 0; S.pan.reset(); for (const r of Object.values(S.roofs)) r.n = 0;
     const pn: Record<string, number> = {}; for (const k in this.props) pn[k] = 0;
     let an = 0, ac = 0; this.spin = []; this.heads = []; this.bldEm = [];
     for (const b of this.client.buildings) {
@@ -374,11 +369,10 @@ export class WorldView {
 
   private emitBuilding(b: ViewBuilding, S: Sink, pn: Record<string, number> | null) {
     const FH = 2.2, bm = S.bm, cap = bm.instanceMatrix.count, [ta, ia, ba, pa] = S.bA.map((a) => a.array as Float32Array);
-    const [pT, pI, pB, pP, pF] = S.pA.map((a) => a.array as Float32Array), pm = S.pm, pcap = pm.instanceMatrix.count;
     const st = this.style(b), ti = Math.max(0, BTYPES.indexOf((this.styleOf(b).facade ?? b.type) as never)), site = b.construct < 1, pcol = b.owner >= 0 ? this.team(b.owner) : null;
     const shown = site ? Math.max(1, Math.ceil(b.construct * b.floors)) : b.floors, W = b.w, D = b.d, F = b.floors;
     const al = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < W && j < D && k < F && b.alive[(j * W + i) * F + k] === 1;
-    let top = 0, n = S.n, pn0 = S.pn;
+    let top = 0, n = S.n;
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) for (let k = 0; k < shown; k++) {
       if (!al(i, j, k)) continue; if (k === F - 1) top++;
       if (n >= cap || (al(i - 1, j, k) && al(i + 1, j, k) && al(i, j - 1, k) && al(i, j + 1, k) && al(i, j, k - 1) && al(i, j, k + 1))) continue;
@@ -388,16 +382,10 @@ export class WorldView {
       ia[n * 4] = ti + (site ? 16 : 0); ia[n * 4 + 1] = b.dmg[idx] / 255; ia[n * 4 + 2] = k; ia[n * 4 + 3] = F;
       ba[n * 4] = i; ba[n * 4 + 1] = j; ba[n * 4 + 2] = W; ba[n * 4 + 3] = D;
       pa[n * 3] = pcol ? pcol[0] : 0; pa[n * 3 + 1] = pcol ? pcol[1] : 0; pa[n * 3 + 2] = pcol ? pcol[2] : 0;
-      if (!site) for (let f = 0; f < 4; f++) {
-        if (pn0 >= pcap || !(f === 0 ? j === D - 1 : f === 1 ? j === 0 : f === 2 ? i === W - 1 : i === 0)) continue;
-        pm.setMatrixAt(pn0, this.m); pF[pn0] = f;
-        for (let q = 0; q < 4; q++) { pT[pn0 * 4 + q] = ta[n * 4 + q]; pI[pn0 * 4 + q] = ia[n * 4 + q]; pB[pn0 * 4 + q] = ba[n * 4 + q]; }
-        for (let q = 0; q < 3; q++) pP[pn0 * 3 + q] = pa[n * 3 + q];
-        pn0++;
-      }
+      if (!site) for (let f = 0; f < 4; f++) if (f === 0 ? j === D - 1 : f === 1 ? j === 0 : f === 2 ? i === W - 1 : i === 0) S.pan.put(b.gx + (i + 0.5) * 2, b.gz + (j + 0.5) * 2, this.m, f, [ta, ia, ba, pa], n);
       n++;
     }
-    S.n = n; S.pn = pn0;
+    S.n = n;
     if (site && pn) this.bldEm.push(b.cx, b.baseY + shown * FH * 0.5, b.cz, 2, 5);
     if (site || top < W * D * 0.5) return;
     const d = this.styleOf(b), rt = S.roofs[d.roof === 'gable' || d.roof === 'metal' ? 'gable' : 'flat'];

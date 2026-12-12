@@ -44,8 +44,10 @@ export function startAttract(canvas: HTMLCanvasElement, prog: Progress = () => {
   };
 
   const restart = async () => {
-    busy = true; gl.classList.add('fade'); await wait(FADE_MS);
-    cl.worker.terminate(); clearScene(stage); await round();
+    busy = true; gl.classList.add('fade');
+    try { await wait(FADE_MS); cl.worker.terminate(); clearScene(stage); await round(); }
+    catch (e) { console.error('attract restart failed', e); }
+    finally { busy = false; gl.classList.remove('fade'); }
   };
 
   let last = performance.now();

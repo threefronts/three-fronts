@@ -147,7 +147,7 @@ export class Sfx {
           if (e.team === team) this.cue('complete', 1, 0.9, 'captured', 6000);
           else this.cue('alert', 1, 1.2, 'captured', 6000);
           break;
-        case 'incoming': if (!myTeam(e.owner)) { this.cue('whistle'); this.cue('alert', 1, 1, 'incoming', 8000); } break;
+        case 'incoming': if (!myTeam(e.owner)) { this.at('whistle', e.x, e.z); this.cue('alert', 1, 1, 'incoming', 8000); } break;
         case 'cash': if (myTeam(e.owner)) this.at('cash', e.x, e.z); break;
         case 'tunnel': this.at('rumble', e.x, e.z, 0.6, 1, 'tunnel', 250); break;
         case 'promote': if (e.owner === me) this.cue('complete', 1, 1.25, 'promote', 5000); break;

@@ -161,15 +161,15 @@ export const palm = () => {
 export const merge = mergeGeometries;
 
 type Anch = [number, number];
-export function facadePanel() {
+export function facadePanel(lo = false) {
   const P: number[] = [], Nn: number[] = [], A: number[] = [], I: number[] = [];
   const quad = (vs: number[][], n: number[], mode: number, set: number) => {
     const b = P.length / 3;
     for (const [ax, du, ay, dv, d] of vs) { P.push(du, dv, d); Nn.push(...n); A.push(ax, ay, mode, set); }
     I.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  const box = (set: number, mode: number, x0: Anch, x1: Anch, y0: Anch, y1: Anch, d0: number, d1: number, faces: string) => {
-    const v = (x: Anch, y: Anch, d: number) => [x[0], x[1], y[0], y[1], d];
+  const box = (set: number, mode: number, x0: Anch, x1: Anch, y0: Anch, y1: Anch, d0: number, d1: number, faces0: string) => {
+    const faces = lo ? 'f' : faces0, v = (x: Anch, y: Anch, d: number) => [x[0], x[1], y[0], y[1], d];
     if (faces.includes('f')) quad([v(x0, y0, d1), v(x1, y0, d1), v(x1, y1, d1), v(x0, y1, d1)], [0, 0, 1], mode, set);
     if (faces.includes('t')) quad([v(x0, y1, d1), v(x1, y1, d1), v(x1, y1, d0), v(x0, y1, d0)], [0, 1, 0], mode, set);
     if (faces.includes('b')) quad([v(x0, y0, d0), v(x1, y0, d0), v(x1, y0, d1), v(x0, y0, d1)], [0, -1, 0], mode, set);

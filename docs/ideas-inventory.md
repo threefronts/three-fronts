@@ -13,7 +13,7 @@ Add a generic `abilities` field on `UnitDef` (`{ id, kind: 'toggle'|'instant'|'p
 5. **Medic aura & repair pads** (helipad heals air, factory heals vehicles; builders repair units) — high, S–M.
 6. **Stealth & detectors** (MEC ambush camouflage when still; radar/USA turret/jeep upgrade detect) — high, M; touches fog + AI.
 7. **Transport / APC** (jeep variant, 5 infantry, fire from inside with range penalty; reuses garrison) — high, M–L.
-8. **Countdown superweapon (China late game)** — 180 s countdown, map-wide warning, collapses buildings — high, M.
+8. ~~Countdown superweapon~~ — rejected by the user (no superweapons).
 9. **Paradrop (MEC)** — 5 infantry anywhere explored — high, S–M.
 10. **Mines & demo charges** (builder minefield 75$, infantry demo charge vs structures) — medium-high, M.
 
@@ -76,4 +76,8 @@ AI anti-stall lessons: re-pick the target opponent, force a staged attack on the
 # Suggested roadmap
 - **Wave A (S effort, big feel):** control groups, upgrade framework + stat upgrades, kill bounty, Market, scatter, alert cues + event jump, AI wealth cadence, spy reveal / emergency repair powers, horde bonus, bunker-buster.
 - **Wave B (M):** stances, end-of-match stats, force-fire/force-move, guard + stances, deploy toggles, medic/repair pads, APC, supply-line AI defence, lobby start-cash/powers options.
-- **Wave C (M–L):** stealth & detectors, countdown superweapon, paradrop, mines/demo charges, rank perk tree, replays.
+- **Wave C (M–L):** stealth & detectors, paradrop, mines/demo charges, rank perk tree, replays.
+
+## Decision (user)
+Approved: Waves A, B and C — **except superweapons** (no countdown/map-wide superweapon of any kind).
+Schedule: loop 2 = Wave A part 1, loop 3 = Wave A part 2, loop 4 = Wave B part 1, loop 5 = Wave B part 2, loop 6 = Wave C part 1, loop 7 = Wave C part 2; then the visual overhaul (docs/visual-overhaul-plan.md).

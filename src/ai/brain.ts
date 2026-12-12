@@ -21,7 +21,7 @@ const PLANS: Record<Difficulty, Step[]> = {
 export class AIPlayer implements Ticker {
   def: AiDef; acc = 0; tasks = new Map<number, Task>();
   phase: 'gather' | 'attack' = 'gather'; target: { x: number; z: number; label: string } | null = null;
-  startPower = 0; overrideUntil = 0; defendUntil = 0; last = { x: 0, z: 0 };
+  startPower = 0; overrideUntil = 0; defendUntil = 0; homeUntil = 0; last = { x: 0, z: 0 };
   readyAt = -1; lastMarker = new Set<number>(); reserve = 0; retargetAt = 0;
   constructor(private w: World, public pid: number, public diff: Difficulty, private board: Board) {
     this.def = w.cfg.ai[diff]; this.acc = w.rng.range(0, 1);
@@ -152,19 +152,20 @@ export class AIPlayer implements Ticker {
   private defend(own: Unit[], enemies: Unit[]) {
     const w = this.w, me = this.me;
     const assets: { x: number; z: number }[] = [{ x: me.baseX, z: me.baseZ }, ...w.points.filter((p) => p.owner === me.team && p.ownerPlayer === this.pid)];
-    let threat: { x: number; z: number; n: number } | null = null;
+    let threat: { x: number; z: number; n: number; home: boolean } | null = null;
     for (const a of assets) {
       const near = enemies.filter((e) => dist(e, a) < 42);
-      if (near.length && (!threat || near.length > threat.n)) threat = { x: near[0].x, z: near[0].z, n: near.length };
+      if (near.length && (!threat || near.length > threat.n)) threat = { x: near[0].x, z: near[0].z, n: near.length, home: a === assets[0] };
     }
     if (!threat) { if (w.time > this.defendUntil) for (const [id, t] of this.tasks) if (t.type === 'defend') this.tasks.delete(id); return; }
-    this.defendUntil = w.time + 10;
-    const defenders = own.filter((u) => !this.tasks.has(u.id) || this.tasks.get(u.id)!.type === 'defend').filter((u) => dist(u, threat!) < 130 && u.hp > u.maxHp * 0.25);
+    this.defendUntil = w.time + 10; if (threat.home) this.homeUntil = w.time + 10;
+    let defenders = own.filter((u) => !this.tasks.has(u.id) || this.tasks.get(u.id)!.type === 'defend').filter((u) => dist(u, threat!) < 130 && u.hp > u.maxHp * 0.25);
+    if (!threat.home) defenders = defenders.sort((a, b) => dist(a, threat!) - dist(b, threat!)).slice(0, 2 + 2 * threat.n);
     if (!defenders.length) return;
     for (const u of defenders) this.tasks.set(u.id, { type: 'defend', until: this.defendUntil, x: threat.x, z: threat.z });
     this.go(defenders, threat.x, threat.z);
-    this.phase = 'gather';
-    if (this.def.markers && dist(threat, { x: me.baseX, z: me.baseZ }) < 50 && !w.markers.some((m) => m.owner === this.pid && m.kind === 'defend')) {
+    if (threat.home) this.phase = 'gather';
+    if (this.def.markers && threat.home && !w.markers.some((m) => m.owner === this.pid && m.kind === 'defend')) {
       w.addMarker(this.pid, 'defend', me.baseX, me.baseZ); w.say(this.pid, 'Base under attack! Need help!');
     }
   }
@@ -228,7 +229,7 @@ export class AIPlayer implements Ticker {
     const S = own.filter((u) => !this.tasks.has(u.id));
     const sup = S.filter((u) => u.kind === 'howitzer'), main = S.filter((u) => u.kind !== 'howitzer');
     if (def.markers) this.readMarkers(main);
-    if (w.time < this.overrideUntil || w.time < this.defendUntil) return;
+    if (w.time < this.overrideUntil || w.time < this.homeUntil) return;
     if (w.time >= this.retargetAt || !this.target) { this.target = this.pickTarget(); this.retargetAt = w.time + 60; }
     const target = this.target; if (!target) return;
     const stage = this.stage(target), pow = this.power(S);

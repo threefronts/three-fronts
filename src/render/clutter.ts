@@ -4,6 +4,7 @@ import { makeNoise, Rng } from '../sim/rng';
 import { vegMaterial } from './materials';
 import { withFog } from './fog';
 import type { Stage } from './stage';
+import { tileKey } from './tiles';
 
 const FOCUS = { value: new THREE.Vector2() }, REACH = { value: 60 };
 const GRASS = [0x3f6b2a, 0x577d33, 0x6b8a3c, 0x4a6a2c], DRY = [0x8b7a45, 0x9c8a52, 0x7a6a3c], YARD = [0x3e5a26, 0x4a6a2c];
@@ -86,12 +87,16 @@ export class Clutter {
   }
 
   private mk(geo: THREE.BufferGeometry, L: Inst[], flat: boolean) {
-    const mesh = new THREE.InstancedMesh(geo, this.mat, Math.max(1, L.length));
-    L.forEach((o, i) => {
-      this.q.setFromAxisAngle(this.ax, o.yaw); this.m4.compose(this.p.set(o.x, o.y - 0.05 + (flat ? 0.1 : 0), o.z), this.q, this.sc.set(o.s, flat ? o.s * 0.6 : o.s, o.s));
-      mesh.setMatrixAt(i, this.m4); mesh.setColorAt(i, this.col.setHex(o.c));
-    });
-    mesh.count = L.length; mesh.frustumCulled = false; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    this.stage.scene.add(mesh); this.meshes.push(mesh);
+    const byTile = new Map<number, Inst[]>();
+    for (const o of L) { const k = tileKey(o.x, o.z), T = byTile.get(k); T ? T.push(o) : byTile.set(k, [o]); }
+    for (const T of byTile.values()) {
+      const mesh = new THREE.InstancedMesh(geo, this.mat, T.length);
+      T.forEach((o, i) => {
+        this.q.setFromAxisAngle(this.ax, o.yaw); this.m4.compose(this.p.set(o.x, o.y - 0.05 + (flat ? 0.1 : 0), o.z), this.q, this.sc.set(o.s, flat ? o.s * 0.6 : o.s, o.s));
+        mesh.setMatrixAt(i, this.m4); mesh.setColorAt(i, this.col.setHex(o.c));
+      });
+      mesh.count = T.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.computeBoundingSphere();
+      this.stage.scene.add(mesh); this.meshes.push(mesh);
+    }
   }
 }

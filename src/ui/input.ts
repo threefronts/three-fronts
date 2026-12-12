@@ -4,9 +4,10 @@ import { isInf, type UnitKind } from '../sim/config';
 import type { Ctx } from './ctx';
 import { KEYS, BUILD_KEYS, UNIT_NAMES, unitDef } from './ctx';
 import { checkPlacement } from '../sim/placement';
+import { buildBlock } from './hud';
 
 export class Controls {
-  keys = new Set<string>(); private mx = -1; private my = -1; private down = -1; private sx = 0; private sy = 0; private mmb = false; private lastClick = 0; private pressT = 0; private rotated = false; private focused = true;
+  keys = new Set<string>(); private note = ''; private noteT = 0; private mx = -1; private my = -1; private down = -1; private sx = 0; private sy = 0; private mmb = false; private lastClick = 0; private pressT = 0; private rotated = false; private focused = true;
   private ray = { o: new THREE.Vector3(), d: new THREE.Vector3() }; private pr = { x: 0, y: 0, z: 0 };
 
   constructor(private ctx: Ctx, private canvas: HTMLElement) {
@@ -70,6 +71,7 @@ export class Controls {
     if (c.menuOpen) { if (k === 'escape') c.menu(false); return; }
     if (c.spectate) { if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2; if (k === 'escape') c.menu(true); return; }
     if (e.ctrlKey && k === 'a') { e.preventDefault(); c.sel = new Set(c.client.units.filter((u) => u.owner === c.me).map((u) => u.id)); c.selB = null; return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2;
     if (k === 'escape') { if (c.mode) { c.mode = null; c.carpet = null; c.ghost = null; } else c.menu(true); }
     if (BUILD_KEYS[k]) c.startBuild(BUILD_KEYS[k]);
@@ -163,6 +165,7 @@ export class Controls {
     if ([...c.sel].some((id) => c.client.unitById.get(id)?.owner === c.me)) c.sfx.ack(what);
   }
   private ping(x: number, z: number, c: string) { this.ctx.pings.push({ x, z, t: performance.now(), c }); }
+  flash(text: string) { this.note = text; this.noteT = performance.now() + 1800; }
 
   private command(shift: boolean) {
     const c = this.ctx, ids = [...c.sel].filter((id) => c.client.unitById.get(id)?.owner === c.me), h = c.hover; if (!h.ok) return;
@@ -224,8 +227,10 @@ export class Controls {
     }
     this.updateHover();
     const c = this.ctx; const ch = this.cursorHint(); c.cursor = ch && { ...ch, x: this.mx, y: this.my };
-    if (c.mode === 'build' && c.buildType && c.hover.ok) { const d = c.cfg.buildings[c.buildType]; c.ghost = checkPlacement(c.client.placeEnv(c.cfg), c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.hover.x, c.hover.z); }
-    c.hint = c.mode === 'build' ? (c.ghost && !c.ghost.ok ? c.ghost.reason : 'Place building: click · hold to rotate · Shift keeps placing · Esc cancel') :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
-      c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : '';
+    const blocked = c.buildType ? buildBlock(c, c.buildType) : '';
+    if (blocked) c.ghost = null;
+    else if (c.mode === 'build' && c.buildType && c.hover.ok) { const d = c.cfg.buildings[c.buildType]; c.ghost = checkPlacement(c.client.placeEnv(c.cfg), c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.hover.x, c.hover.z); }
+    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : 'Place building: click · hold to rotate · Shift keeps placing · Esc cancel')) :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+      c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }

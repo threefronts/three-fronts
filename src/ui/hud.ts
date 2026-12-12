@@ -5,11 +5,19 @@ import { ICONS } from './icons';
 import { cselect } from './select';
 import { SPEEDS, gameSettings, saveGameSettings, saveQuality, type DayMode } from './settings';
 import type { Quality } from '../render/stage';
-import { BUILDABLE, BUILD_REQUIRES, DEFENSES, FACTION_ONLY, POWER_REQUIRES, UNIT_REQUIRES, isInf, sellValue } from '../sim/config';
+import { BUILDABLE, BUILD_REQUIRES, DEFENSES, FACTION_ONLY, POWER_REQUIRES, UNIT_REQUIRES, isInf, sellValue, type BuildingType } from '../sim/config';
 
 // innerHTML rebuilds every 100 ms; skip identical writes to avoid layout/style churn.
 const put = (el: HTMLElement, h: string) => { if ((el as { _h?: string })._h !== h) { el.innerHTML = h; (el as { _h?: string })._h = h; } };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+export const buildLock = (c: Ctx, t: BuildingType) => {
+  const miss = (BUILD_REQUIRES[t] ?? []).filter((r) => !c.client.buildings.some((x) => x.owner === c.me && x.state === 0 && x.type === r && x.construct >= 1));
+  return miss.length ? `Requires ${miss.map((r) => nameOf(c, r)).join(' + ')}` : '';
+};
+export const buildBlock = (c: Ctx, t: BuildingType) => {
+  const cost = Math.round(c.cfg.buildings[t].cost * (costMult(c)?.buildCost ?? 1));
+  return buildLock(c, t) || ((c.client.players[c.me]?.money ?? 0) < cost ? `Need $${cost}` : '');
+};
 const SHORT: Record<string, string> = { factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery' };
 
 export class Hud {
@@ -78,7 +86,7 @@ export class Hud {
       [`Build a ${nameOf(c, 'barracks')} (5), select it and train infantry (1)`, squads >= 4],
       ['Right-click an oil rig with squads to capture it', cl.points.some((p) => p.kind !== 'supply' && p.owner >= 0 && cl.players[p.ownerPlayer]?.id === c.me)],
       ['Garrison a building with squads for cover and range', cl.units.some((u) => u.owner === c.me && u.garrison)],
-      ['Build a War Factory (6), then a Tech Lab (9) for artillery and barrages', mine.some((b) => b.type === 'techlab')],
+      [`Build a ${nameOf(c, 'factory')} (6), then a ${nameOf(c, 'techlab')} (9) for artillery and barrages`, mine.some((b) => b.type === 'techlab')],
     ];
 
     const done = g.filter((x) => x[1]).length, next = g.findIndex((x) => !x[1]);
@@ -110,10 +118,9 @@ export class Hud {
     const myDef = fac?.defense;
     for (const t of BUILDABLE) {
       const b = this.btns.get(t)!; if (DEFENSES.includes(t) && t !== myDef || (FACTION_ONLY[t] ?? fac?.id) !== fac?.id) { b.style.display = 'none'; continue; }
-      const d = c.cfg.buildings[t], n = mineB.filter((x) => x.type === t).length, cost = Math.round(d.cost * (em?.buildCost ?? 1));
+      const d = c.cfg.buildings[t], n = mineB.filter((x) => x.type === t).length, cost = Math.round(d.cost * (em?.buildCost ?? 1)), lock = buildLock(c, t);
       (b.querySelector('.c') as HTMLElement).textContent = `$${cost}`; (b.querySelector('.q') as HTMLElement).textContent = n ? `×${n}` : '';
-      const miss = (BUILD_REQUIRES[t] ?? []).filter((r) => !mineB.some((x) => x.type === r && x.construct >= 1)), lock = miss.length > 0;
-      b.disabled = me.money < cost || me.defeated || lock; b.classList.toggle('locked', lock); b.dataset.lock = lock ? `Requires ${miss.map((r) => nameOf(c, r)).join(' + ')}` : '';
+      b.disabled = !!buildBlock(c, t) || me.defeated; b.classList.toggle('locked', !!lock); b.dataset.lock = lock;
       b.classList.toggle('active', c.mode === 'build' && c.buildType === t);
     }
     for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) {

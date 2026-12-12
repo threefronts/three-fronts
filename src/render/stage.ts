@@ -42,15 +42,15 @@ const GradeShader = {
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
       { vec2 hp = gl_FragCoord.xy * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
         c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
-      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.2*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
+      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
       float hl = smoothstep(0.05, 0.7, l);
       c.rgb *= mix(vec3(0.94,0.99,1.05), vec3(1.04,1.0,0.93), hl);
-      c.rgb = mix(c.rgb, c.rgb*vec3(0.9,0.95,1.1), uNight*0.3*(1.0 - hl));
+      c.rgb = mix(c.rgb, c.rgb*vec3(0.97,1.0,1.04), uNight*0.3*(1.0 - hl));
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - (uVig + 0.08*uNight)*smoothstep(0.2, 0.85, dot(d,d)*2.2);
       gl_FragColor = vec4(max(c.rgb, 0.0), c.a); }`,
 };
 
-const C_SUN = new THREE.Color(0xffe4bf), C_DAWN = new THREE.Color(0xff8a42), C_MOON = new THREE.Color(0xb0c0ff);
+const C_SUN = new THREE.Color(0xffe4bf), C_DAWN = new THREE.Color(0xff8a42), C_MOON = new THREE.Color(0xc8d4ff);
 const C_SKY = new THREE.Color(0xa9c4e8), C_SKYD = new THREE.Color(0xd9a07a), C_SKYN = new THREE.Color(0x3a5584);
 const C_GND = new THREE.Color(0x3a3026), C_GNDN = new THREE.Color(0x1a2130);
 const C_FOG = new THREE.Color(0x8fa6b8), C_FOGD = new THREE.Color(0xc2906c), C_FOGN = new THREE.Color(0x141c2e);

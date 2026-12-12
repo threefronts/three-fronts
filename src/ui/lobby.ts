@@ -43,8 +43,8 @@ export function showLobby(): Promise<LobbyResult> {
         <div class="row" style="margin-top:10px"><div><label>Game speed</label><div id="gs"></div></div><div><label>Day / night</label><div id="dn"></div></div></div></section>
       <section><h3>Players</h3><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
     </div>
-    <button id="go" class="cta"><span>DEPLOY</span></button><button id="spec" class="ghost">SPECTATE AI BATTLE</button>
-    <div class="small"><kbd>LMB</kbd> select · <kbd>RMB</kbd> move / attack / garrison / capture · building selected + <kbd>RMB</kbd> rally point · <kbd>A</kbd> attack-move · <kbd>1</kbd>–<kbd>4</kbd> <kbd>G</kbd> train · <kbd>5</kbd>–<kbd>0</kbd> construct · <kbd>R</kbd> barrage · <kbd>T</kbd> carpet bomb · <kbd>Z</kbd>/<kbd>X</kbd> ping · <kbd>Esc</kbd> menu · <kbd>F2</kbd> debug</div></div>`;
+    <div class="lfoot"><div class="lbtns"><button id="go" class="cta"><span>DEPLOY</span></button><button id="specai" class="ghost">SPECTATE AI BATTLE</button></div>
+    <div class="small"><kbd>LMB</kbd> select · <kbd>RMB</kbd> move / attack / garrison / capture · building selected + <kbd>RMB</kbd> rally point · <kbd>A</kbd> attack-move · <kbd>1</kbd>–<kbd>4</kbd> <kbd>G</kbd> train · <kbd>5</kbd>–<kbd>0</kbd> construct · <kbd>R</kbd> barrage · <kbd>T</kbd> carpet bomb · <kbd>Z</kbd>/<kbd>X</kbd> ping · <kbd>Esc</kbd> menu · <kbd>F2</kbd> debug</div></div></div>`;
   el.style.display = 'flex';
   const $ = (id: string) => el.querySelector('#' + id) as HTMLInputElement;
 
@@ -130,7 +130,7 @@ export function showLobby(): Promise<LobbyResult> {
       res({ map: st.map, seed: st.seed, seats: seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, spectate });
     };
     $('go').onclick = () => go(false);
-    $('spec').onclick = () => go(true);
+    $('specai').onclick = () => go(true);
   });
 }
 
