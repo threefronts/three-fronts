@@ -56,7 +56,7 @@ phase('Triage')
 const PLAN = {
   type: 'object',
   properties: {
-    packages: { type: 'array', maxItems: 3, items: { type: 'object', properties: {
+    packages: { type: 'array', maxItems: 4, items: { type: 'object', properties: {
       name: { type: 'string' },
       files: { type: 'array', items: { type: 'string' }, description: 'files this package may edit; disjoint from other packages' },
       tasks: { type: 'array', items: { type: 'string' }, description: 'self-contained task descriptions with evidence, cause and fix' },
@@ -65,7 +65,7 @@ const PLAN = {
   },
   required: ['packages', 'deferred'],
 }
-const plan = await agent(`You are the lead developer triaging beta-test findings for the Battlefield RTS in /Users/stevengiesel/Desktop/battlefield (read README.md; skim the files findings name to judge them). Findings by focus area:\n${JSON.stringify(ok, null, 1)}\n\nMerge duplicates, drop wrong or low-value items, and pick the highest-impact set that 3 developers can finish in one session (P1s first; aim for a balanced mix of visual, gameplay/immersion, UI controls and bugs/balance). Split them into at most 3 work packages whose editable file sets are DISJOINT (files used by more than one package must go to exactly one package). Each task must be self-contained (evidence, root cause, fix). Put everything else in deferred as one-line items.${A.features ? `\n\nMANDATORY feature work for this loop (approved by the user; include all of it, spread across the packages by file area, alongside only the most critical P1 findings; read docs/ideas-inventory.md for the design notes):\n- ${A.features.join('\n- ')}` : ''}`, { label: 'triage', phase: 'Triage', schema: PLAN })
+const plan = await agent(`You are the lead developer triaging beta-test findings for the Battlefield RTS in /Users/stevengiesel/Desktop/battlefield (read README.md; skim the files findings name to judge them). Findings by focus area:\n${JSON.stringify(ok, null, 1)}\n\nMerge duplicates, drop wrong or low-value items, and pick the highest-impact set that 4 developers can finish in one session (P1s first; aim for a balanced mix of visual, gameplay/immersion, UI controls and bugs/balance). Split them into at most 4 work packages whose editable file sets are DISJOINT (files used by more than one package must go to exactly one package). Each task must be self-contained (evidence, root cause, fix). Put everything else in deferred as one-line items.${A.features ? `\n\nMANDATORY feature work for this loop (approved by the user; include all of it, spread across the packages by file area, alongside only the most critical P1 findings; read docs/ideas-inventory.md for the design notes):\n- ${A.features.join('\n- ')}` : ''}`, { label: 'triage', phase: 'Triage', schema: PLAN })
 
 phase('Fix')
 const rules = `Rules: other developers edit other files concurrently — edit ONLY the files listed for your package; never use the Write tool on an existing file, only targeted Edit replacements (re-read and retry if an Edit fails). Surgical minimal edits, match the dense code style, no code comments except a non-obvious why. Fix root causes. Don't edit README.md. Use your own dev server on the given port with --bypass-lock if you need a browser check (Playwright like scripts/tester/art.mjs, always with the --mute-audio Chromium flag; close the browser after). Run \`npx tsc --noEmit\` (ignore errors in files you don't own) before finishing. Return a short report: done, not done, how verified.`

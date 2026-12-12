@@ -237,7 +237,7 @@ export class AIPlayer implements Ticker {
     if (this.phase === 'gather') {
       this.go(S.filter((u) => u.kind !== 'heli'), stage.x, stage.z, true);
       for (const u of S.filter((u) => u.kind === 'heli')) this.go([u], me.baseX, me.baseZ, false);
-      const ok = main.length >= def.minStrike && pow >= near * (w.time > def.push + 120 ? 1 : def.attackRatio);
+      const ok = main.length >= def.minStrike && pow >= near * (w.time > 480 ? 1 : def.attackRatio);
       if (!ok) { board.ready.delete(this.pid); return; }
       if (!board.ready.has(this.pid)) board.ready.set(this.pid, w.time);
       if (def.coordinates) {

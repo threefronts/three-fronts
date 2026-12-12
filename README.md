@@ -21,7 +21,7 @@ npm run sim -- --ai hard,medium,hard,medium --map city
 | UI | `src/ui` | DOM HUD, 2D overlay (bars, range viewshed, markers), rotating minimap. |
 | Debug/balance | `src/debug/panel.ts` | **F2**: live balance editing (every number in `config.ts`, saved to localStorage, hot-pushed to the worker), time scale/pause, quality/DRS, perf graph, click-to-spawn, AI difficulty switching, AI-intent + range overlays. `window.__game` exposes everything for the console. |
 
-All art is procedural (no external assets).
+All art is procedural. Sound is CC0 sampled audio in `public/sfx` (sources in `public/sfx/CREDITS.md`); no voice lines.
 
 ## Maps
 | Map | Size | Players | Biome |
@@ -29,7 +29,14 @@ All art is procedural (no external assets).
 | Skirmish Ridge | 192 | 2 | temperate hills |
 | Green Valley | 256 | up to 4 | temperate, lakes, hamlets, forests |
 | Iron City | 320 | up to 4 | urban: street grid, sidewalks, towers/apartments/shops/warehouses, power plants |
-| Dune Sea | 384 | up to 6 | desert: mesas, canyons, oasis, adobe villages |
+| Skirmish Ridge | 336 | 2 | temperate hills |
+| Green Valley | 384 | up to 4 | temperate, lakes, hamlets, forests |
+| Iron City | 480 | up to 4 | urban |
+| Dune Sea | 576 | up to 6 | desert |
+| Fordland | 336 | up to 4 | river with two fords |
+| Highlands | 384 | up to 4 | central plateau |
+| Twin Rivers | 432 | up to 6 | two rivers, four fords |
+| Great Steppe | 600 | up to 4 | huge open plain with river |
 
 Add a map in `src/sim/maps.ts` (`MapDef`: size, slots, capture points, biome). Terrain size is a runtime parameter everywhere (sim, nav, worker, shaders, minimap).
 
@@ -57,3 +64,13 @@ Pick map, seed, per-slot controller (You / AI easy-medium-hard / Closed), factio
 - Craters/scorch/rubble/debris/wrecks persist for the whole match.
 - Howitzers need a friendly spotter (vision) to fire.
 - Allies share nothing but vision and markers: `Z`/`X` pings are read by AI allies.
+
+## Added in the polish pass
+- Main menu runs a live AI battle on a hidden backdrop map (boot loading screen first); graphics + sound settings in the main menu.
+- Lobby: game speed and day/night (cycle / always day / always night); **Spectate AI battle** (`?auto=1&spec=1`): full vision, player panel, pause/1×/2×/4×, auto director camera.
+- Economy roughly doubled, no unit cap. Tech tree prerequisites (`BUILD_REQUIRES` in `config.ts`): e.g. Tunnel ← Barracks, War Factory ← Supply Center; locked buttons say why.
+- New buildings: Radar (C), Supply Drop Zone (M), AA Battery (F), Heavy Artillery Emplacement (L). New units: Scout Jeep (J), mobile AA (K), Sniper (O, needs Tech Lab).
+- Higher-poly models, terrain detail + grass/flower/pebble clutter, city street dressing, tile-culled vegetation/facades with LOD.
+- Ideas backlog from studying the Generals engine: `docs/ideas-inventory.md`; visual plan: `docs/visual-overhaul-plan.md`.
+
+Known open issues: 4–6 player AI games on large maps can stall to the time cap; test `hard AI beats easy AI` times out.
