@@ -4,28 +4,28 @@ export interface UnitMods { hp?: number; cost?: number; time?: number; speed?: n
 export interface FactionMods {
   units?: Partial<Record<UnitKind | 'all', UnitMods>>;
   buildCost?: number; buildTime?: number; income?: number; startMoney?: number; garrison?: number;
-  powerCost?: number; powerCooldown?: number;
+  powerCost?: number; powerCooldown?: number; buildingHp?: number; truckLoad?: number; repairRate?: number; horde?: number; marketIncome?: number; heal?: number;
 }
 export interface Sub { id: string; name: string; desc: string; mods: FactionMods }
 export interface Faction { id: string; name: string; short: string; desc: string; defense: BuildingType; names: Partial<Record<UnitKind | BuildingType, string>>; mods: FactionMods; subs: Sub[] }
 
 export const FACTIONS: Faction[] = [
   { id: 'aegis', name: 'United States', short: 'USA', desc: 'High-tech armour and air power. Fewer, tougher, pricier units — every loss hurts.', defense: 'turret',
-    names: { squad: 'Ranger Squad', rpg: 'Javelin Team', tank: 'Main Battle Tank', howitzer: 'Paladin SPG', heli: 'Attack Helicopter', turret: 'Guardian Turret', barracks: 'Barracks', factory: 'Armor Depot', helipad: 'Airfield', techlab: 'Command Lab', jeep: 'Recon Humvee', aa: 'Avenger AA', sniper: 'Marksman Team', radar: 'Radar Station', dropzone: 'Airdrop Zone', flak: 'Patriot Battery', emplacement: 'Firebase Artillery' },
+    names: { squad: 'Ranger Squad', rpg: 'Javelin Team', tank: 'Main Battle Tank', howitzer: 'Paladin SPG', heli: 'Attack Helicopter', turret: 'Guardian Turret', barracks: 'Barracks', factory: 'Armor Depot', helipad: 'Airfield', techlab: 'Command Lab', jeep: 'Recon Humvee', aa: 'Avenger AA', sniper: 'Marksman Team', radar: 'Radar Station', dropzone: 'Airdrop Zone', flak: 'Patriot Battery', emplacement: 'Firebase Artillery', market: 'Commerce Exchange', titan: 'Titan Prototype', apc: 'Bison APC', medic: 'Field Medic Team' },
     mods: { units: { tank: { hp: 1.25 }, heli: { cost: 0.9, hp: 1.1 }, squad: { hp: 1.1, cost: 1.1 }, rpg: { range: 1.1 } } }, subs: [
     { id: 'armor', name: 'Armored Corps', desc: 'Tanks +25% HP and 10% cheaper; infantry 10% dearer.', mods: { units: { tank: { hp: 1.25, cost: 0.9 }, squad: { cost: 1.1 } } } },
     { id: 'air', name: 'Air Cavalry', desc: 'Helicopters 25% cheaper, faster and tougher; tanks 10% dearer.', mods: { units: { heli: { cost: 0.75, speed: 1.15, hp: 1.1 }, tank: { cost: 1.1 } } } },
     { id: 'strike', name: 'Precision Strike', desc: 'Howitzers +20% range and vision; barrage 20% cheaper, recharges faster.', mods: { units: { howitzer: { range: 1.2, vision: 1.2 } }, powerCost: 0.8, powerCooldown: 0.85 } },
   ] },
   { id: 'dominion', name: 'China', short: 'CHN', desc: 'Mass production and heavy artillery. Cheap infantry, big guns, brutal barrages.', defense: 'bunker',
-    names: { squad: 'PLA Riflemen', rpg: 'Rocket Infantry', tank: 'Heavy Tank', howitzer: 'Rocket Artillery', heli: 'Gunship', bunker: 'Fortified Bunker', barracks: 'Garrison Hall', factory: 'Tank Works', helipad: 'Air Base', techlab: 'Research Bureau', jeep: 'Scout Jeep', aa: 'Type-95 AA', sniper: 'Sharpshooters', radar: 'Early-Warning Radar', dropzone: 'Supply Drop Zone', flak: 'Flak Battery', emplacement: 'Heavy Artillery Park' },
+    names: { squad: 'PLA Riflemen', rpg: 'Rocket Infantry', tank: 'Heavy Tank', howitzer: 'Rocket Artillery', heli: 'Gunship', bunker: 'Fortified Bunker', barracks: 'Garrison Hall', factory: 'Tank Works', helipad: 'Air Base', techlab: 'Research Bureau', jeep: 'Scout Jeep', aa: 'Type-95 AA', sniper: 'Sharpshooters', radar: 'Early-Warning Radar', dropzone: 'Supply Drop Zone', flak: 'Flak Battery', emplacement: 'Heavy Artillery Park', market: "People's Trade Hall", dragon: 'Red Dragon Heavy Tank', apc: 'Type-09 Armoured Carrier' },
     mods: { units: { squad: { cost: 0.85 }, rpg: { cost: 0.9 }, howitzer: { dmg: 1.15 }, tank: { hp: 1.1, speed: 0.9 } } }, subs: [
     { id: 'horde', name: 'People\'s Horde', desc: 'Infantry 25% cheaper; everything trains 20% faster; units 5% frailer.', mods: { units: { squad: { cost: 0.75 }, all: { time: 0.8, hp: 0.95 } } } },
     { id: 'shock', name: 'Shock Armies', desc: 'Tanks +15% damage and +10% speed, but 10% less HP.', mods: { units: { tank: { dmg: 1.15, speed: 1.1, hp: 0.9 } } } },
     { id: 'rocket', name: 'Rocket Forces', desc: 'Howitzers and carpet bombing 25% cheaper.', mods: { units: { howitzer: { cost: 0.75 } }, powerCost: 0.85 } },
   ] },
   { id: 'militia', name: 'Middle East Coalition', short: 'MEC', desc: 'Fast irregulars. Strong economy, cheap buildings, deadly from cover and ambush.', defense: 'rocketpit',
-    names: { squad: 'Militia Fighters', rpg: 'RPG Team', tank: 'Light Tank', howitzer: 'Scud Launcher', heli: 'Raider Chopper', rocketpit: 'Rocket Nest', tunnel: 'Tunnel Network', barracks: 'Training Camp', factory: 'Arms Bazaar', helipad: 'Desert Strip', techlab: 'Hidden Lab', jeep: 'Technical Pickup', aa: 'Mobile Flak Truck', sniper: 'Sniper Cell', radar: 'Sentry Post', dropzone: 'Airdrop Cache', flak: 'Anti-Air Nest', emplacement: 'Heavy Mortar Pit' },
+    names: { squad: 'Militia Fighters', rpg: 'RPG Team', tank: 'Light Tank', howitzer: 'Scud Launcher', heli: 'Raider Chopper', rocketpit: 'Rocket Nest', tunnel: 'Tunnel Network', barracks: 'Training Camp', factory: 'Arms Bazaar', helipad: 'Desert Strip', techlab: 'Hidden Lab', jeep: 'Technical Pickup', aa: 'Mobile Flak Truck', sniper: 'Sniper Cell', radar: 'Sentry Post', dropzone: 'Airdrop Cache', flak: 'Anti-Air Nest', emplacement: 'Heavy Mortar Pit', market: 'Black Market', phantom: 'Phantom Commander', apc: 'Troop Truck' },
     mods: { income: 1.0, buildCost: 0.9, garrison: 0.1, units: { all: { speed: 1.05 }, tank: { hp: 0.85, cost: 0.9 }, rpg: { cost: 0.85, dmg: 1.1 } } }, subs: [
     { id: 'insurgents', name: 'Insurgents', desc: 'Garrison range +20%, infantry +15% HP.', mods: { garrison: 0.2, units: { squad: { hp: 1.15 }, rpg: { hp: 1.15 } } } },
     { id: 'smugglers', name: 'Smugglers', desc: 'Income +25%, start with +15% money; units 10% frailer.', mods: { income: 1.25, startMoney: 1.15, units: { all: { hp: 0.9 } } } },
@@ -38,11 +38,13 @@ export const getSub = (f: Faction, id: string) => f.subs.find((s) => s.id === id
 
 const mul = (a: number | undefined, b: number | undefined) => (a ?? 1) * (b ?? 1);
 
-export function mergeMods(...ms: FactionMods[]): Required<Omit<FactionMods, 'units' | 'garrison'>> & { units: Partial<Record<UnitKind | 'all', Required<UnitMods>>>; garrison: number } {
-  const out: any = { buildCost: 1, buildTime: 1, income: 1, startMoney: 1, powerCost: 1, powerCooldown: 1, garrison: 0, units: {} };
+const MULS = ['buildCost', 'buildTime', 'income', 'startMoney', 'powerCost', 'powerCooldown', 'buildingHp', 'truckLoad', 'repairRate', 'horde', 'heal'] as const;
+export function mergeMods(...ms: FactionMods[]): Required<Omit<FactionMods, 'units' | 'garrison' | 'marketIncome'>> & { units: Partial<Record<UnitKind | 'all', Required<UnitMods>>>; garrison: number; marketIncome: number } {
+  const out: any = { garrison: 0, marketIncome: 0, units: {} };
+  for (const k of MULS) out[k] = 1;
   for (const m of ms) {
-    for (const k of ['buildCost', 'buildTime', 'income', 'startMoney', 'powerCost', 'powerCooldown'] as const) out[k] = mul(out[k], m[k]);
-    out.garrison += m.garrison ?? 0;
+    for (const k of MULS) out[k] = mul(out[k], m[k]);
+    out.garrison += m.garrison ?? 0; out.marketIncome += m.marketIncome ?? 0;
     for (const [uk, um] of Object.entries(m.units ?? {})) {
       const t = (out.units[uk] ??= { hp: 1, cost: 1, time: 1, speed: 1, dmg: 1, range: 1, vision: 1 });
       for (const f of Object.keys(t)) t[f] = mul(t[f], (um as any)[f]);

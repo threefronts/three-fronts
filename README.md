@@ -34,6 +34,10 @@ Unit, building and command icons are from [game-icons.net](https://game-icons.ne
 | Highlands | 384 | up to 4 | central plateau |
 | Twin Rivers | 432 | up to 6 | two rivers, four fords |
 | Great Steppe | 600 | up to 4 | huge open plain with river |
+| Broken Plain | 640 | up to 6 | desert ring of bases, vast open centre: rigs + plant, towers, ruins, oases |
+| Anvil Basin | 560 | up to 4 | desert crater, four vehicle gates, infantry-climbable rim |
+| Long Meadow | 448 | 2 | temperate 1v1, open plain, three central rigs, wooded flanks |
+| Crossfire Steppe | 512 | up to 4 | temperate 2v2, river on the outer flanks only, ruined town centre |
 
 Add a map in `src/sim/maps.ts` (`MapDef`: size, slots, capture points, biome). Terrain size is a runtime parameter everywhere (sim, nav, worker, shaders, minimap).
 

@@ -4,6 +4,8 @@ export class Terrain {
   readonly n: number;
   h: Float32Array; scorch: Float32Array; rubble: Float32Array; paved: Float32Array;
   dirty = true; version = 0; waterLevel: number;
+  // Changed vertex bounds [x0, z0, x1, z1]: rect is drained by snapshot terrain sends, navRect by NavGrid.rebuild.
+  rect = [0, 0, 1e9, 1e9]; navRect = [0, 0, 1e9, 1e9];
   constructor(public readonly size = 256, waterLevel = 2.4) {
     this.n = size + 1; this.waterLevel = waterLevel;
     const c = this.n * this.n;
@@ -18,13 +20,16 @@ export class Terrain {
         const t = 1 - smooth(0, margin, Math.hypot(dx, dz));
         const k = j * N + i; this.h[k] += (h - this.h[k]) * t;
       }
-    this.markDirty();
+    this.markDirty(Math.floor(x - hw - margin), Math.floor(z - hd - margin), Math.ceil(x + hw + margin), Math.ceil(z + hd + margin));
   }
 
   scorchAt(x: number, z: number) { return this.scorch[Math.min(this.size, Math.max(0, Math.round(z))) * this.n + Math.min(this.size, Math.max(0, Math.round(x)))]; }
   pavedAt(x: number, z: number) { return this.paved[Math.min(this.size, Math.max(0, Math.round(z))) * this.n + Math.min(this.size, Math.max(0, Math.round(x)))]; }
 
-  markDirty() { this.dirty = true; this.version++; }
+  markDirty(x0 = 0, z0 = 0, x1 = this.size, z1 = this.size) {
+    this.dirty = true; this.version++;
+    for (const r of [this.rect, this.navRect]) { r[0] = Math.min(r[0], x0); r[1] = Math.min(r[1], z0); r[2] = Math.max(r[2], x1); r[3] = Math.max(r[3], z1); }
+  }
 
   heightAt(x: number, z: number): number {
     const N = this.n, m = this.size - 0.001;
@@ -53,7 +58,7 @@ export class Terrain {
       }
       if (d < scorchR) this.scorch[k] = Math.min(1, this.scorch[k] + (1 - d / scorchR) * 1.2);
     }
-    this.markDirty();
+    this.markDirty(i0, j0, i1, j1);
   }
 
   raise(x: number, z: number, r: number, amt: number) {
@@ -65,7 +70,7 @@ export class Terrain {
         this.h[k] += amt * f; this.rubble[k] = Math.min(1, this.rubble[k] + f * 0.8);
         this.scorch[k] = Math.min(1, this.scorch[k] + f * 0.5); this.paved[k] *= 1 - f * 0.6;
       }
-    this.markDirty();
+    this.markDirty(Math.floor(x - r), Math.floor(z - r), Math.ceil(x + r), Math.ceil(z + r));
   }
 
   rayHit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, surf?: (x: number, z: number) => number): [number, number, number] | null {

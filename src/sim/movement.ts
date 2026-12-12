@@ -4,6 +4,7 @@ import { damaged, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
+import { deploying } from './abilities';
 import type { World } from './world';
 
 const tmp = { x: 0, z: 0 };
@@ -30,7 +31,7 @@ function stepHarvest(w: World, u: Unit, dt: number): [number, number] | null {
   const dp = u.depot, d = Math.hypot(dp.x - u.x, dp.z - u.z);
   if (d < 7) {
     if (u.phase !== 1) { u.phase = 1; u.cd = S.loadTime; }
-    if (u.cd <= 0) { const take = Math.min(S.capacity - u.cargo, dp.stock); dp.stock -= take; u.cargo += take; u.phase = 2; }
+    if (u.cd <= 0) { const take = Math.min(S.capacity * w.players[u.owner].eff.truckLoad - u.cargo, dp.stock); dp.stock -= take; u.cargo += take; u.phase = 2; }
     return null;
   }
   u.phase = 0; return [dp.x, dp.z];
@@ -52,6 +53,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   u.px = u.x; u.pz = u.z; u.py = u.y; u.ph = u.heading; u.pt = u.turret;
   if (u.cd > 0) u.cd -= dt; if (u.flash > 0) u.flash -= dt;
   if (u.garrison?.type === 'tunnel') { u.target = null; return; }
+  if (u.ride) { u.x = u.ride.x; u.z = u.ride.z; u.target = null; return; }
   if (u.target && !validTarget(w, u, u.target)) u.target = null;
 
   let dest: [number, number] | null = null, useField = false, chasing = false;
@@ -71,10 +73,10 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       case 'build': {
         const b = o.building;
         if (!b || b.dead || b.done && !damaged(b)) { o.type = 'idle'; o.building = null; break; }
-        if (rectDist(b, u.x, u.z) < w.cfg.build.workRange) { if (b.done) {
+        if (rectDist(b, u.x, u.z) < w.cfg.build.workRange) { if (!b.done) b.crew++; if (damaged(b)) {
           const p = w.players[b.owner], hp = w.cfg.build.repairRate * dt, cost = hp * (w.cfg.buildings[b.type].cost || w.cfg.economy.hqValue) * w.cfg.build.repairCost / (b.total * b.maxBlockHp);
           if (p.money >= cost) { p.money -= cost; repairBlocks(w, b, hp); }
-        } else b.crew++; u.heading += clamp(angDiff(u.heading, Math.atan2(b.cz - u.z, b.cx - u.x)), -d.turn * dt, d.turn * dt); break; }
+        } u.heading += clamp(angDiff(u.heading, Math.atan2(b.cz - u.z, b.cx - u.x)), -d.turn * dt, d.turn * dt); break; }
         dest = [b.cx, b.cz]; useField = true; break;
       }
       case 'harvest': dest = stepHarvest(w, u, dt); useField = dest !== null; break;
@@ -84,10 +86,19 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         if (rectDist(b, u.x, u.z) < 3.2) { w.enterGarrison(u, b); break; }
         dest = [b.cx, b.cz]; useField = true; break;
       }
+      case 'board': {
+        const v = o.target;
+        if (!v || isBuilding(v) || !w.canBoard(u, v)) { o.type = 'idle'; o.target = null; break; }
+        if (Math.hypot(v.x - u.x, v.z - u.z) < 3.6) { w.board(u, v); return; }
+        dest = [v.x, v.z]; useField = true; break;
+      }
+      case 'unload':
+        if (Math.hypot(o.fx - u.x, o.fz - u.z) < 5 || !u.riders.length) { w.unloadApc([u]); o.type = 'idle'; break; }
+        dest = [o.fx, o.fz]; useField = true; break;
     }
   }
 
-  const moving = dest !== null;
+  const moving = dest !== null && u.deployT < 0;
   u.scan -= dt;
   if (o.type !== 'attack' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving)) {
     u.scan = 0.35 + w.rng.next() * 0.3; u.target = findTarget(w, u);
@@ -98,18 +109,18 @@ export function stepUnit(w: World, u: Unit, dt: number) {
     const dist = targetDist(u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
     const aim = Math.atan2(tz - u.z, tx - u.x);
     let aligned = true;
-    if (u.kind === 'tank' || u.kind === 'howitzer') {
+    if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') {
       const diff = angDiff(u.turret, aim), m = d.turn * 1.6 * dt;
       u.turret += clamp(diff, -m, m); aligned = Math.abs(angDiff(u.turret, aim)) < 0.12;
     } else if (!u.garrison && (!moving || chasing === false)) {
       if (isInf(u.kind) && !moving) u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt);
       u.turret = u.heading;
     }
-    if (inRange && aligned && u.cd <= 0 && (!moving || u.kind !== 'howitzer')) fire(w, u, t);
-  } else if (u.kind === 'tank' || u.kind === 'howitzer') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
+    if (inRange && aligned && u.cd <= 0 && (!moving || u.kind !== 'howitzer') && !deploying(w, u)) fire(w, u, t);
+  } else if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
   else u.turret = u.heading;
 
-  if (!dest || u.garrison) { u.stuck = 0; return; }
+  if (!dest || u.garrison || u.deployT >= 0) { u.stuck = 0; return; }
   move(w, u, dest, useField, dt, d.speed, d.turn);
 }
 
@@ -120,7 +131,7 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
   if (o.type !== 'attack' && dd < 1.1) { if (o.type !== 'attackMove' || !u.target) o.type = 'idle'; return; }
   if (ground && useField && dd > 5) {
     let f = o.field;
-    if (!f || w.nav.version - f.version > STALE || ((o.type === 'attack' || o.type === 'harvest') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 14)) f = o.field = w.nav.field(cls, gx, gz, dd > 40);
+    if (!f || w.nav.version - f.version > STALE || ((o.type === 'attack' || o.type === 'harvest' || o.type === 'board') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 14)) f = o.field = w.nav.field(cls, gx, gz, dd > 40);
     if (f && w.nav.step(f, u.x, u.z, tmp)) { gx = tmp.x; gz = tmp.z; }
   }
   const dx = gx - u.x, dz = gz - u.z, want = Math.atan2(dz, dx), diff = angDiff(u.heading, want);
@@ -144,13 +155,14 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
     if (!inside && w.nav.isBlocked(cls, nx, nz)) {
       if (!w.nav.isBlocked(cls, nx, u.z)) nz = u.z; else if (!w.nav.isBlocked(cls, u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; }
     }
-    if (Math.hypot(nx - u.x, nz - u.z) < spd * dt * 0.25) { u.stuck += dt; if (u.stuck > 4) { o.type = 'idle'; u.stuck = 0; } } else u.stuck = 0;
+    if (Math.hypot(nx - u.x, nz - u.z) < spd * dt * 0.25) { u.stuck += dt; if (u.stuck > 4) { if (o.type === 'unload') w.unloadApc([u]); o.type = 'idle'; u.stuck = 0; } } else u.stuck = 0;
   }
   u.x = nx; u.z = nz;
 }
 
 export function placeY(w: World, u: Unit, dt: number) {
   if (u.garrison) { u.y = u.garrison.topY - 0.8; return; }
+  if (u.ride) { u.y = u.ride.y; return; }
   if (u.kind === 'heli') {
     let m = 0; for (let a = 0; a < 4; a++) m = Math.max(m, surfaceH(w, u.x + Math.cos(a * 1.57) * 5, u.z + Math.sin(a * 1.57) * 5));
     u.y += (Math.max(m, w.terrain.heightAt(u.x, u.z)) + 9 - u.y) * Math.min(1, dt * 2);

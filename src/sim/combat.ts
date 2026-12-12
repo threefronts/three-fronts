@@ -1,7 +1,8 @@
-import { FH, GRAV, type Gun, type Weapon } from './config';
+import { B, FH, GRAV, type Gun, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
+import { rangeMult, rofMult, stealthed } from './abilities';
 import type { World } from './world';
 
 export type Target = Unit | Building;
@@ -33,14 +34,14 @@ export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors *
 
 export function effRange(w: World, u: Unit, tgtY: number) {
   const d = w.def(u.owner, u.kind);
-  let r = d.range * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1);
+  let r = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1);
   if (u.kind !== 'heli') r *= 1 + w.cfg.terrain.heightRangeBonus * clamp((fireY(w, u) - tgtY) / 8, -1, 1);
   return r;
 }
 
 export function validTarget(w: World, u: Unit, t: Target) {
   if (isBuilding(t)) return !t.dead && (t.team >= 0 ? t.team !== u.team : t.gTeam >= 0 && t.gTeam !== u.team);
-  return t.alive && !t.garrison && t.team !== u.team;
+  return t.alive && !t.garrison && !t.ride && t.team !== u.team && !stealthed(w, t);
 }
 
 export function targetDist(u: Unit, t: Target) {
@@ -48,26 +49,46 @@ export function targetDist(u: Unit, t: Target) {
   return isBuilding(t) ? Math.max(0.5, d - t.radius * 0.6) : d;
 }
 
+// Buildings never move: bucket them by centre (rebuilt when the list changes) so range queries skip the far city; returns list order.
+type BGrid = { list: Building[]; n: number; last: Building | undefined; gn: number; ext: number; cells: number[][] };
+const BG = 24, grids = new WeakMap<World, BGrid>(), idx: number[] = [];
+function nearB(w: World, x: number, z: number, r: number, out: Building[]) {
+  const bs = w.buildings; let g = grids.get(w); out.length = 0;
+  if (!g || g.list !== bs || g.n !== bs.length || g.last !== bs[bs.length - 1]) {
+    const gn = Math.ceil(w.size / BG) + 1, cells: number[][] = Array.from({ length: gn * gn }, () => []); let ext = 0;
+    bs.forEach((b, i) => { cells[clamp((b.cz / BG) | 0, 0, gn - 1) * gn + clamp((b.cx / BG) | 0, 0, gn - 1)].push(i); ext = Math.max(ext, (b.w + b.d) * B / 2); });
+    grids.set(w, (g = { list: bs, n: bs.length, last: bs[bs.length - 1], gn, ext, cells }));
+  }
+  const R = r + g.ext, n = g.gn, i0 = clamp(Math.floor((x - R) / BG), 0, n - 1), i1 = clamp(Math.floor((x + R) / BG), 0, n - 1), j0 = clamp(Math.floor((z - R) / BG), 0, n - 1), j1 = clamp(Math.floor((z + R) / BG), 0, n - 1);
+  idx.length = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of g.cells[j * n + i]) idx.push(k);
+  idx.sort((a, b) => a - b); for (const k of idx) out.push(bs[k]);
+  return out;
+}
+const nearT: Building[] = [], nearE: Building[] = [];
+
 const cands: { t: Target; s: number }[] = [];
 export function findTarget(w: World, u: Unit): Target | null {
   const d = w.def(u.owner, u.kind), mult = w.cfg.dmgMult[d.weapon];
   if (d.dmg <= 0) return null;
-  const maxR = d.range * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1) * (1 + w.cfg.terrain.heightRangeBonus);
+  const r0 = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1), maxR = r0 * (1 + w.cfg.terrain.heightRangeBonus);
+  const air = u.kind === 'heli', fy = fireY(w, u), hb = w.cfg.terrain.heightRangeBonus, eff = (tY: number) => (air ? r0 : r0 * (1 + hb * clamp((fy - tY) / 8, -1, 1)));
   cands.length = 0;
   const needVis = u.kind === 'howitzer';
   w.hash.each<Unit>(u.x, u.z, maxR, (e) => {
-    if (!e.alive || e.team === u.team || e.garrison || mult[e.armor] <= 0) return;
+    if (!e.alive || e.team === u.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
     const dist = Math.hypot(e.x - u.x, e.z - u.z);
     if (dist > maxR || dist < d.minRange) return;
-    if (dist > effRange(w, u, targetY(e))) return;
+    if (dist > eff(targetY(e))) return;
     if (needVis && !w.visible(u.team, e.x, e.z)) return;
     const threat = w.cfg.dmgMult[w.def(e.owner, e.kind).weapon][d.armor] > 0.3 ? 14 : 0;
     cands.push({ t: e, s: 100 - dist + mult[e.armor] * 20 + threat + (1 - e.hp / e.maxHp) * 10 + (e.lastHit > w.time - 3 ? 4 : 0) });
   });
-  for (const b of w.buildings) {
-    if (b.dead || !validTarget(w, u, b)) continue;
+  for (const b of nearB(w, u.x, u.z, maxR + 1, nearT)) {
+    const bx = b.cx - u.x, bz = b.cz - u.z, lim = maxR + (b.w + b.d) * B / 2 + 1;
+    if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b)) continue;
     const dist = targetDist(u, b);
-    if (dist > maxR || dist < d.minRange || dist > effRange(w, u, targetY(b))) continue;
+    if (dist > maxR || dist < d.minRange || dist > eff(targetY(b))) continue;
     if (needVis && !w.visible(u.team, b.cx, b.cz)) continue;
     cands.push({ t: b, s: 55 - dist + (b.garrison.length ? 40 : 0) + (b.type === 'hq' ? 8 : 0) });
   }
@@ -78,7 +99,7 @@ export function findTarget(w: World, u: Unit): Target | null {
     const t = cands[bi].t; cands.splice(bi, 1);
     if (!direct) return t;
     const tb = isBuilding(t) ? t : null;
-    if (los(w, u.x, fireY(w, u), u.z, t.x, targetY(t), t.z, u.garrison, tb)) return t;
+    if (los(w, u.x, fy, u.z, t.x, targetY(t), t.z, u.garrison, tb)) return t;
   }
   return null;
 }
@@ -94,9 +115,9 @@ function aimBlock(b: Building, fx: number, fz: number): [number, number, number]
 }
 
 export function fire(w: World, u: Unit, t: Target) {
-  const d = w.def(u.owner, u.kind);
-  u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12;
-  u.cd *= 1 - w.cfg.vet.rof * u.rank;
+  const d0 = w.def(u.owner, u.kind), sq = u.riders.length && u.riders.filter((r) => r.kind === 'squad').length, d = sq ? { ...d0, dmg: d0.dmg * (1 + w.cfg.transport.port * sq) } : d0;
+  u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
+  u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);
 }
 
@@ -132,7 +153,7 @@ export function stepGun(w: World, b: Building, g: Gun, dt: number) {
   if ((b.cd -= dt) > 0) return;
   const y = b.topY + 0.6, mult = w.cfg.dmgMult[g.weapon]; let best: Unit | null = null, bs = -1e9;
   w.hash.each<Unit>(b.cx, b.cz, g.range + 4, (e) => {
-    if (!e.alive || e.team === b.team || e.garrison || mult[e.armor] <= 0) return;
+    if (!e.alive || e.team === b.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
     const d = Math.hypot(e.x - b.cx, e.z - b.cz), s = mult[e.armor] * 30 - d;
     if (d <= g.range && d >= (g.minRange ?? 0) && s > bs) { bs = s; best = e; }
   });
@@ -174,9 +195,10 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     if (d > reach) return;
     w.damageUnit(u, dmg * mult[u.armor] * (1 - 0.7 * d / reach), owner, src);
   });
-  for (const b of w.buildings) {
-    if (b.dead || (!ff && b.team === team)) continue;
-    if (Math.hypot(b.cx - x, b.cz - z) > splash + b.radius + 2) continue;
+  for (const b of nearB(w, x, z, splash + 3, nearE)) {
+    const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;
+    if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team)) continue;
+    if (Math.hypot(bx, bz) > splash + b.radius + 2) continue;
     damageBlocks(w, b, x, y, z, splash, dmg * mult.bld);
   }
   if (w.emitFx) w.emit({ t: 'expl', x, y: Math.max(y, g), z, r: splash, w: weapon });

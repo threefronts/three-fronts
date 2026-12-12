@@ -1,10 +1,13 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
+import { installMission, type Run } from '../campaign/mission';
 import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_STRIDE, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from '../client/protocol';
 import { World } from './world';
 import { Building, Unit } from './entities';
+import { deployed, stealthed } from './abilities';
+import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
-let w: World | null = null, viewer = -1, fogSent = -1;
+let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
 const sent = new Set<number>();
 const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
@@ -15,53 +18,76 @@ const ownView = (b: Building) => viewer < 0 || b.team === viewer || (b.owner < 0
 const seen = (world: World, b: Building) => ownView(b) || world.visible(viewer, b.cx, b.cz) || world.visible(viewer, b.gx, b.gz) || world.visible(viewer, b.gx + b.w * 2, b.gz + b.d * 2);
 const shown = (b: Building) => b.owner < 0 || seen(w!, b);
 
-function packTerrain(world: World, into?: Float32Array) {
-  const t = world.terrain, n2 = t.n * t.n, out = into ?? new Float32Array(n2 * 4);
-  for (let i = 0; i < n2; i++) { out[i * 4] = t.h[i]; out[i * 4 + 1] = t.scorch[i]; out[i * 4 + 2] = t.rubble[i]; out[i * 4 + 3] = t.paved[i]; }
-  return out;
+// Packs only the changed vertex rect (drained), so a crater resends a few KB instead of the whole map.
+function packTerrain(world: World, full = true) {
+  const t = world.terrain, N = t.n, r = t.rect, x0 = full ? 0 : Math.max(0, r[0]), z0 = full ? 0 : Math.max(0, r[1]), x1 = full ? N - 1 : Math.min(N - 1, r[2]), z1 = full ? N - 1 : Math.min(N - 1, r[3]);
+  const W = x1 - x0 + 1, out = new Float32Array(W * (z1 - z0 + 1) * 4);
+  for (let j = z0, o = 0; j <= z1; j++) for (let k = j * N + x0, e = k + W; k < e; k++, o += 4) { out[o] = t.h[k]; out[o + 1] = t.scorch[k]; out[o + 2] = t.rubble[k]; out[o + 3] = t.paved[k]; }
+  r[0] = r[1] = Infinity; r[2] = r[3] = -Infinity; t.dirty = false;
+  return { data: out, rect: [x0, z0, W, z1 - z0 + 1] };
 }
 
 function init(c: Extract<Cmd, { c: 'init' }>) {
-  w = new World(c.specs, c.seed, c.cfg, c.map);
+  const nw = new World(c.specs, c.seed, c.cfg, c.map);
+  installAI(nw, c.ai);
+  begin(nw, c.mission ? installMission(nw, c.mission, c.camp) : null, true);
+}
+
+function load(data: Uint8Array) {
+  unpack(data).then(loadWorld).then((r) => { for (const b of r.w.buildings) b.dirty = true; begin(r.w, r.mission, false); })
+    .catch((e) => postMessage({ m: 'error', text: `Could not load save: ${e?.message ?? e}` }));
+}
+
+function save() {
+  if (!w) return;
+  const d = saveWorld(w, mission);
+  pack(d).then((data) => postMessage({ m: 'saved', data, time: d.time, mission: d.mission?.id }, [data.buffer]), (e) => postMessage({ m: 'error', text: `Save failed: ${e?.message ?? e}` }));
+}
+
+function begin(nw: World, m: Run | null, fresh: boolean) {
+  w = nw; mission = m;
   viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear();
-  if (viewer >= 0) w.stepVision(1);
-  installAI(w, c.ai);
+  if (viewer >= 0 && fresh) w.stepVision(1);
+  primeSave(w);
   const r: InitReply = {
-    m: 'init', setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, seed: w.seed, terrain: packTerrain(w),
+    m: 'init', setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, seed: w.seed, terrain: packTerrain(w).data,
     buildings: w.buildings.filter(shown).map(staticB),
     points: w.points.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, baseY: p.baseY })), players: playerInfo(w),
   };
-  w.buildings.filter(shown).forEach((b) => sent.add(b.id)); w.terrain.dirty = false;
+  w.buildings.filter(shown).forEach((b) => sent.add(b.id));
   postMessage(r, [r.terrain.buffer]);
 }
 
 function playerInfo(world: World) {
   const pop = new Map<number, number>(); for (const u of world.units) pop.set(u.owner, (pop.get(u.owner) ?? 0) + 1);
-  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, kills: p.kills, lost: p.lost, spent: p.spent, pop: pop.get(p.id) ?? 0 }));
+  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, pop: pop.get(p.id) ?? 0 }));
 }
 
 function snapshot(world: World): Snap {
-  const us = viewer < 0 ? world.units : world.units.filter((u) => u.team === viewer || (!u.garrison && !hidden(world, u.x, u.z))), units = new Float32Array(us.length * U_STRIDE);
+  const us = viewer < 0 ? world.units : world.units.filter((u) => u.team === viewer || (!u.garrison && !u.ride && !hidden(world, u.x, u.z) && !stealthed(world, u))), units = new Float32Array(us.length * U_STRIDE);
   us.forEach((u, i) => {
     const o = i * U_STRIDE;
     units[o] = u.id; units[o + 1] = KINDS.indexOf(u.kind); units[o + 2] = u.owner; units[o + 3] = u.x; units[o + 4] = u.z; units[o + 5] = u.y;
-    units[o + 6] = u.heading; units[o + 7] = u.turret; units[o + 8] = u.hp; units[o + 9] = u.maxHp; units[o + 10] = u.garrison ? u.garrison.id : 0;
+    units[o + 6] = u.heading; units[o + 7] = u.turret; units[o + 8] = u.hp; units[o + 9] = u.maxHp; units[o + 10] = u.garrison ? u.garrison.id : u.ride ? u.ride.id : 0;
     units[o + 11] = u.flash > 0 ? 1 : 0; units[o + 12] = u.target ? (u.target as any).id : 0; units[o + 13] = u.rank; units[o + 14] = u.order.type === 'idle' && !u.garrison ? 1 : 0;
+    units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1; units[o + 16] = (u.horde ? 1 : 0) | (u.buffT > 0 ? 2 : 0) | (stealthed(world, u) ? 4 : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? 8 : 0);
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
   ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; });
   const ps = viewer < 0 ? world.projectiles : world.projectiles.filter((p) => !hidden(world, p.x, p.z)), projs = new Float32Array(ps.length * P_STRIDE);
   ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); });
   const newB = world.buildings.filter((b) => !sent.has(b.id) && shown(b)); newB.forEach((b) => sent.add(b.id));
-  const bs = world.buildings.filter((b) => sent.has(b.id) && seen(world, b)), binfo = new Float32Array(bs.length * BI_STRIDE), bdirty: Snap['bdirty'] = [], queues: Snap['queues'] = [];
+  const bs = world.buildings.filter((b) => sent.has(b.id) && seen(world, b)), binfo = new Float32Array(bs.length * BI_STRIDE), bdirty: Snap['bdirty'] = [], queues: Snap['queues'] = [], research: Snap['research'] = [];
   bs.forEach((b: Building, i) => {
     const o = i * BI_STRIDE; binfo[o] = b.id; binfo[o + 1] = b.frac; binfo[o + 2] = b.type === 'tunnel' ? (b.team === viewer ? world.tunnelUnits(b.owner).length : 0) : b.garrison.length; binfo[o + 3] = b.collapsed ? 2 : b.collapseT >= 0 ? 1 : 0;
     binfo[o + 4] = b.garrison.length ? b.gTeam : -1; binfo[o + 5] = b.lastHit; binfo[o + 6] = b.construct;
     binfo[o + 7] = b.aim; binfo[o + 8] = b.rally && b.team === viewer ? b.rally.x : -1; binfo[o + 9] = b.rally && b.team === viewer ? b.rally.z : -1;
+    binfo[o + 10] = b.health;
     if (b.queue.length && ownView(b)) queues.push({ id: b.id, q: b.queue.map((q) => ({ kind: q.kind, t: q.t })) });
+    if (b.research && ownView(b)) research.push({ id: b.id, r: b.research.id, t: b.research.t });
     if (b.dirty) {
       b.dirty = false;
-      const dmg = new Uint8Array(b.total); for (let k = 0; k < b.total; k++) dmg[k] = Math.round(255 * (1 - Math.max(0, b.hp[k]) / b.maxBlockHp));
+      const L = b.level, dmg = new Uint8Array(b.total); for (let k = 0; k < b.total; k++) dmg[k] = Math.round(255 * Math.min(1, Math.max(0, 1 - b.hp[k] / L)));
       bdirty.push({ id: b.id, alive: b.alive.slice(), dmg });
     }
   });
@@ -73,8 +99,8 @@ function snapshot(world: World): Snap {
   const s: Snap = {
     m: 'snap', time: world.time, tick: world.tickN, speed, paused, stepMs: stepMsAvg, stepsPerSec: sps, units, wrecks, projs, binfo, bdirty, newB: newB.map(staticB), points: pts,
     players: playerInfo(world), markers: world.markers, chat: world.chat.slice(-8), events, winner: world.winner,
-    ai: world.ais.map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
-    fog, fogN: world.vn, queues, counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
+    ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
+    fog, fogN: world.vn, queues, research, mission: mission?.info(), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
   };
   return s;
 }
@@ -89,6 +115,8 @@ function ids(world: World, list: number[]) { const set = new Set(list); return w
 
 function handle(c: Cmd) {
   if (c.c === 'init') return init(c);
+  if (c.c === 'load') return load(c.data);
+  if (c.c === 'save') return save();
   if (!w) return;
   switch (c.c) {
     case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot); break;
@@ -96,17 +124,23 @@ function handle(c: Cmd) {
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && b.owner === us[0].owner) w.orderBuild(us, b); break; }
     case 'move': w.orderMove(ids(w, c.ids), c.x, c.z, c.attack); break;
     case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(ids(w, c.ids), t); break; }
-    case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b); break; }
+    case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
+    case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
+    case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;
     case 'stop': w.stop(ids(w, c.ids)); break;
     case 'rally': w.setRally(c.pid, c.bid, c.x, c.z); break;
     case 'unload': w.unload(c.pid, c.bid); break;
     case 'dequeue': w.dequeue(c.pid, c.bid, c.index); break;
     case 'queue': w.queueUnit(c.pid, c.kind, c.bid); break;
     case 'power': w.usePower(c.pid, c.kind, c.x, c.z, c.x2, c.z2); break;
+    case 'research': w.research(c.pid, c.id, c.bid); break;
+    case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
+    case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;
     case 'marker': w.addMarker(c.pid, c.kind, c.x, c.z); break;
     case 'cfg': w.cfg = c.cfg; w.refreshDefs(); w.terrain.waterLevel = c.cfg.terrain.waterLevel; break;
     case 'speed': speed = c.v; break;
     case 'pause': paused = c.v; break;
+    case 'reveal': w.reveals.push({ team: w.players[0].team, x: c.x, z: c.z, r: c.r, until: w.time + c.secs }); w.stepVision(1); break;
     case 'debug': {
       if (c.op === 'money') w.players[c.pid!].money += c.v ?? 1000;
       else if (c.op === 'spawn') for (let i = 0; i < (c.n ?? 1); i++) w.spawnUnit(c.kind!, c.pid!, c.x! + (i % 5) * 3, c.z! + Math.floor(i / 5) * 3);
@@ -133,7 +167,7 @@ function loop() {
       lastPost = now;
       if (now - stepsT > 1000) { sps = steps * 1000 / (now - stepsT); steps = 0; stepsT = now; }
       const s = snapshot(w); const tr: Transferable[] = [s.units.buffer, s.wrecks.buffer, s.projs.buffer, s.binfo.buffer, s.points.buffer];
-      if (w.terrain.dirty && now - lastTerrain > 120 * speed) { s.terrain = packTerrain(w); w.terrain.dirty = false; lastTerrain = now; tr.push(s.terrain.buffer); }
+      if (w.terrain.dirty && now - lastTerrain > 120 * speed) { const p = packTerrain(w, false); s.terrain = p.data; s.terrainRect = p.rect; lastTerrain = now; tr.push(s.terrain.buffer); }
       postMessage(s, tr);
     }
   } else if (w && paused && now - lastPost > 100) { lastPost = now; const s = snapshot(w); postMessage(s, [s.units.buffer, s.wrecks.buffer, s.projs.buffer, s.binfo.buffer, s.points.buffer]); }

@@ -198,3 +198,132 @@ describe('queue cancel', () => {
     w.dequeue(0, bar.id, 0); expect(p.money).toBe(m + cost + Math.round(cost * 0.5)); expect(bar.queue.length).toBe(0);
   });
 });
+
+describe('construction health', () => {
+  const site = () => {
+    const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0 && x.type === 'hq')!; p.money = 1e5;
+    const b = w.placeBuilding(0, 'barracks', hq.cx + 22, hq.cz)!; return { w, b };
+  };
+  it('a placed site starts near 0 hp and gains hp as it is built', () => {
+    const { w, b } = site();
+    expect(b.health).toBeLessThan(0.01); expect(b.frac).toBe(1);
+    for (let i = 0; i < 30 * 60 && !b.done; i++) w.step(1 / 30);
+    expect(b.done).toBe(true); expect(b.health).toBeCloseTo(1, 3);
+  });
+  it('without repair the construction-time loss persists after completion', () => {
+    const w = mk(), p = w.players[0], b = w.addBuilding('barracks', 0, 0, p.baseX + 20, p.baseZ); b.construct = 0; b.buildTime = 2; b.hp.fill(b.level);
+    while (b.construct < 0.5) { b.crew = 1; w.step(1 / 30); }
+    b.hp[0] -= 50;
+    while (!b.done) { b.crew = 1; w.step(1 / 30); }
+    expect(b.hp[0]).toBeCloseTo(b.maxBlockHp - 50, 0); expect(b.health).toBeCloseTo(1 - 50 / (b.total * b.maxBlockHp), 3);
+  });
+  it('damage during construction persists, crew keeps building and repairs it', async () => {
+    const { damageBlocks, damaged } = await import('../src/sim/buildings');
+    const { w, b } = site();
+    for (let i = 0; i < 30 * 60 && b.construct < 0.5; i++) w.step(1 / 30);
+    const [x, y, z] = b.blockPos(0, 0, 0); damageBlocks(w, b, x, y, z, 0.1, 1e4);
+    expect(b.aliveCount).toBe(b.total - 1); expect(b.health).toBeLessThan(b.construct - 0.001); expect(damaged(b)).toBe(true);
+    const c0 = b.construct; for (let i = 0; i < 30 * 3; i++) w.step(1 / 30);
+    expect(b.construct).toBeGreaterThan(c0);
+    for (let i = 0; i < 30 * 90 && (!b.done || damaged(b)); i++) w.step(1 / 30);
+    expect(b.done).toBe(true); expect(b.aliveCount).toBe(b.total); expect(b.health).toBeGreaterThan(0.99);
+  });
+});
+
+describe('upgrades', () => {
+  it('research costs money, takes time and applies mods to existing units', () => {
+    const w = mk(), p = w.players[0]; p.money = 1e4;
+    const sq = w.spawnUnit('squad', 0, 100, 100), tk = w.spawnUnit('tank', 0, 104, 100), dmg0 = w.def(0, 'squad').dmg, hp0 = tk.maxHp;
+    expect(w.canResearch(0, 'hardened')).toBe(false);
+    const bar = w.addBuilding('barracks', 0, 0, p.baseX + 20, p.baseZ);
+    expect(w.researchLock(0, 'hardened')).toBe(''); expect(w.research(0, 'hardened')).toBe(true);
+    expect(p.money).toBe(1e4 - w.cfg.upgrades.hardened.cost); expect(bar.research?.id).toBe('hardened'); expect(w.canResearch(0, 'hardened')).toBe(false);
+    for (let i = 0; i < 30 * (w.cfg.upgrades.hardened.time + 1); i++) w.step(1 / 30);
+    expect(p.upgrades.has('hardened')).toBe(true); expect(w.def(0, 'squad').dmg).toBeCloseTo(dmg0 * 1.15); expect(sq.alive).toBe(true);
+    w.grantUpgrade(0, 'plating'); expect(tk.maxHp).toBeCloseTo(hp0 * 1.2);
+    expect(w.researchLock(0, 'convoys')).toMatch(/Requires/); expect(w.researchLock(0, 'nationalism')).toBe('Unavailable');
+  });
+  it('cancel and sell refund research in full', () => {
+    const w = mk(), p = w.players[0]; p.money = 5000;
+    const bar = w.addBuilding('barracks', 0, 0, p.baseX + 20, p.baseZ); w.research(0, 'hardened', bar.id);
+    w.cancelResearch(0, bar.id); expect(p.money).toBe(5000); expect(bar.research).toBeNull();
+  });
+  it('composite armor raises structure hp', () => {
+    const w = mk(), hq = w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!, m0 = hq.maxBlockHp;
+    w.grantUpgrade(0, 'composite'); expect(hq.maxBlockHp).toBeCloseTo(m0 * 1.2); expect(hq.health).toBeCloseTo(1);
+  });
+});
+
+describe('market', () => {
+  it('needs a Supply Center, pays passive income and its upgrade adds +3/s', () => {
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia', sub: 'insurgents' }, { name: 'b', human: false, team: 1 }], 3); w.emitFx = false;
+    const p = w.players[0], hq = w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!; p.money = 1e5;
+    expect(w.placeBuilding(0, 'market', hq.cx + 22, hq.cz)).toBeNull();
+    w.step(1 / 30); const i0 = p.income - p.gatherRate;
+    const mk1 = w.addBuilding('market', 0, 0, hq.cx + 22, hq.cz); w.step(1 / 30);
+    expect(p.income - p.gatherRate).toBeCloseTo(i0 + w.cfg.buildings.market.income! * p.eff.income);
+    w.addBuilding('supplycenter', 0, 0, hq.cx - 24, hq.cz); expect(w.research(0, 'smuggler', mk1.id)).toBe(true);
+    for (let i = 0; i < 30 * 31; i++) w.step(1 / 30);
+    expect(p.upgrades.has('smuggler')).toBe(true); expect(p.income - p.gatherRate).toBeCloseTo(i0 + (w.cfg.buildings.market.income! + 3) * p.eff.income);
+  });
+});
+
+describe('abilities', () => {
+  it('China infantry gets the horde fire-rate bonus in a crowd', async () => {
+    const { rofMult } = await import('../src/sim/abilities');
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'dominion' }, { name: 'b', human: false, team: 1 }], 3); w.emitFx = false;
+    const us = Array.from({ length: 6 }, (_, i) => w.spawnUnit('squad', 0, 120 + i * 2, 120)), lone = w.spawnUnit('squad', 0, 200, 60);
+    w.step(1 / 30);
+    expect(us[0].horde).toBe(true); expect(lone.horde).toBe(false); expect(rofMult(w, us[0])).toBeCloseTo(1.15);
+    w.grantUpgrade(0, 'nationalism'); expect(rofMult(w, us[0])).toBeCloseTo(1.3);
+  });
+  it('howitzers deploy for +25% range, cannot move while deployed, move order packs up', async () => {
+    const { effRange } = await import('../src/sim/combat');
+    const w = mk(), h = w.spawnUnit('howitzer', 0, 120, 120), r0 = effRange(w, h, h.y);
+    w.toggleDeploy([h]); for (let i = 0; i < 30 * 2.2; i++) w.step(1 / 30);
+    expect(effRange(w, h, h.y)).toBeCloseTo(r0 * 1.25);
+    h.order.type = 'move'; h.order.fx = 160; h.order.fz = 120; const x0 = h.x;
+    for (let i = 0; i < 30; i++) w.step(1 / 30); expect(h.x).toBeCloseTo(x0);
+    w.orderMove([h], 160, 120); expect(h.deployT).toBe(-1); expect(effRange(w, h, h.y)).toBeCloseTo(r0, 0);
+  });
+  it('faction powers: repair heals, battle cry buffs, informants reveal', () => {
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'aegis' }, { name: 'b', human: false, team: 1, faction: 'militia' }, { name: 'c', human: false, team: 2, faction: 'dominion' }], 3); w.emitFx = false;
+    for (const p of w.players) p.money = 1e5;
+    const t = w.spawnUnit('tank', 0, 120, 120); t.hp = 10;
+    expect(w.usePower(0, 'repair', 120, 120)).toBe(false);
+    w.addBuilding('factory', 0, 0, w.players[0].baseX + 22, w.players[0].baseZ);
+    expect(w.usePower(1, 'repair', 120, 120)).toBe(false); expect(w.usePower(0, 'repair', 120, 120)).toBe(true); expect(t.hp).toBeGreaterThan(t.maxHp * 0.5);
+    const s = w.spawnUnit('squad', 2, 60, 60); w.addBuilding('barracks', 2, 2, w.players[2].baseX + 22, w.players[2].baseZ);
+    expect(w.usePower(2, 'frenzy', 60, 60)).toBe(true); expect(s.buffT).toBeGreaterThan(0);
+    w.addBuilding('radar', 1, 1, w.players[1].baseX + 22, w.players[1].baseZ);
+    const [x, z] = [w.players[0].baseX, w.players[0].baseZ]; w.step(1 / 30); w.stepVision(1);
+    expect(w.visible(1, x, z)).toBe(false); expect(w.usePower(1, 'reveal', x, z)).toBe(true); w.step(1 / 30);
+    expect(w.visible(1, x, z)).toBe(true);
+  });
+});
+
+describe('heroes', () => {
+  it('one per player, faction-locked, respawn timer and cheaper rebuild', () => {
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'dominion' }, { name: 'b', human: false, team: 1 }], 3); w.emitFx = false;
+    const p = w.players[0]; p.money = 2e4;
+    expect(w.queueUnit(0, 'dragon')).toBe(false); expect(w.heroLock(0)).toMatch(/Requires/);
+    w.addBuilding('techlab', 0, 0, p.baseX + 22, p.baseZ);
+    expect(w.queueUnit(0, 'titan')).toBe(false); expect(w.canBuildHero(0)).toBe(true);
+    const m = p.money; expect(w.queueUnit(0, 'dragon')).toBe(true); expect(m - p.money).toBe(w.def(0, 'dragon').cost);
+    expect(w.queueUnit(0, 'dragon')).toBe(false); expect(w.canBuildHero(0)).toBe(false);
+    for (let i = 0; i < 30 * (w.def(0, 'dragon').buildTime + 2) && !w.heroOf(0); i++) w.step(1 / 30);
+    const h = w.heroOf(0)!; expect(h.kind).toBe('dragon'); expect(h.rank).toBe(1); expect(w.queueUnit(0, 'dragon')).toBe(false);
+    w.damageUnit(h, 1e6, 1); expect(w.heroOf(0)).toBeNull(); expect(p.heroCd).toBe(w.cfg.hero.respawn);
+    expect(w.queueUnit(0, 'dragon')).toBe(false); expect(w.heroLock(0)).toMatch(/Available in/);
+    for (let i = 0; i < 30 * (w.cfg.hero.respawn + 1); i++) w.step(1 / 30);
+    const m2 = p.money; expect(w.queueUnit(0, 'dragon')).toBe(true);
+    expect(m2 - p.money).toBe(Math.round(w.def(0, 'dragon').cost * w.cfg.hero.rebuildCost));
+  });
+  it('the MEC phantom is untargetable while holding fire', async () => {
+    const { findTarget, validTarget } = await import('../src/sim/combat');
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3); w.emitFx = false;
+    const ph = w.spawnUnit('phantom', 0, 120, 120), t = w.spawnUnit('tank', 1, 140, 120);
+    w.time = 10; w.hash.clear(); w.hash.add(ph); w.hash.add(t);
+    expect(findTarget(w, t)).toBeNull(); expect(validTarget(w, t, ph)).toBe(false); ph.firedT = w.time; expect(validTarget(w, t, ph)).toBe(true);
+  });
+});

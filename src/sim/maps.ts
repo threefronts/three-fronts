@@ -5,13 +5,18 @@ import { Building } from './entities';
 import { registerBuilding } from './buildings';
 import { Terrain } from './terrain';
 import type { World } from './world';
+import { MAPS3 } from './maps3';
 
 export type Biome = 'temperate' | 'desert' | 'urban';
+// Hand-placed neutral building: type, centre x/z (world units), floors, rotated 90°.
+export type Prop = [BuildingType, number, number, number?, boolean?];
 export interface MapDef {
   id: string; name: string; desc: string; size: number; maxPlayers: number; biome: Biome;
   slots: [number, number][]; points: [PointKind, number, number][];
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
-  hidden?: boolean;
+  hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
+  sculpt?: (t: Terrain) => void;
+  props?: Prop[]; fill?: number;
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -51,7 +56,7 @@ const rescale = (m: MapDef): MapDef => {
   return { ...m, size: m.size * k, slots: m.slots.map(sc2), points: m.points.map(([p, x, z]) => [p, x * k, z * k] as [PointKind, number, number]),
     rivers: m.rivers?.map((r) => r.map(sc2)), fords: m.fords?.map(sc2), plateaus: m.plateaus?.map(([x, z, r, h]) => [x * k, z * k, r * k, h] as [number, number, number, number]) };
 };
-export const MAPS: MapDef[] = RAW.map(rescale);
+export const MAPS: MapDef[] = [...RAW.map(rescale), ...MAPS3];
 export function baseSupply(def: MapDef, i: number): [number, number] {
   const [bx, bz] = def.slots[i], m = def.size / 2, dx = m - bx, dz = m - bz, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 1 : -1;
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
@@ -100,6 +105,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   if (plan) paintCity(t, plan);
   if (def.biome !== 'desert') for (const [bx, bz] of bases) for (let j = Math.floor(bz - 24); j <= bz + 24; j++) for (let i = Math.floor(bx - 24); i <= bx + 24; i++)
     if (i >= 0 && j >= 0 && i < N && j < N && Math.hypot(i - bx, j - bz) < 22) t.paved[j * N + i] = 0.4;
+  def.sculpt?.(t);
   t.dirty = true;
   return t;
 }
@@ -261,7 +267,21 @@ function placer(w: World, def: MapDef, nPlayers: number) {
     const d = w.cfg.buildings[type], b = new Building(type, -1, -1, gx * B + bw, gz * B + bd, bw, bd, floors, d.blockHp, d.capacity);
     w.buildings.push(b); registerBuilding(w, b); mark(gx, gz, bw, bd); return b;
   };
-  return { fits, place, NC };
+  const free = (gx: number, gz: number, bw: number, bd: number) => {
+    if (gx < 1 || gz < 1 || gx + bw > NC - 1 || gz + bd > NC - 1) return false;
+    for (let j = gz; j < gz + bd; j++) for (let i = gx; i < gx + bw; i++) if (occ[j * NC + i]) return false;
+    const x0 = gx * B, z0 = gz * B, x1 = x0 + bw * B, z1 = z0 + bd * B;
+    return t.heightAt((x0 + x1) / 2, (z0 + z1) / 2) > t.waterLevel + 0.6 && w.points.every((p) => rectD(x0, z0, x1, z1, p.x, p.z) >= 7);
+  };
+  return { fits, place, free, NC };
+}
+
+function placeProps(w: World, def: MapDef, nPlayers: number) {
+  const { place, free } = placer(w, def, nPlayers);
+  for (const [type, x, z, fl, rot] of def.props!) {
+    const d = w.cfg.buildings[type], bw = rot ? d.d : d.w, bd = rot ? d.w : d.d, gx = Math.round(x / B - bw / 2), gz = Math.round(z / B - bd / 2);
+    if (free(gx, gz, bw, bd)) place(type, gx, gz, bw, bd, fl ?? d.floors);
+  }
 }
 
 function pickW<T>(rng: Rng, pool: [T, number][]): T {
@@ -321,7 +341,7 @@ function populateCity(w: World, def: MapDef, nPlayers: number) {
 function populateRural(w: World, def: MapDef, nPlayers: number) {
   const S = def.size, rng = w.rng, t = w.terrain, N = t.n, desert = def.biome === 'desert', { fits, place } = placer(w, def, nPlayers);
   const bases = def.slots.slice(0, nPlayers), near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < 52) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
-  const want = Math.round((desert ? 9 : 12) * (S * S) / (256 * 256)), taken: [number, number][] = [];
+  const want = Math.round((desert ? 9 : 12) * (S * S) / (256 * 256) * (def.fill ?? 1)), taken: [number, number][] = [];
   const lane = (x: number, z: number, hz: boolean, len: number, ph: number, hw: number) => {
     for (let a = -len; a <= len; a++) {
       const o = Math.sin(a * 0.07 + ph) * 2.2, cx = hz ? x + a : x + o, cz = hz ? z + o : z + a;
@@ -354,5 +374,6 @@ function populateRural(w: World, def: MapDef, nPlayers: number) {
 }
 
 export function populate(w: World, def: MapDef, nPlayers: number) {
+  if (def.props) placeProps(w, def, nPlayers);
   if (def.biome === 'urban') populateCity(w, def, nPlayers); else populateRural(w, def, nPlayers);
 }

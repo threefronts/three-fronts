@@ -13,7 +13,7 @@ export function registerBuilding(w: World, b: Building) {
   w.bById.set(b.id, b);
   for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
     const c = ((b.gz / CELL) + j) * NC + (b.gx / CELL) + i;
-    w.nav.bld[c] = b.id;
+    w.nav.bld[c] = b.id; w.nav.touch(c);
   }
   for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) refreshColumn(w, b, i, j);
 }
@@ -24,7 +24,7 @@ export function refreshColumn(w: World, b: Building, i: number, j: number) {
   let top = -1e9;
   for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * FH; break; }
   w.nav.top[c] = top;
-  if (top < 0 && b.collapsed) w.nav.bld[c] = -1;
+  if (top < 0 && b.collapsed) { w.nav.bld[c] = -1; w.nav.touch(c); }
 }
 
 export function blockAt(w: World, x: number, y: number, z: number): [Building, number] | null {
@@ -93,15 +93,22 @@ export function damageBlocks(w: World, b: Building, x: number, y: number, z: num
   if (b.frac < w.cfg.combat.collapseFraction && b.collapseT < 0) b.collapseT = 0;
 }
 
-export const damaged = (b: Building) => { if (b.aliveCount < b.total) return true; for (let i = 0; i < b.total; i++) if (b.hp[i] < b.maxBlockHp) return true; return false; };
+// Float32 block hp drifts while construction adds hp every tick, hence the 0.5 hp slack.
+export const damaged = (b: Building) => { if (b.aliveCount < b.total) return true; const L = b.level - 0.5; for (let i = 0; i < b.total; i++) if (b.hp[i] < L) return true; return false; };
 
 export function repairBlocks(w: World, b: Building, amount: number) {
+  const L = b.level;
   for (let k = 0; k < b.floors; k++) for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
     const idx = b.idx(i, j, k);
-    if (b.alive[idx]) { if (b.hp[idx] >= b.maxBlockHp) continue; b.hp[idx] = Math.min(b.maxBlockHp, b.hp[idx] + amount); b.dirty = true; return; }
+    if (b.alive[idx]) { if (b.hp[idx] >= L - 0.5) continue; b.hp[idx] = Math.min(L, b.hp[idx] + amount); b.dirty = true; return; }
     if (k > 0 && !b.alive[b.idx(i, j, k - 1)]) continue;
-    b.alive[idx] = 1; b.hp[idx] = amount; b.aliveCount++; b.dirty = true; refreshColumn(w, b, i, j); w.navDirty = true; return;
+    b.alive[idx] = 1; b.hp[idx] = Math.min(L, amount); b.aliveCount++; b.dirty = true; refreshColumn(w, b, i, j); w.navDirty = true; return;
   }
+}
+
+export function growBlocks(b: Building, frac: number) {
+  const add = frac * b.maxBlockHp, m = b.maxBlockHp;
+  for (let i = 0; i < b.total; i++) if (b.alive[i]) b.hp[i] = Math.min(m, b.hp[i] + add);
 }
 
 export function stepCollapse(w: World, b: Building, dt: number) {

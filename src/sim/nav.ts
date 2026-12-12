@@ -40,9 +40,15 @@ export class NavGrid {
     this.bld = new Int32Array(nc * nc).fill(-1); this.top = new Float32Array(nc * nc).fill(-1e9);
   }
 
+  // Cells whose bld changed outside a terrain edit; rebuild() only revisits cells near changed vertices or these.
+  private cellRect = [0, 0, 1e9, 1e9]; private wl = NaN;
+  touch(k: number) { const i = k % this.nc, j = (k / this.nc) | 0, r = this.cellRect; r[0] = Math.min(r[0], i); r[1] = Math.min(r[1], j); r[2] = Math.max(r[2], i); r[3] = Math.max(r[3], j); }
   rebuild() {
-    const t = this.terrain, NC = this.nc;
-    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) {
+    const t = this.terrain, NC = this.nc, tr = t.navRect, cr = this.cellRect, full = t.waterLevel !== this.wl;
+    const i0 = full ? 0 : Math.max(0, Math.min(Math.floor((tr[0] - 3) / CELL) - 1, cr[0])), j0 = full ? 0 : Math.max(0, Math.min(Math.floor((tr[1] - 3) / CELL) - 1, cr[1]));
+    const i1 = full ? NC - 1 : Math.min(NC - 1, Math.max(Math.ceil((tr[2] + 1) / CELL) + 1, cr[2])), j1 = full ? NC - 1 : Math.min(NC - 1, Math.max(Math.ceil((tr[3] + 1) / CELL) + 1, cr[3]));
+    tr[0] = tr[1] = cr[0] = cr[1] = Infinity; tr[2] = tr[3] = cr[2] = cr[3] = -Infinity; this.wl = t.waterLevel;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * NC + i, x = (i + 0.5) * CELL, z = (j + 0.5) * CELL;
       const s = t.slopeAt(x, z, 1.2); this.slope[k] = s;
       const wet = t.heightAt(x, z) < t.waterLevel + 0.1;
@@ -77,7 +83,8 @@ export class NavGrid {
     const goal = this.nearestOpen(cls, cx, cz);
     if (!goal) return null;
     const NC = this.nc, dist = new Float32Array(NC * NC).fill(Infinity), bl = this.blocked[cls], heap = this.heap; heap.size = 0;
-    const g = goal[1] * NC + goal[0]; dist[g] = 0; heap.push(0, g);
+    const g = goal[1] * NC + goal[0]; dist[g] = 0;
+    if (!this.dial(dist, bl, g)) { dist.fill(Infinity); dist[g] = 0; heap.push(0, g); }
     while (heap.size) {
       const k = heap.pop(), d = dist[k]; if (heap.topKey > d) continue;
       const x = k % NC, z = (k / NC) | 0;
@@ -96,6 +103,36 @@ export class NavGrid {
     return f;
   }
 
+  // Dial's bucket queue: every edge costs >= 1, so cells sharing a unit-wide bucket cannot relax each other and pop order inside a
+  // bucket is irrelevant; settled values are bit-identical to the binary heap. Relies on rebuild() blocking the border ring.
+  private bHead = new Int32Array(16); private bNext = new Int32Array(0); private bVal = new Int32Array(0); private done = new Uint32Array(0); private stamp = 0;
+  private dial(dist: Float32Array, bl: Uint8Array, g: number): boolean {
+    const NC = this.nc, N = NC * NC, sl = this.slope, head = this.bHead.fill(-1), M = 15;
+    if (!bl[0] || !bl[N - 1]) return false;
+    if (this.done.length !== N) { this.bNext = new Int32Array(N); this.bVal = new Int32Array(N); this.done = new Uint32Array(N); }
+    let nxt = this.bNext, val = this.bVal; const done = this.done, st = ++this.stamp, O = [1, -1, NC, -NC, NC + 1, 1 - NC, NC - 1, -1 - NC];
+    let used = 1, pending = 1, cur = 0; val[0] = g; nxt[0] = -1; head[0] = 0;
+    while (pending > 0) {
+      const s = cur & M; let e = head[s]; head[s] = -1;
+      while (e >= 0) {
+        const k = val[e]; e = nxt[e]; pending--;
+        const d = dist[k]; if ((d | 0) !== cur || done[k] === st) continue; done[k] = st;
+        for (let n = 0; n < 8; n++) {
+          const nk = k + O[n]; if (bl[nk]) continue;
+          if (n >= 4 && (bl[k + (n < 6 ? 1 : -1)] || bl[k + (n & 1 ? -NC : NC)])) continue;
+          const nd = d + (n < 4 ? 1 : 1.414) * (1 + sl[nk] * 1.5);
+          if (nd < dist[nk]) {
+            dist[nk] = nd; const b = dist[nk] | 0; if (b - cur > M) return false;
+            if (used === val.length) { const a = new Int32Array(used * 2), c = new Int32Array(used * 2); a.set(val); c.set(nxt); this.bVal = val = a; this.bNext = nxt = c; }
+            val[used] = nk; nxt[used] = head[b & M]; head[b & M] = used++; pending++;
+          }
+        }
+      }
+      cur++;
+    }
+    return true;
+  }
+
   step(f: Field, x: number, z: number, out: { x: number; z: number }): boolean {
     const NC = this.nc, cx = this.cellOf(x), cz = this.cellOf(z), d = f.dist;
     let best = d[cz * NC + cx], bx = cx, bz = cz;
@@ -112,12 +149,12 @@ export class NavGrid {
 
 export class Hash {
   static C = 10;
-  n: number; cells: any[][];
+  n: number; cells: any[][]; private used: number[] = [];
   constructor(size: number) { this.n = Math.ceil(size / Hash.C) + 1; this.cells = Array.from({ length: this.n * this.n }, () => []); }
-  clear() { for (const c of this.cells) c.length = 0; }
+  clear() { for (const k of this.used) this.cells[k].length = 0; this.used.length = 0; }
   add<T extends { x: number; z: number }>(e: T) {
-    const i = Math.max(0, Math.min(this.n - 1, (e.x / Hash.C) | 0)), j = Math.max(0, Math.min(this.n - 1, (e.z / Hash.C) | 0));
-    this.cells[j * this.n + i].push(e);
+    const i = Math.max(0, Math.min(this.n - 1, (e.x / Hash.C) | 0)), j = Math.max(0, Math.min(this.n - 1, (e.z / Hash.C) | 0)), k = j * this.n + i;
+    if (this.cells[k].push(e) === 1) this.used.push(k);
   }
   each<T>(x: number, z: number, r: number, fn: (e: T) => void) {
     const C = Hash.C, n = this.n;

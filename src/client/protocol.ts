@@ -1,15 +1,19 @@
-import type { Balance, BuildingType, Difficulty, UnitKind } from '../sim/config';
+import type { Balance, BuildingType, Difficulty, PowerKind, UnitKind } from '../sim/config';
 import type { Effective } from '../sim/factions';
 import type { Marker } from '../sim/entities';
 import type { GameEvent, PlayerSpec } from '../sim/world';
+import type { MissionInfo } from '../campaign/mission';
+import type { CampCtx } from '../campaign/difficulty';
 
-export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper'];
+export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
-export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement'] as const;
-export const U_STRIDE = 15, W_STRIDE = 8, P_STRIDE = 7, BI_STRIDE = 10, PT_STRIDE = 7;
+export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market'] as const;
+export const U_STRIDE = 17, W_STRIDE = 8, P_STRIDE = 7, BI_STRIDE = 11, PT_STRIDE = 7;
 
 export type Cmd =
-  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string }
+  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
+  | { c: 'save' }
+  | { c: 'load'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean }
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number }
@@ -19,17 +23,23 @@ export type Cmd =
   | { c: 'stop'; ids: number[] }
   | { c: 'rally'; pid: number; bid: number; x: number; z: number }
   | { c: 'unload'; pid: number; bid: number }
+  | { c: 'unloadOne'; pid: number; bid: number; uid: number }
+  | { c: 'board'; ids: number[]; tid: number }
   | { c: 'dequeue'; pid: number; bid: number; index: number }
   | { c: 'queue'; pid: number; kind: UnitKind; bid?: number }
-  | { c: 'power'; pid: number; kind: 'barrage' | 'carpet'; x: number; z: number; x2: number; z2: number }
+  | { c: 'power'; pid: number; kind: PowerKind; x: number; z: number; x2: number; z2: number }
+  | { c: 'research'; pid: number; id: string; bid?: number }
+  | { c: 'cancelResearch'; pid: number; bid: number }
+  | { c: 'deploy'; ids: number[] }
   | { c: 'marker'; pid: number; kind: 'attack' | 'defend'; x: number; z: number }
   | { c: 'cfg'; cfg: Balance }
   | { c: 'speed'; v: number }
   | { c: 'pause'; v: boolean }
+  | { c: 'reveal'; x: number; z: number; r: number; secs: number }
   | { c: 'debug'; op: 'money' | 'spawn' | 'kill' | 'ai'; pid?: number; kind?: UnitKind; n?: number; x?: number; z?: number; v?: number; diff?: Difficulty };
 
 export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number }
-export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; kills: number; lost: number; spent: number; pop: number }
+export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; pop: number }
 export interface PlayerSetup { faction: string; sub: string; slot: number; eff: Effective }
 export interface InitReply { m: 'init'; setup: PlayerSetup[]; size: number; biome: string; mapName: string; seed: number; buildings: StaticBuilding[]; points: { id: number; kind: string; x: number; z: number; baseY: number }[]; players: PlayerInfo[]; terrain: Float32Array }
 export interface BDirty { id: number; alive: Uint8Array; dmg: Uint8Array }
@@ -38,6 +48,7 @@ export interface Snap {
   m: 'snap'; time: number; tick: number; speed: number; paused: boolean; stepMs: number; stepsPerSec: number;
   units: Float32Array; wrecks: Float32Array; projs: Float32Array; binfo: Float32Array; bdirty: BDirty[]; points: Float32Array;
   players: PlayerInfo[]; markers: Marker[]; chat: { t: number; owner: number; team: number; text: string }[];
-  fog?: Uint8Array; fogN: number; events: GameEvent[]; newB: StaticBuilding[]; terrain?: Float32Array; winner: number; ai: AiInfo[]; queues: { id: number; q: { kind: UnitKind; t: number }[] }[]; counts: { hash: number; proj: number; pending: number };
+  fog?: Uint8Array; fogN: number; events: GameEvent[]; newB: StaticBuilding[]; terrain?: Float32Array; terrainRect?: number[]; winner: number; ai: AiInfo[]; queues: { id: number; q: { kind: UnitKind; t: number }[] }[]; research: { id: number; r: string; t: number }[]; mission?: MissionInfo; counts: { hash: number; proj: number; pending: number };
 }
-export type Reply = InitReply | Snap;
+export interface SavedReply { m: 'saved'; data: Uint8Array; time: number; mission?: string }
+export type Reply = InitReply | Snap | SavedReply | { m: 'error'; text: string };

@@ -24,7 +24,7 @@ function dropBuildingsOn(w: World, x0: number, z0: number, x1: number, z1: numbe
   const NC = w.nav.nc;
   for (const b of w.buildings.slice()) {
     if (b.owner >= 0 || !hit(b)) continue;
-    for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const c = (b.gz / CELL + j) * NC + b.gx / CELL + i; w.nav.bld[c] = -1; w.nav.top[c] = -1e9; }
+    for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const c = (b.gz / CELL + j) * NC + b.gx / CELL + i; w.nav.bld[c] = -1; w.nav.top[c] = -1e9; w.nav.touch(c); }
     w.buildings.splice(w.buildings.indexOf(b), 1); w.bById.delete(b.id);
   }
 }
