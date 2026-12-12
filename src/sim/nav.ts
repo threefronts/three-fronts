@@ -6,16 +6,17 @@ export type NavClass = 0 | 1;
 export interface Field { dist: Float32Array; version: number; cls: NavClass; tx: number; tz: number }
 
 class Heap {
-  keys: number[] = []; vals: number[] = [];
+  keys = new Float32Array(1 << 16); vals = new Int32Array(1 << 16); size = 0; topKey = 0;
   push(k: number, v: number) {
-    const ks = this.keys, vs = this.vals; let i = ks.length; ks.push(k); vs.push(v);
+    if (this.size === this.keys.length) { const nk = new Float32Array(this.size * 2), nv = new Int32Array(this.size * 2); nk.set(this.keys); nv.set(this.vals); this.keys = nk; this.vals = nv; }
+    const ks = this.keys, vs = this.vals; let i = this.size++;
     while (i > 0) { const p = (i - 1) >> 1; if (ks[p] <= k) break; ks[i] = ks[p]; vs[i] = vs[p]; i = p; }
     ks[i] = k; vs[i] = v;
   }
   pop(): number {
-    const ks = this.keys, vs = this.vals, top = vs[0], k = ks.pop()!, v = vs.pop()!;
-    const n = ks.length; if (n === 0) return top;
-    let i = 0;
+    const ks = this.keys, vs = this.vals, top = vs[0]; this.topKey = ks[0];
+    const n = --this.size; if (n === 0) return top;
+    const k = ks[n], v = vs[n]; let i = 0;
     for (;;) {
       let c = 2 * i + 1; if (c >= n) break;
       if (c + 1 < n && ks[c + 1] < ks[c]) c++;
@@ -23,7 +24,6 @@ class Heap {
     }
     ks[i] = k; vs[i] = v; return top;
   }
-  get size() { return this.keys.length; }
 }
 
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -31,7 +31,7 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 export class NavGrid {
   nc: number; blocked: [Uint8Array, Uint8Array]; slope: Float32Array; bld: Int32Array; top: Float32Array;
   version = 1;
-  cache = new Map<string, Field>();
+  cache = new Map<string, Field>(); private heap = new Heap();
   constructor(private terrain: Terrain, private maxSlope: [number, number]) {
     const nc = this.nc = terrain.size / CELL;
     this.blocked = [new Uint8Array(nc * nc), new Uint8Array(nc * nc)]; this.slope = new Float32Array(nc * nc);
@@ -72,10 +72,11 @@ export class NavGrid {
     if (hit) return hit;
     const goal = this.nearestOpen(cls, this.cellOf(wx), this.cellOf(wz));
     if (!goal) return null;
-    const NC = this.nc, dist = new Float32Array(NC * NC).fill(Infinity), bl = this.blocked[cls], heap = new Heap();
+    const NC = this.nc, dist = new Float32Array(NC * NC).fill(Infinity), bl = this.blocked[cls], heap = this.heap; heap.size = 0;
     const g = goal[1] * NC + goal[0]; dist[g] = 0; heap.push(0, g);
     while (heap.size) {
-      const k = heap.pop(), d = dist[k], x = k % NC, z = (k / NC) | 0;
+      const k = heap.pop(), d = dist[k]; if (heap.topKey > d) continue;
+      const x = k % NC, z = (k / NC) | 0;
       for (let n = 0; n < 8; n++) {
         const nx = x + DX[n], nz = z + DZ[n];
         if (nx < 0 || nz < 0 || nx >= NC || nz >= NC) continue;
