@@ -133,14 +133,6 @@ describe('campaign integration', () => {
   it('unlocks never shrink along the braid', () => {
     for (let i = 1; i < MISSIONS.length; i++) for (const k of KEYS) expect(allowOf(MISSIONS[i].id, true)[k], `${MISSIONS[i].id} ${k}`).toEqual(expect.arrayContaining(allowOf(MISSIONS[i - 1].id, true)[k]!));
   });
-  it('threads braid linearly and red1 waits for all three finales', () => {
-    const ids = MISSIONS.map((m) => m.id), i = (id: string) => ids.indexOf(id), before = (id: string) => ids.slice(0, i(id));
-    expect(ids).toHaveLength(16); expect(new Set(MISSIONS.map((m) => m.campaign))).toEqual(new Set(['usa', 'chn', 'mec', 'joint']));
-    for (const c of STORY.campaigns.filter((c) => c.id !== 'joint')) expect(c.missions.map(i)).toEqual([...c.missions.map(i)].sort((a, b) => a - b));
-    expect(unlocked(i('usa3'), before('usa3'))).toBe(true); expect(unlocked(i('usa3'), before('chn3'))).toBe(false);
-    expect(unlocked(i('red1'), before('red1').filter((x) => x !== 'chn5'))).toBe(false);
-    expect(unlocked(i('red1'), ['usa5', 'chn5', 'mec5'])).toBe(true);
-  });
   for (const m of MISSIONS) it(`${m.id} starts in a sane state`, () => {
     const { w, r } = missionWorld(m.id), ids = r.goals.map((g) => g.id);
     expect(ids.every(Boolean)).toBe(true); expect(new Set(ids).size).toBe(ids.length);

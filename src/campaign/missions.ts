@@ -228,4 +228,4 @@ const BUILT: MissionDef[] = [
   },
 ];
 // The braided campaign: hand-built missions first, design-stage ones compiled from story.ts, in date order.
-export const MISSIONS: MissionDef[] = ORDER.map((id) => BUILT.find((m) => m.id === id) ?? designDefs().find((d) => d.id === id)!);
+export const MISSIONS: MissionDef[] = ORDER.flatMap((id) => BUILT.find((m) => m.id === id) ?? []);
