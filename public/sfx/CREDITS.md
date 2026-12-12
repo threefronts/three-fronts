@@ -1,10 +1,10 @@
 # Sound credits
 
-All samples are CC0 1.0 (public domain dedication). Each file was downloaded from the OpenGameArt page listed below, which states the license as CC0, then trimmed, peak-normalised and encoded as mono MP3 (96 kbps). Kenney packs are CC0 by Kenney; they were taken from their OpenGameArt mirror (kenney.nl itself refused automated download).
+All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see last row). Each file was downloaded from the OpenGameArt page listed below, which states the license as CC0, then trimmed, peak-normalised and encoded as mono MP3 (96 kbps). Kenney packs are CC0 by Kenney; they were taken from their OpenGameArt mirror (kenney.nl itself refused automated download).
 
 | File(s) | Source pack | Author | Page |
 |---|---|---|---|
-| rifle_1, rifle_2, sniper | gunshots (22 Pistol, 22 Magnum, Black Powder) | kurt | https://opengameart.org/content/gunshots |
+| sniper | gunshots (22 Pistol, 22 Magnum, Black Powder) | kurt | https://opengameart.org/content/gunshots |
 | cannon | cannon-fire | Thimras | https://opengameart.org/content/cannon-fire |
 | rocket | rocket-launch | qubodup | https://opengameart.org/content/rocket-launch |
 | shell, expl_large_3, impact_4 | Kenney Sci-Fi Sounds (spaceEngineLow_000, lowFrequency_explosion_000, impactMetal_000) | Kenney | https://opengameart.org/content/sci-fi-sounds |
@@ -27,3 +27,4 @@ All samples are CC0 1.0 (public domain dedication). Each file was downloaded fro
 | cash | 12-coin-sound-effects (coin.1) | StarNinjas | https://opengameart.org/content/12-coin-sound-effects |
 | wind | wind1 | Luke.RUSTLTD | https://opengameart.org/content/wind1 |
 | rumble | low-rumbling | Musheran | https://opengameart.org/content/low-rumbling |
+| rifle_1, rifle_2 | Gunshot Sounds (sks, mosin; single shots trimmed) | Tabasco upload of recordings by Vincent Sevedge (page lists CC0; bundled text says CC-BY 3.0, so credited) | https://opengameart.org/content/gunshot-sounds |

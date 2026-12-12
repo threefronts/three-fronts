@@ -3,7 +3,7 @@ import type { SimClient } from '../client/client';
 
 // CC0 samples in public/sfx (sources in CREDITS.md). Per type: variant pool, gain, voice cap, retrigger gap (ms).
 const SND = {
-  rifle: { f: ['rifle_1', 'rifle_2'], g: 0.3, n: 8, gap: 40 },
+  rifle: { f: ['rifle_1', 'rifle_2'], g: 0.12, n: 8, gap: 40 },
   sniper: { f: ['sniper'], g: 0.6, n: 2, gap: 500 },
   cannon: { f: ['cannon'], g: 0.7, n: 3, gap: 80 },
   rocket: { f: ['rocket'], g: 0.5, n: 3, gap: 80 },
