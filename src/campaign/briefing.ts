@@ -42,7 +42,7 @@ function worldSvg() {
   }).join('');
   // One route per faction thread, plus the three finales converging on the joint finale.
   const at = (id: string) => MISSIONS.findIndex((m) => m.id === id);
-  const route = STORY.campaigns.flatMap((c) => (c.requires ? c.requires.map((r) => [r, c.missions[0]]) : c.missions.slice(1).map((id, k) => [c.missions[k], id]))).map(([from, to]) => {
+  const route = STORY.campaigns.flatMap((c) => (c.requires ? c.requires.map((r) => [r, c.missions[0]]) : c.missions.slice(1).map((id, k) => [c.missions[k], id]))).filter(([from, to]) => at(from) >= 0 && at(to) >= 0).map(([from, to]) => {
     const i = at(from), a = MISSIONS[i].location, b = MISSIONS[at(to)].location, mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.18, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.18;
     return `<path class="${status(i) === 'done' ? 'on' : ''}" style="--c:${FC[MISSIONS[i].faction]}" d="M${a.x},${a.y}Q${mx.toFixed(1)},${my.toFixed(1)} ${b.x},${b.y}"/>`;
   }).join('');
