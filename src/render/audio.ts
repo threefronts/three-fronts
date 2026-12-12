@@ -40,6 +40,7 @@ export class Sfx {
   private live: Partial<Record<Snd, number>> = {}; private last: Record<string, number> = {};
   private cam = { x: 0, z: 0, zoom: 70, yaw: Math.PI / 4 };
   volume = +(localStorage.getItem('bf.vol') ?? 0.7);
+  voice: ((k: string, e?: GameEvent) => void) | null = null;
 
   constructor() {
     const start = () => { if (this.ac) { void this.ac.resume(); return; } this.init(); };
@@ -71,6 +72,7 @@ export class Sfx {
   }
 
   ack(what: 'select' | 'move' | 'attack') {
+    this.voice?.(what);
     if (what === 'select') this.cue('ui_click', 1, 1, 'ack:select', 700);
     else this.cue('ui_confirm', 1, what === 'attack' ? 0.92 : 1, 'ack:' + what, 450);
   }
@@ -107,7 +109,7 @@ export class Sfx {
     for (const u of cl.units) {
       if (u.garrison || Math.hypot(u.x - cx, u.z - cz) > reach) continue;
       if (u.kind === 'heli') { helis++; continue; }
-      if (u.kind === 'squad' || u.kind === 'rpg') continue;
+      if (u.kind === 'squad' || u.kind === 'rpg' || u.kind === 'medic') continue;
       const p = this.seen.get(u.id); if (p && Math.hypot(u.x - p[0], u.z - p[1]) > 0.15) moving++;
       this.seen.set(u.id, [u.x, u.z]);
     }
@@ -120,9 +122,11 @@ export class Sfx {
     this.baseHit = hit;
   }
 
+  duck(k: number) { if (this.ac) this.bus.gain.setTargetAtTime(k, this.ac.currentTime, 0.12); }
   setVolume(v: number) { this.volume = v; localStorage.setItem('bf.vol', String(v)); if (this.ac) this.out.gain.value = v; }
 
   handle(events: GameEvent[], cx: number, cz: number, zoom: number, myTeam: (owner: number) => boolean, me = 0, team = -1, yaw = Math.PI / 4) {
+    if (this.voice) for (const e of events) this.voice('event', e);
     if (!this.ac || this.ac.state !== 'running' || this.volume <= 0) return;
     this.cam = { x: cx, z: cz, zoom, yaw };
     for (const e of events) {
@@ -150,8 +154,16 @@ export class Sfx {
         case 'incoming': if (!myTeam(e.owner)) { this.at('whistle', e.x, e.z); this.cue('alert', 1, 1, 'incoming', 8000); } break;
         case 'cash': if (myTeam(e.owner)) this.at('cash', e.x, e.z); break;
         case 'tunnel': this.at('rumble', e.x, e.z, 0.6, 1, 'tunnel', 250); break;
+        case 'board': case 'unload': this.at('ratchet', e.x, e.z, 0.5, 0.8, 'board', 400); break;
+        case 'heal': if (myTeam(e.owner)) this.at('complete', e.x, e.z, 0.2, 1.7, 'heal', 2500); break;
         case 'promote': if (e.owner === me) this.cue('complete', 1, 1.25, 'promote', 5000); break;
         case 'defeat': this.cue('alert', 1, 0.6, 'defeat', 0); break;
+        case 'upgrade': if (e.owner === me) this.cue('complete', 1, 1.15, 'upgrade', 2000); break;
+        case 'heroReady': if (e.owner === me) this.cue('complete', 1, 0.8, 'hero', 3000); else this.cue('alert', 0.8, 0.9, 'hero', 3000); break;
+        case 'heroLost': this.at('expl_large', e.x, e.z); if (e.owner === me) this.cue('alert', 1, 0.7, 'heroLost', 3000); break;
+        case 'repair': this.at('ratchet', e.x, e.z, 1, 1.3); this.at('complete', e.x, e.z, 0.6, 1.4); break;
+        case 'frenzy': this.at('rumble', e.x, e.z, 0.8, 1.3); break;
+        case 'reveal': if (myTeam(e.owner)) this.cue('ui_confirm', 1, 0.8, 'reveal', 1000); break;
       }
     }
   }

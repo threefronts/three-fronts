@@ -117,7 +117,59 @@ export const propWreck = () => {
   for (const [x, z] of [[-0.8, -0.62], [0.8, -0.62], [-0.8, 0.62], [0.8, 0.62]]) parts.push({ g: cyl(0.3, 0.22, x, 0.3, z, 'z', 8), color: DARK });
   return finish(parts);
 };
-export const propPadLight =() => finish([{ g: cyl(0.12, 0.5, 0, 0.25, 0, 'y', 6), color: DARK }, { g: new THREE.SphereGeometry(0.16, 6, 4).translate(0, 0.55, 0), color: 0xffb02a, mask: 2 }]);
+export const propPadLight =() => finish([{ g: cyl(0.12, 0.5, 0, 0.25, 0, 'y', 6), color: DARK }, { g: new THREE.SphereGeometry(0.16, 6, 4).translate(0, 0.55, 0), color: 0xffb02a, mask: 3 }]);
+
+const YEL = 0xe0b020, STEEL = 0xa9adb0, WOOD = 0x8a6a3e;
+const rod = (a: number[], b: number[], r = 0.03) => {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
+  return new THREE.BoxGeometry(r * 2, L, r * 2).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+};
+export const propScaffold = () => {
+  const p: Part[] = [];
+  for (const x of [-0.97, 0.97]) for (const z of [0, 0.62]) p.push({ g: box(0.07, 2.2, 0.07, x, 1.1, z), color: STEEL });
+  for (const y of [1.1, 2.15]) for (const z of [0, 0.62]) p.push({ g: box(2.0, 0.06, 0.06, 0, y, z), color: STEEL });
+  p.push({ g: rod([-0.97, 0.05, 0.64], [0.97, 2.15, 0.64]), color: STEEL }, { g: box(2.0, 0.07, 0.66, 0, 2.18, 0.31), color: WOOD });
+  p.push({ g: box(2.0, 0.2, 0.04, 0, 2.31, 0.65), color: YEL }, { g: box(1.94, 0.36, 0.02, 0, 1.55, 0.66), color: 0xd8641c, mask: 1 });
+  return finish(p);
+};
+export const propCraneMast = () => {
+  const p: Part[] = [{ g: box(1.7, 0.6, 1.7, 0, 0.3, 0), color: CONC }];
+  for (const [x, z] of [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]]) p.push({ g: box(0.11, 10, 0.11, x, 5, z), color: YEL });
+  for (let y = 1; y < 9.6; y += 1.1) for (const s of [-1, 1]) p.push({ g: box(0.9, 0.06, 0.06, 0, y, s * 0.4), color: YEL }, { g: box(0.06, 0.06, 0.9, s * 0.4, y, 0), color: YEL }, { g: rod([-0.4, y, s * 0.4], [0.4, y + 1.1, s * 0.4]), color: YEL }, { g: rod([s * 0.4, y, -0.4], [s * 0.4, y + 1.1, 0.4]), color: YEL });
+  return finish(p);
+};
+export const propCraneJib = () => finish([
+  { g: box(1.0, 0.8, 1.0, 0, 0.4, 0), color: 0x3a3d42 }, { g: box(0.8, 0.75, 0.8, 0.55, 0.4, 0.85), color: 0xe8e4d8 }, { g: box(0.06, 0.4, 0.7, 0.96, 0.5, 0.85), color: 0x18242c },
+  { g: box(10, 0.42, 0.5, 5.3, 0.95, 0), color: YEL }, { g: box(4.2, 0.4, 0.6, -2.2, 0.95, 0), color: YEL }, { g: box(1.3, 1.3, 1.0, -3.7, 0.5, 0), color: CONC },
+  { g: box(0.3, 2.8, 0.3, 0, 2.4, 0), color: YEL }, { g: rod([0, 3.7, 0], [9.6, 1.15, 0], 0.025), color: DARK }, { g: rod([0, 3.7, 0], [-3.8, 1.15, 0], 0.025), color: DARK },
+  { g: box(0.6, 0.3, 0.6, 7, 0.62, 0), color: DARK }, { g: cyl(0.025, 5.0, 7, -1.95, 0, 'y', 4), color: DARK }, { g: box(0.4, 0.45, 0.3, 7, -4.65, 0), color: 0xc03020 },
+  { g: box(2.4, 0.22, 0.28, 7, -5.0, 0), color: 0x6a6e72 }, { g: new THREE.SphereGeometry(0.16, 6, 4).translate(0, 3.9, 0), color: 0xff2a1a, mask: 3 },
+]);
+export const propChute = () => {
+  const p: Part[] = [{ g: new THREE.SphereGeometry(2.0, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(0, 4.5, 0), color: 0xd8d2b8 }, { g: cyl(2.0, 0.22, 0, 4.6, 0, 'y', 14), color: 0xffffff, mask: 1 }];
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) p.push({ g: rod([x * 0.45, 1.1, z * 0.45], [x * 1.4, 4.5, z * 1.4], 0.02), color: 0x2a2a28 });
+  return finish(p);
+};
+export const propDropCrate = () => finish([{ g: box(1.1, 1.1, 1.1, 0, 0.55, 0), color: 0x6a7a4a }, { g: box(1.14, 0.14, 1.14, 0, 0.55, 0), color: 0x2a2e20 }, { g: box(0.14, 1.14, 1.14, 0, 0.55, 0), color: 0x2a2e20 }, { g: box(0.5, 0.3, 0.02, 0.2, 0.8, 0.57), color: 0xe8e0c8 }]);
+export const propGear = () => {
+  const p: Part[] = [{ g: cyl(0.7, 0.24, 0, 0, 0, 'z', 16), color: 0xffffff, mask: 5 }, { g: cyl(0.3, 0.32, 0, 0, 0, 'z', 10), color: 0x2a2d30 }];
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; p.push({ g: box(0.34, 0.3, 0.24, Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0, a), color: 0xffffff, mask: 5 }); }
+  return finish(p);
+};
+export const propCoin = () => {
+  const p: Part[] = [{ g: cyl(0.09, 3.0, 0, 1.5, 0, 'y', 8), color: 0x8a8d90 }, { g: cyl(0.85, 0.16, 0, 3.75, 0, 'z', 24), color: 0xe8b830, mask: 2 }, { g: cyl(0.95, 0.1, 0, 3.75, 0, 'z', 24), color: 0xa87818 }];
+  for (const [w, h, x, y] of [[0.12, 1.2, 0, 3.75], [0.5, 0.12, 0, 4.05], [0.5, 0.12, 0, 3.75], [0.5, 0.12, 0, 3.45], [0.12, 0.3, -0.19, 3.9], [0.12, 0.3, 0.19, 3.6]]) p.push({ g: box(w, h, 0.22, x, y, 0), color: 0x6a4208 });
+  return finish(p);
+};
+export const propStall = () => {
+  const p: Part[] = [{ g: box(2.6, 0.8, 1.1, 0, 0.4, 0), color: WOOD }, { g: box(2.7, 0.06, 1.2, 0, 0.82, 0), color: 0x6b5030 }];
+  for (const [x, z] of [[-1.25, -0.5], [1.25, -0.5], [-1.25, 0.55], [1.25, 0.55]]) p.push({ g: box(0.08, z < 0 ? 2.5 : 2.1, 0.08, x, z < 0 ? 1.25 : 1.05, z), color: 0x4a3524 });
+  for (let i = 0; i < 4; i++) p.push({ g: new THREE.BoxGeometry(0.7, 0.06, 1.7).rotateX(0.32).translate(-1.05 + i * 0.7, 2.28, 0.08), color: i % 2 ? 0xf0ece0 : 0xffffff, mask: i % 2 ? 0 : 1 });
+  for (const [x, z, c] of [[-0.9, -0.2, 0xe08020], [-0.35, 0.15, 0x6a9a30], [0.25, -0.15, 0xb02a20], [0.85, 0.2, 0xe0c040]] as const) p.push({ g: E(0.28, x, 0.92, z, 1, 0.55, 0.8, 8, 4), color: c });
+  for (const [x, y, z] of [[-1.75, 0.25, 0.2], [-1.75, 0.75, 0.2], [1.8, 0.25, -0.1], [-1.75, 0.25, -0.5]]) p.push({ g: box(0.55, 0.48, 0.55, x, y, z), color: 0x9a7444 }, { g: box(0.57, 0.08, 0.57, x, y + 0.12, z), color: 0x6b5030 });
+  p.push({ g: E(0.32, 1.75, 0.3, 0.45, 1, 0.9, 1, 8, 5), color: 0xc8b088 });
+  return finish(p);
+};
 
 const trunk = (h: number, r = 0.18) => ({ g: cyl(r, h, 0, h / 2, 0, 'y', 6, r * 0.65), color: 0x4a3524 } as Part);
 const blob = (r: number, x: number, y: number, z: number, sy = 1) => ({ g: new THREE.IcosahedronGeometry(r, 1).scale(1, sy, 1).translate(x, y, z), color: 0xffffff } as Part);
@@ -204,7 +256,7 @@ const cloth = () => {
 };
 export const propFlag = () => finish([
   { g: cyl(0.07, 6.2, 0, 3.1, 0, 'y', 8), color: 0xd0d3d6 }, { g: new THREE.SphereGeometry(0.13, 8, 6).translate(0, 6.25, 0), color: 0xe8c04a },
-  { g: cloth(), color: 0xffffff, mask: 1 }, { g: box(2.2, 0.16, 0.07, 1.15, 4.85, 0), color: 0x202020 },
+  { g: cloth(), color: 0xffffff, mask: 6 },
 ]);
 export const propSandbags = () => {
   const parts: Part[] = [];

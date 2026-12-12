@@ -7,7 +7,7 @@ import type { Stage } from './stage';
 import { tileKey } from './tiles';
 
 const FOCUS = { value: new THREE.Vector2() }, REACH = { value: 60 };
-const GRASS = [0x3f6b2a, 0x577d33, 0x6b8a3c, 0x4a6a2c], DRY = [0x8b7a45, 0x9c8a52, 0x7a6a3c], YARD = [0x3e5a26, 0x4a6a2c];
+const GRASS = [0x5f8f38, 0x74a044, 0x8aaa50, 0x68903e], DRY = [0xa8955a, 0xb8a466, 0x9a8650], YARD = [0x58783a, 0x648a40];
 const FLOWER = [0xf0d24a, 0xf4f1e6, 0xd9568a, 0x8c6fd6, 0xe07a3a], PEBBLE = [0x7b776f, 0x5f5a52, 0x938b7c, 0x6e625a], SAND_PEBBLE = [0xa3885e, 0x8f7450, 0xb89a6a];
 
 export function openSite(c: SimClient) {
@@ -34,7 +34,7 @@ function tuftGeo(): THREE.BufferGeometry {
   const p: number[] = [], col: number[] = [];
   for (const a of [0.3, 2.0]) {
     const ca = Math.cos(a), sa = Math.sin(a), wx = -sa * 0.25, wz = ca * 0.25;
-    p.push(-wx, 0, -wz, wx, 0, wz, ca * 0.6, 3.0, sa * 0.6); col.push(0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.3, 1.3, 1.3);
+    p.push(-wx, 0, -wz, wx, 0, wz, ca * 0.3, 1.2, sa * 0.3); col.push(0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 1.4, 1.4, 1.4);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
 }

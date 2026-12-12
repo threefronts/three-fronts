@@ -49,6 +49,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             col = mix(sand, strata, smoothstep(0.22,0.46, slope + (n2.r-0.5)*0.12));
             col = mix(col, vec3(0.1,0.2,0.06)*(0.8+0.5*n3.g), smoothstep(uWater+2.6, uWater+0.9, vH)*0.7);
             col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3)*0.75);
+            col *= mix(vec3(1.0), vec3(0.92, 0.74, 0.55), uNight);
           } else if (uBiome == 2) {
             vec3 grass = mix(vec3(0.05,0.1,0.03), vec3(0.1,0.15,0.045), smoothstep(0.42,0.58,n1.r)) * (0.93 + 0.14*n3.g);
             col = mix(grass, vec3(0.15,0.13,0.085), smoothstep(0.5,0.85,n1.g)*0.7);
@@ -95,7 +96,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           gPave *= 1.0 - sc;
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, gWetR);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (floor(gLampC.r * 2.5 + 0.35) / 2.5) * vec3(1.0, 0.82, 0.55) * uNight * 1.1;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.02, 1.0, gLampC.r) * (0.7 + 0.6*texture2D(uNoise, vXZ*0.011 + 0.2).g) * vec3(1.0, 0.62, 0.3) * uNight * 1.8;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), dF = 1.0 - smoothstep(0.05, 0.22, fw);
           vec3 pn = (texture2D(uNoise, vXZ*0.37).rgb - 0.5) + (texture2D(uNoise, vXZ*1.3).rgb - 0.5)*0.5 + ((texture2D(uNoise, vXZ*3.9).rgb - 0.5)*0.45 + (texture2D(uNoise, vXZ*11.3).rgb - 0.5)*0.25)*dF;
@@ -256,8 +257,8 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
           else if (st == 11.0) base = vec3(0.11,0.12,0.13);
           if (N.y < -0.5) base *= 0.5;
         }
-        else if (N.y > 0.5) { base = mix(vec3(0.3,0.3,0.29), vec3(0.42,0.41,0.39), nf.r); }
-        else if (N.y < -0.5) { base = wall*0.35; }
+        else if (N.y > 0.5) { base = mix(vec3(0.3,0.3,0.29), vec3(0.42,0.41,0.39), nf.r); if (site && floors < 0.995) { vec2 rg = abs(fract(vWP.xz*0.5) - 0.5); if (max(rg.x, rg.y) < 0.44 && min(rg.x, rg.y) > 0.03) discard; base = vec3(0.45,0.3,0.16) * (0.85 + 0.3*nf.g); } }
+        else if (N.y < -0.5) { if (site && floors < 0.995) discard; base = wall*0.35; }
         else {
           int f = N.z > 0.5 ? 0 : (N.z < -0.5 ? 1 : (N.x > 0.5 ? 2 : 3));
           bool outer = (f == 2 && bi > iw - 1.5) || (f == 3 && bi < 0.5) || (f == 0 && bj > idp - 1.5) || (f == 1 && bj < 0.5);
@@ -270,13 +271,20 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
           int front = int(floor(fract(seed*7.31)*4.0));
           bool isDoor = (f == front) && k < 0.5 && abs(bay - floor(nB*0.5)) < 0.5 && nB > 1.5 && kind != 10.0;
           bool topFloor = k > floors - 1.5;
-          if (!outer) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
+          if (site && floors < 0.995) {
+            float col = step(min(u, 1.0 - u), 0.07), beam = step(v, 0.07) + step(0.92, v), brace = step(abs(u - v), 0.035) * step(0.5, fract((bay + k) * 0.5));
+            if (col + beam + brace < 0.5) discard;
+            base = mix(vec3(0.5,0.34,0.18), vec3(0.62,0.58,0.5), col) * (0.8 + 0.35*nf.g);
+          }
+          else if (!outer) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
           else if (site) {
-            base = vec3(0.5,0.49,0.46) * (0.78 + 0.4*nf.r);
-            base *= 1.0 - 0.18*step(0.9, fract(v*2.0));
-            float sc = max(step(abs(u-0.06),0.02), step(abs(u-0.94),0.02)) + step(abs(v-0.5),0.015) + step(abs(v-0.98),0.015);
-            base = mix(base, vec3(0.85,0.58,0.1), clamp(sc,0.0,1.0)*0.9);
-            vec2 g = fract(vec2(u,v)*vec2(10.0,11.0)); base = mix(base, vec3(0.1,0.28,0.12), 0.22*step(0.12,g.x)*step(0.12,g.y)*step(0.2,nf.b));
+            float fp = floors, tarp = step(0.45, h21(vec2(bay*3.7 + float(f)*11.0, k*5.3 + seed*31.0))) * step(0.2, v);
+            vec3 conc = vec3(0.54,0.52,0.48) * (0.8 + 0.35*nf.r) * (1.0 - 0.16*step(0.94, fract(u*2.0)) - 0.12*step(0.95, fract(v*3.0)));
+            vec3 tc = (hasTeam ? mix(vPc, vec3(0.05), 0.35) : h11(seed*5.7) > 0.5 ? vec3(0.12,0.32,0.17) : vec3(0.13,0.24,0.44)) * (0.7 + 0.3*sin(u*6.2832*3.0 + nf.r*2.0)) * (0.9 + 0.2*nf.g);
+            base = mix(conc, tc, tarp);
+            if (fp < 0.995) { base = mix(vec3(0.56,0.4,0.22), vec3(0.42,0.29,0.15), step(0.5, fract(v*5.0 + nf.r*0.15))) * (0.85 + 0.3*nf.g); base = mix(base, vec3(0.15,0.1,0.06), step(0.88, fract(u*6.0))); }
+            if (k < 0.5) base = mix(base, mix(vec3(0.95,0.72,0.08), vec3(0.05), step(0.5, fract((u + v)*4.0))), step(v, 0.12));
+            if (hasTeam && fp > 0.995) base = mix(base, vPc, step(0.88, v) * step(v, 0.95));
           } else {
             float wx = 0.2, wy = 0.2, wc = 0.58; vec3 frameC = vec3(0.92,0.9,0.84), shut = vec3(0.0); float shutter = 0.0, sill = 1.0;
             vec3 glassHi = vec3(0.42,0.55,0.62), glassLo = vec3(0.04,0.07,0.1);
@@ -369,9 +377,10 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
             if (k < 0.5) base *= 0.78 + 0.22*smoothstep(0.0, 0.28, v);
           }
         }
-        float soot = smoothstep(0.1, 0.9, dmg) * (0.35 + 0.65*nz.g);
+        float soot = smoothstep(site ? 0.04 : 0.1, 0.9, dmg) * (0.35 + 0.65*nz.g);
         base = mix(base, vec3(0.025,0.022,0.02), clamp(soot*1.1, 0.0, 0.9));
-        float crack = step(1.0 - dmg*0.55, nz.b) * step(0.25, dmg);
+        float crack = step(1.0 - dmg*(site ? 0.95 : 0.55), nz.b) * step(site ? 0.05 : 0.25, dmg);
+        if (site) gEmit += vec3(1.0,0.36,0.06) * step(0.2, dmg) * step(0.82 - dmg*0.25, nf.g) * (0.7 + 0.3*sin(vWP.x*5.0 + vWP.y*3.0));
         base = mix(base, vec3(0.04,0.03,0.03), crack*0.8);
         gEmit += vec3(1.0,0.32,0.06) * smoothstep(0.55, 1.0, dmg) * step(0.7, nz.r) * (0.6 + 0.4*sin(vWP.x*3.0 + vWP.z*2.0));
         diffuseColor.rgb = base;
@@ -412,7 +421,7 @@ export function roofMaterial(noise: THREE.Texture) {
           col = mix(col, vec3(0.36,0.2,0.1), smoothstep(0.66, 0.95, nz.b)*0.5);
         } else if (style < 2.5) {
           vec2 e = 0.5*vSc.xz - abs(vL.xz); float edge = min(e.x, e.y);
-          col = mix(vec3(0.13,0.13,0.14), vec3(0.28,0.27,0.26), nf.g) * (0.85 + 0.3*nz.r);
+          col = vRoof.rgb * (0.7 + 0.45*nf.g) * (0.85 + 0.3*nz.r);
           col = mix(col, vec3(0.6,0.6,0.58)*(0.85+0.2*nf.r), step(edge, 0.55) * step(0.0, 1.0));
           col = mix(col, vec3(0.46,0.45,0.43), step(0.34, edge)*step(edge, 0.48)*0.0);
         } else {
@@ -461,8 +470,11 @@ export function propMaterial() {
   m.customProgramCacheKey = () => 'prop';
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = SHARED.uNight; s.uniforms.uTime = PROP_TIME;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTeam; attribute float aMask; varying vec4 vTeam; varying float vMask; varying vec3 vPW;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvTeam = aTeam; vMask = aMask; vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTeam; attribute float aMask; uniform float uTime; varying vec4 vTeam; varying float vMask; varying vec3 vPW;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvTeam = aTeam; vMask = aMask; vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (aMask > 5.5) { float fu = max(position.x - 0.05, 0.0), fph = instanceMatrix[3].x*0.31 + instanceMatrix[3].z*0.17;
+          transformed.z += (sin(fu*2.4 - uTime*6.5 + fph) + 0.35*sin(fu*5.1 - uTime*11.0 + fph*2.0))*0.2*fu*0.5; transformed.y -= fu*fu*0.025*(1.0 + 0.4*sin(uTime*1.3 + fph)); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight, uTime; varying vec4 vTeam; varying float vMask; varying vec3 vPW; vec3 gPEm = vec3(0.0);')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
@@ -470,6 +482,7 @@ export function propMaterial() {
           if (mk <= 1.001) diffuseColor.rgb = mix(diffuseColor.rgb, vTeam.rgb, mk) * vTeam.a;
           else if (mk < 2.5) gPEm = diffuseColor.rgb * (0.2 + 1.4*uNight);
           else if (mk < 3.5) gPEm = diffuseColor.rgb * smoothstep(0.35, 0.5, abs(fract(uTime*0.55 + (vPW.x + vPW.z)*0.137) - 0.5)*2.0) * (1.2 + 2.5*uNight);
+          else if (mk > 5.5) diffuseColor.rgb = vTeam.rgb * vTeam.a;
           else if (mk < 4.5) { float lit = step(0.35, fract(sin(dot(floor(vPW.xz*1.1 + vPW.y*1.7), vec2(12.9898,78.233)))*43758.5453)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04,0.06,0.08), 0.5); gPEm = vec3(1.0,0.74,0.42) * lit * uNight * 0.6; }
           else { diffuseColor.rgb = vTeam.rgb; gPEm = vTeam.rgb * (0.2 + 1.5*uNight) * (0.7 + 0.3*sin(uTime*2.2 + vPW.x)); }
         }`)

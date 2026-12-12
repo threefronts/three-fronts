@@ -31,8 +31,9 @@ export { tankHull, tankTurret, howitzerHull, howitzerGun, heliBody, heliRotor, s
 
 export function bomber() {
   return finish([
-    { g: box(9, 1.1, 1.2, 0, 0, 0), color: 0x555a5e }, { g: box(2, 0.15, 14, -0.5, 0, 0), color: 0x4b5054 },
-    { g: box(1.5, 1.8, 0.15, -4, 0.8, 0), color: 0x4b5054 }, { g: box(1.4, 0.1, 4.5, -4, 0.2, 0), color: 0x4b5054 },
+    { g: box(9, 1.1, 1.2, 0, 0, 0), color: 0x9aa2a8 }, { g: box(2, 0.15, 14, -0.5, 0, 0), color: 0x7f888e },
+    { g: box(1.5, 1.8, 0.15, -4, 0.8, 0), color: 0x7f888e }, { g: box(1.4, 0.1, 4.5, -4, 0.2, 0), color: 0x7f888e },
+    { g: box(1.2, 0.5, 0.9, 4.2, 0.35, 0), color: 0x24323c }, { g: box(1.6, 0.5, 0.5, 0.2, -0.1, 3.2), color: 0x3a3f44 }, { g: box(1.6, 0.5, 0.5, 0.2, -0.1, -3.2), color: 0x3a3f44 },
     { g: box(0.6, 0.12, 1.0, 0, 0.6, 0), color: 0xffffff, mask: 1 },
   ]);
 }

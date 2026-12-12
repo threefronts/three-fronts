@@ -58,7 +58,7 @@ export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
         vFogWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}`)
-    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb += flashAt(vFogWP) * (0.12 + gl_FragColor.rgb * 1.6);\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
+    .replace('#include <tonemapping_fragment>', '{ vec3 fl = flashAt(vFogWP); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
 }
 
 export function withFog<T extends THREE.Material>(m: T): T {

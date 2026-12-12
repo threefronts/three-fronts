@@ -1,9 +1,6 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SHARED } from './materials';
 import { cloneBalance, type Balance } from '../sim/config';
 import { daylight } from '../sim/daycycle';
@@ -23,43 +20,77 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
   ultra: { shadow: 4096, bloom: true, msaa: 4, maxRatio: 2 },
 };
 
+// Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null as THREE.Texture | null }, uDepthR: { value: 1499 }, uInk: { value: 0.85 }, uInkPx: { value: 1 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float uVig, uSat, uContrast, uNight, uTilt, uDepthR, uInk, uInkPx; uniform vec2 uRes; varying vec2 vUv;
-    float dz(vec2 uv){ return texture2D(tDepth, uv).x * uDepthR; }
-    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom; uniform vec2 uRes; varying vec2 vUv;
+    vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return c; }
+    void main(){ vec4 c = vec4(S(vUv), 1.0);
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
-        c.rgb = (c.rgb + texture2D(tDiffuse, vUv + r*vec2(0.9,0.5)).rgb + texture2D(tDiffuse, vUv + r*vec2(-0.9,-0.5)).rgb + texture2D(tDiffuse, vUv + r*vec2(-0.5,0.9)).rgb + texture2D(tDiffuse, vUv + r*vec2(0.5,-0.9)).rgb) / 5.0; }
-      { vec2 px = uInkPx / uRes; float c0 = dz(vUv);
-        if (c0 < uDepthR * 0.999) {
-          float a = dz(vUv - vec2(px.x, 0.0)), b = dz(vUv + vec2(px.x, 0.0)), u = dz(vUv + vec2(0.0, px.y)), d = dz(vUv - vec2(0.0, px.y));
-          float sil = max(max(abs(a - c0), abs(b - c0)), max(abs(u - c0), abs(d - c0))), crease = abs(a + b + u + d - 4.0 * c0);
-          float e = max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6);
-          c.rgb = mix(c.rgb, vec3(0.035, 0.03, 0.028), e * uInk);
-        } }
+        c.rgb = (c.rgb + S(vUv + r*vec2(0.9,0.5)) + S(vUv + r*vec2(-0.9,-0.5)) + S(vUv + r*vec2(-0.5,0.9)) + S(vUv + r*vec2(0.5,-0.9))) / 5.0; }
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
       { vec2 hp = gl_FragCoord.xy * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
         c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
-      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
+      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
       float hl = smoothstep(0.05, 0.7, l);
       c.rgb *= mix(vec3(0.94,0.99,1.05), vec3(1.04,1.0,0.93), hl);
       c.rgb = mix(c.rgb, c.rgb*vec3(0.97,1.0,1.04), uNight*0.3*(1.0 - hl));
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - (uVig + 0.08*uNight)*smoothstep(0.2, 0.85, dot(d,d)*2.2);
-      gl_FragColor = vec4(max(c.rgb, 0.0), c.a); }`,
+      gl_FragColor = vec4(max(c.rgb, 0.0), c.a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
 };
 
+export const FX_LAYER = 1;
+export const SOFT = { tDepth: { value: null as THREE.Texture | null }, uSoftRes: { value: new THREE.Vector2(1, 1) }, uDepthR: { value: 1499 } };
+const FSQ_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// Opaque scene, then ink from its depth, then particles (FX_LAYER) on top: ink drawn after smoke would show buildings through it as wireframe boxes. The depth copy lets ink and soft particles read depth without a framebuffer feedback loop on non-MSAA targets.
+// The ink is a fullscreen quad drawn first in the FX-layer render (lowest renderOrder), so ink + particles share one pass and one MSAA resolve.
+class ScenePass {
+  depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false });
+  private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, 0.0, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
+  ink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { tD: { value: this.depth.texture }, uDepthR: SOFT.uDepthR, uPx: { value: new THREE.Vector2() }, uInk: { value: 0.85 } }, vertexShader: FSQ_VS,
+    fragmentShader: `uniform sampler2D tD; uniform float uDepthR, uInk; uniform vec2 uPx; varying vec2 vUv;
+      float dz(vec2 uv){ return texture2D(tD, uv).x * uDepthR; }
+      void main(){ float c0 = dz(vUv), e = 0.0;
+        if (c0 < uDepthR * 0.999) {
+          float a = dz(vUv - vec2(uPx.x, 0.0)), b = dz(vUv + vec2(uPx.x, 0.0)), u = dz(vUv + vec2(0.0, uPx.y)), d = dz(vUv - vec2(0.0, uPx.y));
+          float sil = max(max(abs(a - c0), abs(b - c0)), max(abs(u - c0), abs(d - c0))), crease = abs(a + b + u + d - 4.0 * c0);
+          e = max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6) * uInk; }
+        if (e < 0.004) discard;
+        gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  }));
+  inkPx = 1;
+  constructor(private scene: THREE.Scene, private camera: THREE.Camera) { this.ink.frustumCulled = false; this.ink.renderOrder = -1e6; this.ink.layers.set(FX_LAYER); }
+  setSize(w: number, h: number) { this.depth.setSize(w, h); SOFT.uSoftRes.value.set(w, h); (this.ink.material as THREE.ShaderMaterial).uniforms.uPx.value.set(this.inkPx / w, this.inkPx / h); }
+  render(r: THREE.WebGLRenderer, read: THREE.WebGLRenderTarget) {
+    const cam = this.camera, ac = r.autoClear, bg = this.scene.background;
+    if (this.ink.parent !== this.scene) this.scene.add(this.ink);
+    r.setRenderTarget(read); r.autoClear = true; cam.layers.set(0); r.render(this.scene, cam); r.autoClear = false;
+    (this.copy.material as THREE.ShaderMaterial).uniforms.tD.value = read.depthTexture; r.setRenderTarget(this.depth); this.copy.render(r);
+    r.setRenderTarget(read);
+    const mu = this.scene.matrixWorldAutoUpdate; this.scene.matrixWorldAutoUpdate = false;
+    SOFT.tDepth.value = this.depth.texture; this.scene.background = null; cam.layers.set(FX_LAYER); r.render(this.scene, cam);
+    cam.layers.set(0); this.scene.background = bg; r.autoClear = ac; this.scene.matrixWorldAutoUpdate = mu;
+  }
+  dispose() { this.depth.dispose(); this.copy.dispose(); this.ink.removeFromParent(); this.ink.geometry.dispose(); (this.ink.material as THREE.Material).dispose(); }
+}
+
 const C_SUN = new THREE.Color(0xffe4bf), C_DAWN = new THREE.Color(0xff8a42), C_MOON = new THREE.Color(0xc8d4ff);
-const C_SKY = new THREE.Color(0xa9c4e8), C_SKYD = new THREE.Color(0xd9a07a), C_SKYN = new THREE.Color(0x3a5584);
+const C_SKY = new THREE.Color(0xa9c4e8), C_SKYD = new THREE.Color(0x8e8cc4), C_SKYN = new THREE.Color(0x3a5584);
 const C_GND = new THREE.Color(0x3a3026), C_GNDN = new THREE.Color(0x1a2130);
-const C_FOG = new THREE.Color(0x8fa6b8), C_FOGD = new THREE.Color(0xc2906c), C_FOGN = new THREE.Color(0x141c2e);
+const C_FOG = new THREE.Color(0x8fa6b8), C_FOGD = new THREE.Color(0xb48c96), C_FOGN = new THREE.Color(0x141c2e);
 
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene();
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500);
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
-  composer: EffectComposer | null = null; bloom: UnrealBloomPass | null = null; grade: ShaderPass | null = null;
+  private rt: THREE.WebGLRenderTarget | null = null; private scenePass: ScenePass | null = null; bloom: UnrealBloomPass | null = null; grade: THREE.ShaderMaterial | null = null; private gradeQ: FullScreenQuad | null = null;
   quality: Quality = 'high'; autoScale = true; ratio = 1; targetRatio = 1;
   target = new THREE.Vector3(60, 0, 60); yaw = Math.PI / 4; yawGoal = Math.PI / 4; zoom = 70; zoomGoal = 70; pitch = 0.66;
   shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
@@ -71,7 +102,7 @@ export class Stage {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = new THREE.Color(0x6d8190); this.scene.fog = new THREE.FogExp2(0x9fb4c4, 0.0004);
-    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.hemi, this.sun, this.sun.target); this.sun.layers.enableAll(); this.hemi.layers.enableAll();
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.5; this.sun.shadow.radius = 1.2;
     this.setQuality('high'); this.resize();
     addEventListener('resize', () => this.resize());
@@ -82,7 +113,7 @@ export class Stage {
     this.shadowOn = c.shadow > 0; this.bloomOn = c.bloom; this.sun.castShadow = this.shadowOn; this.renderer.shadowMap.enabled = this.shadowOn;
     if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
     this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = Math.min(this.ratio || this.targetRatio, this.targetRatio);
-    this.composer?.dispose(); this.composer = null;
+    this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.scenePass?.dispose(); this.bloom?.dispose(); this.gradeQ?.dispose(); this.grade?.dispose();
     this.buildComposer();
     this.resize();
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
@@ -91,13 +122,12 @@ export class Stage {
   private buildComposer() {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const c = QUALITY[this.quality];
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: c.msaa, depthTexture: new THREE.DepthTexture(4, 4) });
-    this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 1.0); this.bloom.enabled = c.bloom;
-    this.composer.addPass(this.bloom);
-    this.grade = new ShaderPass(GradeShader); this.grade.uniforms.uTilt.value = this.quality === 'ultra' ? 2.6 : 1.8; this.composer.addPass(this.grade);
-    this.composer.addPass(new OutputPass());
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: c.msaa, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.scenePass = new ScenePass(this.scene, this.camera);
+    const bloom = this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 1.0); bloom.enabled = c.bloom;
+    const bq = (bloom as unknown as { _fsQuad: FullScreenQuad })._fsQuad, draw = bq.render.bind(bq); bq.render = (r) => { if (bq.material !== bloom.blendMaterial) draw(r); };
+    this.grade = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader, depthTest: false, depthWrite: false });
+    this.grade.uniforms.uTilt.value = this.quality === 'ultra' ? 2.6 : 1.8; this.gradeQ = new FullScreenQuad(this.grade);
   }
 
   setTime(t: number) {
@@ -115,17 +145,17 @@ export class Stage {
     const warm = d * dusk;
     this.hemi.color.copy(C_SKYN).lerp(C_SKY, d).lerp(C_SKYD, warm * 0.5); this.hemi.groundColor.copy(C_GNDN).lerp(C_GND, d);
     this.hemi.intensity = 0.85 + 0.25 * d;
-    const fc = this.tmpC.copy(C_FOGN).lerp(C_FOG, d).lerp(C_FOGD, warm * 0.6);
+    const fc = this.tmpC.copy(C_FOGN).lerp(C_FOG, d).lerp(C_FOGD, warm * 0.45);
     (this.scene.background as THREE.Color).copy(fc);
     const f = this.scene.fog as THREE.FogExp2 | null; if (f) { f.color.copy(fc); f.density = 0.0004 + 0.0007 * (1 - d) + 0.0003 * warm; }
-    this.renderer.toneMappingExposure = 1 + 0.55 * (1 - d) + 0.05 * warm;
+    this.renderer.toneMappingExposure = 1 + 0.55 * (1 - d) + 0.2 * warm;
   }
 
   resize() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight; if (this.scenePass) this.scenePass.inkPx = 1.7 * this.ratio;
     this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
-    this.composer?.setPixelRatio(this.ratio); this.composer?.setSize(w, h); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.grade?.uniforms.uRes.value.set(w * this.ratio, h * this.ratio);
+    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); this.scenePass?.setSize(W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.grade?.uniforms.uRes.value.set(w * this.ratio, h * this.ratio);
   }
 
   updateCamera(dt: number, groundY: number) {
@@ -148,11 +178,37 @@ export class Stage {
     this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
   }
 
+  // Instanced attributes are re-flagged at full capacity every frame; limiting the upload to the drawn instance range
+  // (max count over meshes sharing an attribute) cuts bufferSubData from capacity-sized to live-sized.
+  private trimN = new Map<THREE.BufferAttribute, number>(); private hid: THREE.Object3D[] = []; private trimR = new WeakMap<THREE.BufferAttribute, { start: number; count: number }>();
+  private trimUploads() {
+    const T = this.trimN; T.clear();
+    const add = (a: THREE.BufferAttribute | null | undefined, n: number) => { if (a) T.set(a, Math.max(n, T.get(a) ?? 0)); };
+    this.scene.traverse((o) => {
+      const m = o as THREE.InstancedMesh; if (!m.isInstancedMesh) return;
+      // An empty InstancedMesh still costs program/uniform/VAO setup in every pass (shadow included) before three skips the draw: hidden for this frame only.
+      if (m.count === 0 && m.visible) { m.visible = false; this.hid.push(m); }
+      add(m.instanceMatrix, m.count); add(m.instanceColor, m.count);
+      const at = m.geometry.attributes; for (const k in at) if ((at[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) add(at[k] as THREE.BufferAttribute, m.count);
+    });
+    // Ranges an owner set itself this frame (not ours from an earlier frame) are left alone.
+    for (const [a, n] of T) {
+      const own = this.trimR.get(a), rs = a.updateRanges; if (rs.length && !(rs.length === 1 && rs[0] === own)) continue;
+      const r = own ?? { start: 0, count: 0 }; r.count = Math.max(1, n) * a.itemSize; rs.length = 0; rs.push(r); this.trimR.set(a, r);
+    }
+  }
+
   private frameN = 0;
   render(frameMs: number, now: number) {
     // Shadows at half the frame rate: the shadow camera is texel-snapped, so static geometry doesn't shimmer and units move little in one frame.
     this.renderer.shadowMap.needsUpdate = (this.frameN++ & 1) === 0;
-    if (this.composer && this.grade) { this.grade.uniforms.tDepth.value = this.composer.readBuffer.depthTexture; this.grade.uniforms.uDepthR.value = this.camera.far - this.camera.near; this.grade.uniforms.uInkPx.value = 1.7 * this.ratio; this.composer.render(); } else this.renderer.render(this.scene, this.camera);
+    const r = this.renderer, rt = this.rt, g = this.grade;
+    if (!rt || !g || !this.scenePass || !this.gradeQ) { r.render(this.scene, this.camera); return; }
+    this.trimUploads(); this.scenePass.render(r, rt);
+    const bl = !!this.bloom?.enabled; if (bl) this.bloom!.render(r, rt, rt, 0, false);
+    g.uniforms.tDiffuse.value = rt.texture; g.uniforms.tBloom.value = bl ? this.bloom!.renderTargetsHorizontal[0].texture : null; g.uniforms.uBloom.value = bl ? 1 : 0;
+    r.setRenderTarget(null); this.gradeQ.render(r);
+    for (const o of this.hid) o.visible = true; this.hid.length = 0;
     this.ft.push(frameMs); if (this.ft.length > 40) this.ft.shift();
     if (this.autoScale && now - this.lastAdapt > 1200 && this.ft.length >= 30) {
       this.lastAdapt = now; const avg = this.ft.reduce((a, b) => a + b, 0) / this.ft.length;

@@ -3,6 +3,7 @@ import type { ViewPoint } from '../client/client';
 import { box, cyl, finish, type Part } from './models';
 import { PROP_TIME, propMaterial, SHARED } from './materials';
 import { FOG, FOG_GLSL, withFog } from './fog';
+import { FX_LAYER, SOFT } from './stage';
 
 const STEEL = 0x8a9098, DARK = 0x2a2d30, CONC = 0x77756e, RUST = 0x7a4e32, LAMP = 0xffd9a0, RED = 0xff3020, GRN = 0x40ff60;
 const lathe = (pts: [number, number][], x: number, z: number, seg = 18) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).translate(x, 0, z);
@@ -91,7 +92,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(p + (right*q.x + up*q.y) * sz, 1.0);
 }`;
 const PUFF_FS = /* glsl */ `
-uniform sampler2D uNoise; uniform float uNight; uniform vec3 uSunCol; varying vec2 vUv; varying float vA; varying float vT; varying vec2 vXZ;
+uniform sampler2D uNoise, tDepth; uniform float uNight, uDepthR; uniform vec3 uSunCol; uniform vec2 uSoftRes; varying vec2 vUv; varying float vA; varying float vT; varying vec2 vXZ;
 ${FOG_GLSL}
 void main(){
   float fv = smoothstep(0.9, 1.0, fogVis(vXZ));
@@ -102,7 +103,7 @@ void main(){
   else if (vT < 2.5) { c = vec3(0.56,0.48,0.37); a *= 0.32; }
   else { c = mix(vec3(5.0,2.2,0.6), vec3(3.0,0.7,0.12), r); a *= 0.95; }
   if (vT < 2.5) c *= clamp(dot(uSunCol, vec3(0.333)) + 0.1, 0.07, 1.2);
-  gl_FragColor = vec4(c, a * fv);
+  gl_FragColor = vec4(c, a * fv * clamp((texture2D(tDepth, gl_FragCoord.xy / uSoftRes).r - gl_FragCoord.z) * uDepthR / 1.2, 0.0, 1.0));
 }`;
 
 export class Puffs {
@@ -114,9 +115,9 @@ export class Puffs {
     this.geo.setAttribute('aEm', this.em); this.geo.setAttribute('aPh', this.ph); this.geo.instanceCount = 0;
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, vertexShader: PUFF_VS, fragmentShader: PUFF_FS,
-      uniforms: { uTime: PROP_TIME, uWind: { value: new THREE.Vector3(0.55, 0, 0.3) }, uNoise: { value: SHARED.noise }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
+      uniforms: { uTime: PROP_TIME, uWind: { value: new THREE.Vector3(0.55, 0, 0.3) }, uNoise: { value: SHARED.noise }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv, ...SOFT },
     });
-    this.mesh = new THREE.Mesh(this.geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; scene.add(this.mesh);
+    this.mesh = new THREE.Mesh(this.geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }
   set(list: number[]) {
     const e = this.em.array as Float32Array, ph = this.ph.array as Float32Array; let n = 0;
