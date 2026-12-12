@@ -19,26 +19,35 @@ import { Director } from './ui/director';
 import { startAttract } from './ui/attract';
 import { layout, launch, takeLaunch, takeMenuFlag, backToMenu } from './ui/session';
 import { dayNightCycle, gameSettings, storedQuality } from './ui/settings';
+import { missionLobby, mountMission, showCampaign } from './campaign/ui';
+import { missionSetup } from './campaign/mission';
+import { campCtx } from './campaign/progress';
+import { mountVoice } from './campaign/voice';
+import { mountSaves, slotBytes } from './ui/saves';
 
 async function boot() {
   const q = new URLSearchParams(location.search), stored = takeLaunch(), toMenu = takeMenuFlag();
   let menu: LobbyResult;
   if (stored) menu = stored;
-  else if (q.has('auto') && !toMenu) { const map = q.get('map') ?? 'valley'; menu = { map, seed: +(q.get('seed') ?? 3), seats: seatsFromParams(q, getMap(map).maxPlayers), quality: (q.get('q') as LobbyResult['quality']) ?? storedQuality() ?? 'high', ...gameSettings(q), spectate: q.has('spec') }; }
+  else if (q.has('mission') && !toMenu) menu = missionLobby(q.get('mission')!);
+  else if (q.has('auto') && !toMenu) { const map = q.get('map') ?? 'valley'; menu = { map, seed: +(q.get('seed') ?? 3), seats: seatsFromParams(q, getMap(map).maxPlayers), quality: (q.get('q') as LobbyResult['quality']) ?? storedQuality() ?? 'high', ...gameSettings(q), ...(!q.has('daynight') && getMap(map).daynight ? { daynight: getMap(map).daynight! } : {}), spectate: q.has('spec') }; }
   else {
     const boot = showBootLoading(), screen = document.getElementById('screen')!;
     await Promise.race([startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s)).catch(() => {}), new Promise((r) => setTimeout(r, 40000))]);
     await boot.fadeOut(); document.body.classList.add('attract');
-    const title = showTitle(); screen.style.opacity = ''; await title; launch(await showLobby()); return;
+    screen.style.opacity = '';
+    for (let toCamp = sessionStorage.getItem('bf.toCampaign') !== null; ; toCamp = false) { sessionStorage.removeItem('bf.toCampaign'); const r = toCamp || (await showTitle()) === 'campaign' ? await showCampaign() : await showLobby(); if (r) { launch(r); return; } }
   }
   const load = showLoading(menu); await load.set(0.08, 'Generating terrain and cities…');
 
-  const cfg = loadBalance(), { specs, ai } = layout(menu);
+  const cfg = loadBalance(), { specs, ai } = menu.mission ? missionSetup(menu.mission, campCtx(menu.mission)) : layout(menu);
   cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient();
   const firstSnap = new Promise<void>((r) => (client.onSnap = r));
-  client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map }); client.send({ c: 'speed', v: menu.speed });
-  await client.ready; await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;
+  const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null;
+  if (saved) client.load(saved); else client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map, mission: menu.mission, camp: menu.mission ? campCtx(menu.mission) : undefined });
+  client.send({ c: 'speed', v: menu.speed });
+  try { await client.ready; } catch (e) { alert((e as Error).message); backToMenu(); return; } await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;
   client.interpolate(performance.now() + 100);
 
   const canvas = document.getElementById('gl') as HTMLCanvasElement, ovc = document.getElementById('ov') as HTMLCanvasElement;
@@ -63,9 +72,11 @@ async function boot() {
   const mmHost = hud.mmCanvas; mmHost.replaceWith(minimap.canvas); minimap.canvas.style.cssText = 'position:static;width:236px;height:236px;border-radius:2px;cursor:pointer';
   overlay.resize(); addEventListener('resize', () => overlay.resize());
   createDebug(ctx);
+  if (menu.mission) mountMission(ctx); else mountVoice(ctx, false);
   controls.centerBase();
   await load.set(0.85, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera); await load.set(1, 'Ready'); load.done();
-  stage.target.y = 0; (window as any).__game = { client, stage, view, fx, ctx, controls, spec };
+  stage.target.y = 0; (window as any).__game = { client, stage, view, fx, ctx, controls, spec, overlay, minimap, hud };
+  mountSaves(ctx, menu);
 
   let lastInfo = { calls: 0, triangles: 0 }; let last = performance.now(), gy = client.terrain.heightAt(stage.target.x, stage.target.z), fps = 60, frameAvg = 16;
   const frame = (t: number) => {

@@ -1,0 +1,102 @@
+import type { PointKind } from './config';
+import { baseSupply, type MapDef, type Prop } from './maps';
+import { clamp, smooth } from './rng';
+import type { Terrain } from './terrain';
+
+type P = [number, number]; type Sh = { d: (x: number, z: number) => number; b: number[] }; type H = number | ((x: number, z: number) => number);
+const seg = (x: number, z: number, [ax, az]: P, [bx, bz]: P) => { const dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * k, z - az - dz * k); };
+const R = (x0: number, z0: number, x1: number, z1: number): Sh => ({ d: (x, z) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)), b: [x0, z0, x1, z1] });
+const O = ([cx, cz]: P, r = 0): Sh => ({ d: (x, z) => Math.hypot(x - cx, z - cz) - r, b: [cx - r, cz - r, cx + r, cz + r] });
+const L = (a: P, b: P, r = 0): Sh => ({ d: (x, z) => seg(x, z, a, b) - r, b: [Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r] });
+const over = (t: Terrain, s: Sh, m: number, fn: (k: number, e: number, x: number, z: number) => void) => {
+  const N = t.n, [x0, z0, x1, z1] = s.b;
+  for (let j = Math.max(0, Math.floor(z0 - m)); j <= Math.min(N - 1, Math.ceil(z1 + m)); j++) for (let i = Math.max(0, Math.floor(x0 - m)); i <= Math.min(N - 1, Math.ceil(x1 + m)); i++) { const e = s.d(i, j); if (e < m) fn(j * N + i, e, i, j); }
+};
+const to = (t: Terrain, s: Sh, h: H, m = 6) => over(t, s, m, (k, e, x, z) => { t.h[k] += ((typeof h === 'number' ? h : h(x, z)) - t.h[k]) * (1 - smooth(0, m, e)); });
+const add = (t: Terrain, s: Sh, dh: number, m: number) => over(t, s, m, (k, e) => { t.h[k] += dh * (1 - smooth(0, m, e)); });
+const pave = (t: Terrain, s: Sh, v: number) => over(t, s, 0.01, (k) => { if (t.paved[k] < v) t.paved[k] = v; });
+const rubble = (t: Terrain, s: Sh, v = 0.55) => over(t, s, 6, (k, e) => { t.rubble[k] = Math.max(t.rubble[k], v * (1 - smooth(0, 6, e))); });
+// Paved 0.152 is invisible on temperate ground but keeps the renderer's seeded trees out: open fields with fixed tree clumps.
+const clear = (t: Terrain, s: Sh, clumps: P[], r = 11) => over(t, s, 0.01, (k, _e, x, z) => { if (t.paved[k] >= 0.152) return; const q = (r + jit(x, z) * 0.6) ** 2; if (clumps.every(([cx, cz]) => (x - cx) ** 2 + (z - cz) ** 2 > q)) t.paved[k] = 0.152; });
+const jit = (x: number, z: number) => Math.sin(x * 0.051 + Math.cos(z * 0.037) * 2) * 5 + Math.sin(z * 0.083 + x * 0.029) * 3;
+// Seed noise only as ±1.8 texture: layout stays fixed and fair, the seed just varies the ground.
+const relief = (t: Terrain, fn: (x: number, z: number, v: number) => number) => { const N = t.n; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] = fn(i, j, clamp((t.h[k] - 11) * 0.12, -1.2, 1.2) * 1.5); } };
+const pol = (c: number, r: number, a: number): P => [c + Math.cos(a) * r, c + Math.sin(a) * r];
+const rnd = ([x, z]: P): P => [Math.round(x), Math.round(z)];
+const H0 = 8, TAU = Math.PI * 2;
+const edge = (S: number, x: number, z: number) => (1 - smooth(0, 10, Math.min(x, z, S - x, S - z))) * 6;
+const ridge = (t: Terrain, a: P, b: P, dh = 2.6) => add(t, L(a, b), dh, 9);
+// Boulders are steep enough to block both nav classes: hard cover and flow breakers, never walls.
+const rocks = (t: Terrain, c: P, n = 6, r = 8) => { add(t, O(c, r), 1.2, 7); for (let i = 0; i < n; i++) { const [x, z] = pol(0, i ? r * (0.6 + 0.4 * (i % 2)) : 0, i * TAU / (n - 1)); add(t, O([c[0] + x, c[1] + z], 1.3), 3.2, 2.4); } };
+const pond = (t: Terrain, c: P, r = 5) => to(t, O(c, r), t.waterLevel - 1.2, 7);
+
+const def = (m: MapDef): MapDef => ({
+  ...m, fill: 0,
+  sculpt(t) {
+    m.sculpt!(t);
+    for (const s of m.slots) to(t, O(s, 46), H0, 34);
+    for (const p of [...m.points.map(([, x, z]) => [x, z] as P), ...m.slots.map((_, i) => baseSupply(m, i))]) to(t, O(p, 9), Math.max(t.heightAt(p[0], p[1]), t.waterLevel + 1.6), 12);
+  },
+});
+
+const A6 = Array.from({ length: 6 }, (_, j) => -Math.PI / 2 + j * Math.PI / 3), A4 = [0, 1, 2, 3].map((k) => Math.PI / 4 + k * Math.PI / 2);
+const ruin = (c: P, a: number, pool: Prop[0][] = ['house', 'shop', 'house'], fl = 1): Prop[] => pool.map((ty, i) => { const [x, z] = pol(0, 11, a + i * TAU / pool.length); return [ty, c[0] + x, c[1] + z, fl, i % 2 === 1] as Prop; });
+
+export const MAPS3: MapDef[] = [
+  def({ id: 'plain6', name: 'Broken Plain', desc: 'Six bases around a vast open desert plain. Rigs, a power plant and ruined outposts pull every army into the middle.', size: 640, maxPlayers: 6, biome: 'desert',
+    slots: [0, 3, 1, 4, 2, 5].map((j) => rnd(pol(320, 240, A6[j]))),
+    points: [['plant', 320, 320], ...A6.flatMap((a) => [['rig', ...rnd(pol(320, 82, a + Math.PI / 6))], ['supply', ...rnd(pol(320, 226, a + Math.PI / 6))]] as [PointKind, number, number][])],
+    sculpt(t) {
+      relief(t, (x, z, v) => { const rc = Math.hypot(x - 320, z - 320); return H0 + v + 9 * smooth(300, 352, rc + jit(x, z) * 1.6) + 1.8 * (1 - smooth(10, 60, rc)) + edge(640, x, z); });
+      for (const a of A6) {
+        const b = a + Math.PI / 6;
+        ridge(t, pol(320, 172, a - 0.11), pol(320, 172, a + 0.11));
+        for (const s of [-1, 1]) { rocks(t, pol(320, 138, a + s * 0.21)); ridge(t, pol(320, 128, b + s * 0.14), pol(320, 150, b + s * 0.2), 2); }
+        pond(t, pol(320, 176, b)); rubble(t, O(pol(320, 112, b), 12));
+      }
+      rubble(t, O([320, 320], 26), 0.35);
+    },
+    props: A6.flatMap((a) => [['tower', ...pol(320, 36, a), 3] as Prop, ...ruin(pol(320, 112, a + Math.PI / 6), a)]) }),
+
+  def({ id: 'anvil', name: 'Anvil Basin', desc: 'Four corners around a great crater. Only four gates lead down to the rigs; infantry can climb the rim.', size: 560, maxPlayers: 4, biome: 'desert',
+    slots: [[80, 80], [480, 480], [80, 480], [480, 80]],
+    points: [['plant', 280, 280], ...[0, 1, 2, 3].flatMap((k) => [['rig', ...rnd(pol(280, 42, k * Math.PI / 2))], ['supply', ...rnd(pol(280, 196, k * Math.PI / 2))]] as [PointKind, number, number][])],
+    sculpt(t) {
+      relief(t, (x, z, v) => { const rc = Math.hypot(x - 280, z - 280); return H0 + v * (rc > 130 ? 1 : 0.4) - 2 * (1 - smooth(70, 72, rc)) + 9 * smooth(72, 92, rc) * (1 - smooth(108, 126, rc)) + edge(560, x, z); });
+      for (const a of A4) {
+        const g = (p: P) => H0 - 2 + 2 * smooth(60, 140, Math.hypot(p[0] - 280, p[1] - 280));
+        to(t, L(pol(280, 56, a), pol(280, 146, a), 7), (x, z) => g([x, z]), 5);
+        ridge(t, pol(280, 168, a - 0.13), pol(280, 168, a + 0.13));
+        for (const s of [-1, 1]) rocks(t, pol(280, 182, a + s * 0.32));
+        rubble(t, O(pol(280, 232, a + Math.PI / 4), 14));
+      }
+      rubble(t, O([280, 280], 24), 0.3);
+    },
+    props: [...A4.map((a) => ['tower', ...pol(280, 24, a), 2] as Prop), ...[0, 1, 2, 3].flatMap((k) => ruin(pol(280, 236, k * Math.PI / 2), k * Math.PI / 2, ['house', 'hall', 'house'], 2))] }),
+
+  def({ id: 'meadow', name: 'Long Meadow', desc: 'A 1v1 duel across a wide meadow. Three rigs in the open middle, woods and depots on both flanks.', size: 448, maxPlayers: 2, biome: 'temperate',
+    slots: [[224, 70], [224, 378]],
+    points: [['rig', 224, 224], ['rig', 146, 224], ['rig', 302, 224], ['supply', 62, 224], ['supply', 386, 224]],
+    sculpt(t) {
+      relief(t, (x, z, v) => { const dx = Math.abs(x - 224), dz = Math.abs(z - 224), f = smooth(100, 140, dx); return H0 + v + f * (1.8 + 1.6 * Math.sin(dz * 0.11) * Math.cos(dx * 0.17)) + edge(448, x, z); });
+      for (const z of [166, 282]) { ridge(t, [162, z], [200, z]); ridge(t, [248, z], [286, z]); rocks(t, [224, z], 5, 7); }
+      for (const [x, z] of [[120, 150], [328, 150], [120, 298], [328, 298]] as P[]) rocks(t, [x, z], 5, 7);
+      rubble(t, O([224, 224], 30), 0.3);
+      clear(t, R(118, 16, 330, 432), [[174, 129], [274, 129], [174, 319], [274, 319], [129, 184], [319, 184], [129, 264], [319, 264]]);
+    },
+    props: [['hall', 224, 194, 2], ['hall', 224, 254, 2], ...([[184, 196], [264, 252], [184, 252], [264, 196]] as P[]).map(([x, z]) => ['house', x, z, 1] as Prop),
+      ...([[84, 196], [364, 252], [84, 252], [364, 196]] as P[]).map(([x, z]) => ['house', x, z] as Prop)] }),
+
+  def({ id: 'crossfire', name: 'Crossfire Steppe', desc: '2v2 on open grass. A river cuts only the outer flanks (one ford each); the dry centre holds a ruined town.', size: 512, maxPlayers: 4, biome: 'temperate',
+    slots: [[72, 96], [440, 416], [72, 416], [440, 96]],
+    points: [['plant', 256, 256], ['rig', 256, 182], ['rig', 256, 330], ['rig', 172, 256], ['rig', 340, 256], ['supply', 204, 60], ['supply', 308, 60], ['supply', 204, 452], ['supply', 308, 452]],
+    sculpt(t) {
+      relief(t, (x, z, v) => H0 + v + edge(512, x, z));
+      for (const [a, b, f] of [[[256, -20], [256, 140], 70], [[256, 372], [256, 532], 442]] as [P, P, number][]) { to(t, L(a, b, 7), t.waterLevel - 1.2, 7); to(t, O([256, f], 14), t.waterLevel + 0.6, 16); }
+      for (const s of [-1, 1]) for (const q of [-1, 1]) { ridge(t, [256 + s * 58, 256 + q * 34], [256 + s * 58, 256 + q * 78]); rocks(t, [256 + s * 110, 256 + q * 70]); }
+      pave(t, L([206, 256], [306, 256], 2.6), 0.42); pave(t, L([256, 206], [256, 306], 2.6), 0.42); pave(t, O([256, 256], 13), 0.42); rubble(t, O([256, 256], 44), 0.35);
+      for (const s of [[72, 96], [440, 416], [72, 416], [440, 96]] as P[]) { pave(t, L(s, [s[0] < 256 ? 206 : 306, 256], 1.4), 0.3); pave(t, L(s, [s[0] < 256 ? 204 : 308, s[1] < 256 ? 60 : 452], 1.4), 0.3); }
+      clear(t, R(0, 0, 512, 512), [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => ([[226, 24], [228, 122], [186, 150], [104, 196], [130, 250]] as P[]).map(([x, z]) => [a ? 512 - x : x, b ? 512 - z : z] as P)), 12);
+    },
+    props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20, 256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
+];
