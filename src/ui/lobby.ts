@@ -3,13 +3,14 @@ import { FACTIONS, getFaction, getSub } from '../sim/factions';
 import { PUBLIC_MAPS, getMap } from '../sim/maps';
 import { PLAYER_COLORS } from '../sim/world';
 import type { Quality } from '../render/stage';
+import { keysHtml } from './ctx';
 import { renderPreview } from './preview';
 import { cselect } from './select';
 import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }
-export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean }
+export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; mission?: string; load?: string }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan'];
@@ -28,7 +29,7 @@ const PRESETS: { name: string; apply: (s: Seat[]) => void }[] = [
   { name: 'Co-op vs AI', apply: (s) => s.forEach((x, i) => { x.kind = i === 0 ? 'human' : i === 1 ? 'medium' : i < 4 ? 'hard' : 'closed'; x.team = i < 2 ? 0 : 1; }) },
 ];
 
-export function showLobby(): Promise<LobbyResult> {
+export function showLobby(): Promise<LobbyResult | null> {
   const el = document.getElementById('screen')!, q = new URLSearchParams(location.search);
   const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? Math.floor(Math.random() * 9000 + 1)), seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
   const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
@@ -40,8 +41,8 @@ export function showLobby(): Promise<LobbyResult> {
       <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
       <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
     </div>
-    <div class="lfoot"><div class="lbtns"><button id="go" class="cta"><span>DEPLOY</span></button></div>
-    <div class="small"><kbd>LMB</kbd> select · <kbd>RMB</kbd> move / attack / garrison / capture · building selected + <kbd>RMB</kbd> rally point · <kbd>A</kbd> attack-move · <kbd>1</kbd>–<kbd>4</kbd> <kbd>G</kbd> train · <kbd>5</kbd>–<kbd>0</kbd> construct · <kbd>R</kbd> barrage · <kbd>T</kbd> carpet bomb · <kbd>Z</kbd>/<kbd>X</kbd> ping · <kbd>Ctrl</kbd>+<kbd>1-9</kbd> set group / <kbd>Alt</kbd>+<kbd>1-9</kbd> recall · <kbd>Esc</kbd> menu · <kbd>F2</kbd> debug</div></div></div>
+    <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div>
+    <div class="small keyline">${keysHtml(undefined, 'span')}</div></div></div>
     <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose the map, seed and start positions.</p></div>
       <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div><label>Map seed</label><div class="seed"><input id="s" type="number" value="${st.seed}"><button id="dice" title="Random seed">⟳</button></div></div></div>
       <button id="mapok" class="cta"><span>CONFIRM MAP</span></button></div></div>`;
@@ -147,6 +148,7 @@ export function showLobby(): Promise<LobbyResult> {
   render();
 
   return new Promise((res) => {
+    $('back').onclick = () => res(null);
     $('go').onclick = () => {
       if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { $('go').textContent = 'NEED AT LEAST TWO TEAMS'; setTimeout(() => ($('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';

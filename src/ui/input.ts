@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { ViewBuilding, ViewPoint, ViewUnit } from '../client/client';
-import { isInf, type UnitKind } from '../sim/config';
+import { HERO, isHero, isInf, type UnitKind } from '../sim/config';
 import type { Ctx } from './ctx';
-import { KEYS, BUILD_KEYS, UNIT_NAMES, unitDef } from './ctx';
+import { KEYS, BUILD_KEYS, UNIT_NAMES, factionOf, unitDef } from './ctx';
 import { checkPlacement } from '../sim/placement';
 import { buildBlock } from './hud';
 
@@ -20,6 +20,7 @@ export class Controls {
   }
 
   private mine(): ViewUnit[] { const c = this.ctx; return c.client.units.filter((u) => c.sel.has(u.id)); }
+  private howitzers() { const c = this.ctx; return [...c.sel].some((id) => { const u = c.client.unitById.get(id); return u?.owner === c.me && u.kind === 'howitzer'; }); }
 
   ground(sx: number, sy: number) {
     const c = this.ctx, r = c.stage.ray(sx, sy, this.ray);
@@ -79,7 +80,10 @@ export class Controls {
     if (BUILD_KEYS[k]) c.startBuild(BUILD_KEYS[k]);
     if (k === 'a') c.mode = 'attackMove'; if (k === 'r') c.mode = 'barrage'; if (k === 't') c.mode = 'carpet'; if (k === 'z') c.mode = 'markA'; if (k === 'x') c.mode = 'markD';
     if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
-    if (k === 'u') { const b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; if (b?.type === 'tunnel' && b.owner === c.me) c.client.send({ c: 'unload', pid: c.me, bid: b.id }); }
+    if (k === 'd' && this.howitzers()) c.client.send({ c: 'deploy', ids: [...c.sel] });
+    if (k === 'u') { const b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; if (b?.capacity) c.client.send({ c: 'unload', pid: c.me, bid: b.id }); for (const u of this.mine()) if (u.owner === c.me && u.kind === 'apc') c.client.send({ c: 'unload', pid: c.me, bid: u.id }); }
+    if (e.shiftKey) { const sk = (Object.keys(KEYS) as UnitKind[]).find((x) => KEYS[x] === '⇧' + k && !isHero(x)); if (sk) { c.client.send({ c: 'queue', pid: c.me, kind: sk, bid: this.trainTarget() }); return; } }
+    if (k === 'h' && e.shiftKey) { const hk = HERO[factionOf(c)?.id ?? '']; if (hk) c.client.send({ c: 'queue', pid: c.me, kind: hk }); return; }
     if (k === ' ' || k === 'h') { e.preventDefault(); this.centerBase(); }
     if (k === 'i') this.nextIdle();
     if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
@@ -139,7 +143,7 @@ export class Controls {
       return;
     }
     if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
-    if (c.mode === 'barrage' && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: 'barrage', x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
+    if ((c.mode === 'barrage' || c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal') && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
     if (c.mode === 'carpet' && c.carpet) {
       const s = c.carpet; let dx = h.x - s.x, dz = h.z - s.z; const l = Math.hypot(dx, dz);
       if (l < 8) { const hq = c.client.buildings.find((x) => x.type === 'hq' && x.owner === c.me); dx = s.x - (hq?.cx ?? 0); dz = s.z - (hq?.cz ?? 0); }
@@ -186,6 +190,7 @@ export class Controls {
     const kind = (id: number) => c.client.unitById.get(id)?.kind;
     const squads = ids.filter((id) => isInf(kind(id) ?? 'tank')), builders = ids.filter((id) => kind(id) === 'builder');
     if (h.unit && h.unit.team !== this.myTeam()) { this.ping(h.unit.x, h.unit.z, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'u', tid: h.unit.id }); this.ack('attack'); return; }
+    if (h.unit?.kind === 'apc' && h.unit.owner === c.me && squads.length) { const v = h.unit, rest = ids.filter((id) => !squads.includes(id) && id !== v.id); this.ping(v.x, v.z, '#5ad1ff'); c.client.send({ c: 'board', ids: squads, tid: v.id }); if (rest.length) c.client.send({ c: 'move', ids: rest, x: v.x, z: v.z, attack: shift }); this.ack('move'); return; }
     if (h.bld) {
       if (this.isEnemyB(h.bld)) { this.ping(h.bld.cx, h.bld.cz, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'b', tid: h.bld.id }); this.ack('attack'); return; }
       if (h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: shift }); return; }
@@ -204,8 +209,9 @@ export class Controls {
     if (h.bld && h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && units.some((u) => u.kind === 'builder')) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
     if (h.bld?.type === 'tunnel' && h.bld.owner === c.me) return { text: `Enter tunnels ${h.bld.garrison}/${h.bld.capacity}`, col: '#d9b46a' };
     if (h.bld && h.bld.capacity > 0 && units.some((u) => isInf(u.kind))) return { text: `Garrison ${h.bld.garrison}/${h.bld.capacity} · +range, cover`, col: '#5ad1ff' };
+    if (h.unit?.kind === 'apc' && h.unit.owner === c.me && units.some((u) => isInf(u.kind))) { const n = c.client.units.filter((u) => u.garrison === h.unit!.id).length, cap = c.cfg.transport.capacity; return { text: n < cap ? `Board ${n}/${cap}` : `Board · full — swaps out the weakest`, col: '#5ad1ff' }; }
     if (h.pt) return this.pointLabel(h.pt);
-    return { text: 'Move', col: '#7dff9a' };
+    return units.some((u) => u.kind === 'apc' && c.client.units.some((p) => p.garrison === u.id)) ? { text: 'Move · U: unload on arrival', col: '#7dff9a' } : { text: 'Move', col: '#7dff9a' };
   }
 
   private pointLabel(p: ViewPoint) {
@@ -228,7 +234,7 @@ export class Controls {
   update(dt: number) {
     const s = this.ctx.stage, k = this.keys; let rx = 0, fz = 0;
     if (k.has('arrowleft')) rx -= 1; if (k.has('arrowright')) rx += 1; if (k.has('arrowup')) fz += 1; if (k.has('arrowdown')) fz -= 1;
-    if (k.has('w')) fz += 1; if (k.has('d')) rx += 1; if (k.has('s') && !this.ctx.sel.size) fz -= 1;
+    if (k.has('w')) fz += 1; if (k.has('d') && !this.howitzers()) rx += 1; if (k.has('s') && !this.ctx.sel.size) fz -= 1;
     if (k.has('a') && this.ctx.mode !== 'attackMove' && this.ctx.sel.size === 0) rx -= 1;
     if (this.focused && this.mx >= 0) {
       const m = 5; if (this.mx <= m) rx -= 1; if (this.mx >= innerWidth - m) rx += 1; if (this.my <= m) fz += 1; if (this.my >= innerHeight - m) fz -= 1;
@@ -243,7 +249,7 @@ export class Controls {
     const blocked = c.buildType ? buildBlock(c, c.buildType) : '';
     if (blocked) c.ghost = null;
     else if (c.mode === 'build' && c.buildType && c.hover.ok) { const d = c.cfg.buildings[c.buildType]; c.ghost = checkPlacement(c.client.placeEnv(c.cfg), c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.hover.x, c.hover.z); }
-    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : 'Place building: click · hold to rotate · Shift keeps placing · Esc cancel')) :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : 'Place building: click · hold to rotate · Shift keeps placing · Esc cancel')) :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
       c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }

@@ -2,9 +2,13 @@ import { buildTerrain, type MapDef } from '../sim/maps';
 
 export function renderPreview(def: MapDef, seed: number, px = 200): HTMLCanvasElement {
   const t = buildTerrain(def, seed, def.maxPlayers), S = def.size, n = t.n, cv = document.createElement('canvas');
-  cv.width = cv.height = px; const g = cv.getContext('2d')!, img = g.createImageData(px, px);
+  cv.width = cv.height = px; const g = cv.getContext('2d')!, img = g.createImageData(px, px), band = new Int16Array(px * px), STEP = 6;
+  const at = (i: number, j: number) => ((j / px) * S | 0) * n + ((i / px) * S | 0);
+  for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) { const k = at(i, j); band[j * px + i] = t.h[k] < t.waterLevel ? -1 : t.paved[k] > 0.3 ? -2 : Math.floor(t.h[k] / STEP); }
   for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
-    const x = (i / px) * S | 0, z = (j / px) * S | 0, k = z * n + x, h = t.h[k], l = Math.max(0.5, Math.min(1.5, (t.h[k + 1] - t.h[k + n]) * 0.5 + 1)), pv = t.paved[k], o = (j * px + i) * 4;
+    const k = at(i, j), q = j * px + i, bd = band[q], h = bd >= 0 ? bd * STEP + STEP / 2 : t.h[k], sl = (t.h[k + 1] - t.h[k + n]) * 0.5 + 1, l = sl > 1.12 ? 1.2 : sl < 0.88 ? 0.76 : 1, pv = t.paved[k], o = q * 4;
+    const nb = [i + 1 < px ? band[q + 1] : bd, j + 1 < px ? band[q + px] : bd];
+    if (bd !== -2 && nb.some((x) => x !== bd && x !== -2)) { img.data[o] = 16; img.data[o + 1] = 18; img.data[o + 2] = 14; img.data[o + 3] = 255; continue; }
     let r: number, gg: number, b: number;
     if (h < t.waterLevel) { r = 24; gg = 70 + h * 6; b = 110; }
     else if (pv > 0.55) { r = 62; gg = 64; b = 70; }

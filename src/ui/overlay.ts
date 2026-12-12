@@ -1,8 +1,8 @@
 import type { ViewUnit } from '../client/client';
 import { nameOf, unitDef, type Ctx } from './ctx';
-import { isInf } from '../sim/config';
+import { isHero, isInf } from '../sim/config';
 
-const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
 
 export class Overlay {
@@ -34,17 +34,22 @@ export class Overlay {
     }
   }
   private textW(s: string) { this.g.font = '600 11px system-ui, sans-serif'; return this.g.measureText(s).width; }
-  private pill(s: string, x: number, y: number, col = '#fff', size = 10) {
+  private placed: number[][] = [];
+  private pill(s: string, x: number, y: number, col = '#fff', size = 10, f = -1, stack = false) {
     const g = this.g; g.font = `600 ${size}px system-ui, sans-serif`; g.textAlign = 'center';
     const w = g.measureText(s).width + 12, h = size + 7;
-    g.beginPath(); g.roundRect(x - w / 2, y - size - 3, w, h, h / 2); g.fillStyle = 'rgba(8,11,15,.8)'; g.fill(); g.strokeStyle = col + '88'; g.lineWidth = 1; g.stroke();
+    if (stack) { for (let i = 0; i < 6 && this.placed.some(([a, b, c, d]) => x - w / 2 < c && x + w / 2 > a && y - size - 3 < d && y - size - 3 + h > b); i++) y -= h + 2; this.placed.push([x - w / 2, y - size - 3, x + w / 2, y - size - 3 + h]); }
+    g.beginPath(); g.roundRect(x - w / 2, y - size - 3, w, h, h / 2); g.fillStyle = 'rgba(8,11,15,.8)'; g.fill();
+    if (f >= 0) { g.save(); g.clip(); g.fillStyle = col + '55'; g.fillRect(x - w / 2, y - size - 3, w * Math.min(1, f), h); g.restore(); }
+    g.strokeStyle = col + '88'; g.lineWidth = 1; g.stroke();
     g.fillStyle = col; g.fillText(s, x, y);
   }
 
   draw(now: number) {
     const c = this.ctx, g = this.g, cl = c.client, W = innerWidth, H = innerHeight;
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H);
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); this.placed = [];
     const myTeam = cl.players[c.me]?.team ?? 0;
+    for (const e of cl.events) if ((e.t === 'heroReady' || e.t === 'heroLost') && cl.players[e.owner]) c.controls?.flash(e.owner === c.me ? (e.t === 'heroReady' ? `${nameOf(c, e.k, e.owner)} reporting for duty` : `${nameOf(c, e.k, e.owner)} is down · rebuild in ${c.cfg.hero.respawn}s`) : e.t === 'heroReady' ? `Enemy hero deployed: ${nameOf(c, e.k, e.owner)}` : `Enemy hero destroyed: ${nameOf(c, e.k, e.owner)}`);
     for (const e of cl.events) if (e.t === 'incoming') this.warn.push({ x: e.x, z: e.z, r: e.r, until: now + e.d * 1000, start: now, owner: e.owner });
     this.warn = this.warn.filter((w) => w.until > now);
 
@@ -75,14 +80,15 @@ export class Overlay {
 
     for (const b of cl.buildings) {
       if (b.state === 2) continue;
-      const mine = b.owner === c.me, hurt = b.frac < 0.999, hov = c.hover.bld === b || c.selB === b.id, building = b.construct < 1;
-      if (!hurt && !hov && !building && !(mine && b.queue.length) && b.garrison === 0) continue;
+      const hp = b.hp ?? b.frac, mine = b.owner === c.me, hurt = hp < Math.min(1, b.construct) - 0.01 || b.frac < 0.999, hov = c.hover.bld === b || c.selB === b.id, building = b.construct < 1;
+      if (!hurt && !hov && !building && !(mine && (b.queue.length || b.research)) && b.garrison === 0) continue;
       const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 1.5, b.cz); if (p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) continue;
       let y = p.y; if (building) { this.bar(p.x, y, 54, b.construct, '#f2b33d'); this.pill(`BUILDING ${(b.construct * 100) | 0}%`, p.x, y - 7, '#f2b33d', 10); y -= 18; }
-      if (hurt || hov) { this.bar(p.x, y, 54, b.frac, hpCol(b.frac)); y -= 8; }
-      if (b.queue.length && mine) { const q = b.queue[0], tot = unitDef(c, q.kind, b.owner).buildTime; this.bar(p.x, y, 54, 1 - q.t / tot, '#6cb8ff'); y -= 8; }
+      if (hurt || hov) { this.bar(p.x, y, 54, hp, hpCol(hp)); y -= 8; }
+      if (b.research && mine) { const u = c.cfg.upgrades[b.research.r]; this.pill(`▲ ${(u?.name ?? '').toUpperCase()} ${Math.max(0, Math.ceil(b.research.t))}s`, p.x, y - 4, '#c89bff', 10, 1 - b.research.t / (u?.time ?? 1)); y -= 19; }
+      if (b.queue.length && mine) { const q = b.queue[0], tot = unitDef(c, q.kind, b.owner).buildTime; this.pill(`${nameOf(c, q.kind, b.owner).toUpperCase()}${b.queue.length > 1 ? ` +${b.queue.length - 1}` : ''} ${Math.max(0, Math.ceil(q.t))}s`, p.x, y - 4, '#6cb8ff', 10, 1 - q.t / tot); y -= 19; }
       if (b.capacity > 0 && (b.garrison > 0 || hov)) this.text(`⌂ ${b.garrison}/${b.capacity}`, p.x, y, b.gTeam >= 0 ? hex(cl.players.find((q) => q.team === b.gTeam)?.color ?? 0xffffff) : '#ddd', 11);
-      if (hov && c.selB === b.id) this.text(`${nameOf(c, b.type, b.owner).toUpperCase()} ${(b.frac * 100) | 0}%`, p.x, y - 10, '#fff', 11);
+      if (hov && c.selB === b.id) this.text(`${nameOf(c, b.type, b.owner).toUpperCase()} ${(hp * 100) | 0}%`, p.x, y - 10, '#fff', 11);
     }
 
     const rb = c.selB !== null ? cl.bById.get(c.selB) : undefined;
@@ -98,16 +104,19 @@ export class Overlay {
       if (u.garrison) continue;
       const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
       if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
+      if (isHero(u.kind)) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), top = this.P(u.x, u.y + 4.2, u.z); g.beginPath(); g.ellipse(base.x, base.y + 2, 24, 11, 0, 0, 6.283); g.strokeStyle = u.stealth ? 'rgba(255,211,77,.35)' : '#ffd34d'; g.lineWidth = 2; g.stroke(); this.text('♛', top.x, top.y, '#ffd34d', 14); }
       if (!selected && !hurt && !hov) continue;
       const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
       const col = hex(cl.players[u.owner]?.color ?? 0xffffff);
       if (selected || hov) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), rx = isInf(u.kind) ? 13 : 20, ry = isInf(u.kind) ? 6 : 9; g.beginPath(); g.ellipse(base.x, base.y + 2, rx, ry, 0, 0, 6.283); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = selected ? '#9ff0b4' : col; g.lineWidth = selected ? 2 : 1.5; g.stroke(); }
       this.bar(p.x, p.y, isInf(u.kind) ? 26 : 34, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
+      if (selected && u.deploy) this.pill(u.deploy === 1 ? 'SETTING UP' : 'DEPLOYED', p.x, p.y - 6, '#ffd34d', 9, -1, true);
     }
 
     if (c.cursor) this.pill(c.cursor.text, c.cursor.x + 18 + this.textW(c.cursor.text) / 2, c.cursor.y + 28, c.cursor.col, 11);
     if (c.mode === 'build' && c.ghost && c.buildType) this.drawGhost(c.ghost, c.buildRot ? { w: c.cfg.buildings[c.buildType].d, d: c.cfg.buildings[c.buildType].w } : c.cfg.buildings[c.buildType]);
     if (c.mode === 'barrage' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.barrage.radius, 'rgba(255,90,60,.08)', 'rgba(255,90,60,.9)', 2, 48);
+    if ((c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal') && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers[c.mode].radius, 'rgba(110,220,255,.08)', 'rgba(110,220,255,.9)', 2, 48);
     if (c.mode === 'carpet' && c.hover.ok) {
       const s = c.carpet ?? { x: c.hover.x, z: c.hover.z };
       if (c.carpet) { const a = this.P(s.x, cl.terrain.heightAt(s.x, s.z) + 1, s.z), b = this.P(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z) + 1, c.hover.z); g.strokeStyle = '#ff5a3c'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]); }
@@ -168,7 +177,7 @@ export class Minimap {
   private scale() { return this.S / (this.ctx.client.size * 1.25); }
   private toWorld(e: MouseEvent): [number, number] {
     const r = this.canvas.getBoundingClientRect(), s = this.scale(), yaw = this.ctx.stage.yaw, h = this.ctx.client.size / 2;
-    const cx = e.clientX - r.left - this.S / 2, cy = e.clientY - r.top - this.S / 2;
+    const k = this.S / (r.width || this.S), cx = (e.clientX - r.left) * k - this.S / 2, cy = (e.clientY - r.top) * k - this.S / 2;
     return [h + (Math.cos(yaw) * cx + Math.sin(yaw) * cy) / s, h + (-Math.sin(yaw) * cx + Math.cos(yaw) * cy) / s];
   }
   private jump(e: MouseEvent) { const [x, z] = this.toWorld(e), S = this.ctx.client.size, t = this.ctx.stage.target; t.x = Math.max(0, Math.min(S, x)); t.z = Math.max(0, Math.min(S, z)); }
@@ -211,8 +220,10 @@ export class Minimap {
     if (cl.fogN) { if (this.fogVer !== cl.fogVersion) this.bakeFog(); g.drawImage(this.fogCv, 0, 0, cl.size, cl.size); }
     const u = 1 / s * 0.7;
     for (const p of cl.points) { if (!cl.explored(p.x, p.z)) continue; g.fillStyle = p.owner >= 0 ? hex(cl.players[p.ownerPlayer]?.color ?? 0x999999) : '#cfcfcf'; g.fillRect(p.x - 0.03 * u * 60, p.z - 0.03 * u * 60, 0.06 * u * 60, 0.06 * u * 60); }
-    for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { g.fillStyle = hex(cl.players[b.owner]?.color ?? 0xffffff); g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
-    for (const un of cl.units) { if (un.garrison) continue; g.fillStyle = hex(cl.players[un.owner]?.color ?? 0xffffff); g.fillRect(un.x - 1.5, un.z - 1.5, 3, 3); }
+    // fillStyle parses a CSS colour on every set: only set it when the owner colour changes.
+    let fs = '';
+    for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { const f = hex(cl.players[b.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
+    for (const un of cl.units) { if (un.garrison) continue; const f = hex(cl.players[un.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(un.x - 1.5, un.z - 1.5, 3, 3); }
     for (const m of cl.markers) { g.strokeStyle = m.kind === 'attack' ? '#ff5a45' : '#4fb4ff'; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.z, 7, 0, 6.28); g.stroke(); }
     const t = c.stage.target, vh = c.stage.zoom / 2, vw = vh * innerWidth / innerHeight;
     g.save(); g.translate(t.x, t.z); g.rotate(-yaw + Math.PI); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-vw, -vh * 1.4, vw * 2, vh * 2.8); g.restore();
