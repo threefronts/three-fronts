@@ -1,0 +1,403 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SHARED } from './materials';
+import { E, X } from './models';
+
+// Parts: aPart 0 plain, 1/2 legs, 3/4 arms+rifle, 5 recoiling barrel, 6 track belt, 7 glass, 8 bare metal, 9 red light, 10 green light, 11 head/tail light, 13 crane arm
+// aMask: 0 = vertex colour, (0,1) = camo surface tinted toward team by mask, 1 = team colour
+type P = { g: THREE.BufferGeometry; c: number; m?: number; p?: number };
+const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, CANVAS = 0x5f5b40, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
+
+function B(w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g;
+}
+function C(r: number, l: number, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'x', seg = 8, r2 = r) {
+  const g = new THREE.CylinderGeometry(r2, r, l, seg); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); g.translate(x, y, z); return g;
+}
+function wheel(o: P[], r: number, w: number, x: number, y: number, z: number, seg = 10) {
+  o.push({ g: C(r, w, x, y, z, 'z', seg), c: WHEEL }, { g: C(r * 0.45, w + 0.08, x, y, z, 'z', 8), c: METAL, p: 8 });
+}
+
+function build(parts: P[], y0: number, y1: number, aoMin = 0.55): THREE.BufferGeometry {
+  const col = new THREE.Color();
+  const gs = parts.map(({ g, c, m = 0, p = 0 }, k) => {
+    const ng = g.index ? g.toNonIndexed() : g; ng.deleteAttribute('uv');
+    const pos = ng.attributes.position.array as Float32Array, n = pos.length / 3;
+    const arr = new Float32Array(n * 3), jit = 0.94 + 0.12 * ((Math.sin(k * 91.7) * 43758.5) % 1 + 1) % 1;
+    col.setHex(c);
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(1, Math.max(0, (pos[i * 3 + 1] - y0) / (y1 - y0))), ao = (aoMin + (1 - aoMin) * t * t * (3 - 2 * t)) * (p >= 7 && p <= 11 ? 1 : jit);
+      arr[i * 3] = col.r * ao; arr[i * 3 + 1] = col.g * ao; arr[i * 3 + 2] = col.b * ao;
+    }
+    ng.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    ng.setAttribute('aMask', new THREE.BufferAttribute(new Float32Array(n).fill(m), 1));
+    ng.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n).fill(p), 1));
+    return ng;
+  });
+  return mergeGeometries(gs)!;
+}
+
+function tracks(out: P[], L: number, W: number, wheels: number, skirt: boolean) {
+  const tw = 0.5, zt = W / 2 - tw / 2;
+  for (const s of [1, -1]) {
+    const z = zt * s;
+    out.push({ g: B(L - 0.75, 0.1, tw, 0, 0.06, z), c: TRACK, p: 6 }, { g: B(L - 0.75, 0.1, tw, 0, 0.86, z), c: TRACK, p: 6 });
+    out.push({ g: C(0.41, tw, L / 2 - 0.4, 0.47, z, 'z', 14), c: TRACK, p: 6 }, { g: C(0.38, tw, -L / 2 + 0.4, 0.44, z, 'z', 14), c: TRACK, p: 6 });
+    out.push({ g: C(0.24, tw + 0.06, L / 2 - 0.4, 0.5, z, 'z', 12), c: METAL, p: 8 }, { g: C(0.22, tw + 0.06, -L / 2 + 0.4, 0.44, z, 'z', 12), c: WHEEL });
+    for (let i = 0; i < wheels; i++) wheel(out, 0.3, tw + 0.04, -L / 2 + 0.95 + (i * (L - 1.9)) / (wheels - 1), 0.34, z);
+    for (let i = 0; i < 9; i++) out.push({ g: B(0.14, 0.03, tw + 0.03, -L / 2 + 0.7 + (i * (L - 1.4)) / 8, 0.92, z), c: DARK, p: 6 });
+    if (skirt) {
+      const n = 4, sl = (L - 0.9) / n;
+      for (let i = 0; i < n; i++) out.push({ g: B(sl - 0.05, 0.36, 0.05, -L / 2 + 0.45 + sl * (i + 0.5), 0.76, s * (W / 2 + 0.03)), c: i % 2 ? CAMO : CAMO_D, m: 0.3 });
+      out.push({ g: B(L - 0.9, 0.07, 0.06, 0, 0.96, s * (W / 2 + 0.035)), c: CAMO, m: 1 });
+    }
+  }
+}
+
+export function tankHull() {
+  const L = 3.8, W = 2.4, o: P[] = [];
+  tracks(o, L, W, 5, true);
+  o.push(
+    { g: X([[-1.65, 0.28], [1.5, 0.28], [1.88, 0.66], [1.88, 0.84], [-1.65, 0.84]], W - 1.0), c: CAMO_D, m: 0.25 },
+    { g: X([[-1.6, 0.8], [1.4, 0.8], [1.86, 1.02], [1.86, 1.06], [1.5, 1.2], [-1.6, 1.2]], W - 0.5), c: CAMO, m: 0.3 },
+    { g: B(0.9, 0.04, 0.05, -1.1, 1.24, 0), c: DARK }, ...[-0.6, -0.2, 0.2, 0.6].map((z) => ({ g: B(0.9, 0.04, 0.1, -1.1, 1.23, z), c: DARK })),
+    { g: C(0.1, 0.4, -1.7, 1.38, 0.55, 'y', 10), c: DARK }, { g: C(0.1, 0.4, -1.7, 1.38, -0.55, 'y', 10), c: DARK },
+    { g: C(0.12, 0.04, -1.7, 1.6, 0.55, 'y', 10), c: METAL, p: 8 }, { g: C(0.12, 0.04, -1.7, 1.6, -0.55, 'y', 10), c: METAL, p: 8 },
+    { g: C(0.24, 0.06, 0.8, 1.23, 0, 'y', 12), c: DARK }, { g: B(0.5, 0.04, 0.5, L / 2 - 0.12, 0.98, 0.95), c: CAMO, m: 0.3 }, { g: B(0.5, 0.04, 0.5, L / 2 - 0.12, 0.98, -0.95), c: CAMO, m: 0.3 },
+    { g: B(0.12, 0.28, 0.5, -L / 2 + 0.2, 0.95, 0.55), c: DARK }, { g: B(0.12, 0.28, 0.5, -L / 2 + 0.2, 0.95, -0.55), c: DARK },
+    { g: B(0.6, 0.24, 0.26, -1.3, 1.08, 1.12), c: TAN }, { g: B(0.6, 0.24, 0.26, -1.3, 1.08, -1.12), c: 0x4b5232 },
+    { g: B(0.9, 0.2, 0.4, -1.4, 1.3, 0.3), c: CANVAS }, { g: B(0.14, 0.3, 0.22, -L / 2 + 0.25, 1.3, -0.7), c: 0x3f4a2a },
+    { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 1.04, 0.85), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 1.04, -0.85), c: LIGHT, p: 11 },
+    { g: B(0.08, 0.08, 0.12, -L / 2 + 0.04, 1.05, 0.9), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.12, -L / 2 + 0.04, 1.05, -0.9), c: 0xff2010, p: 9 },
+  );
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) o.push({ g: B(0.42, 0.3, 0.1, -0.9 + i * 0.5, 0.56, s * 0.76), c: i % 2 ? CAMO_D : CAMO, m: 0.25 });
+  return build(o, 0, 1.3);
+}
+
+export function tankTurret() {
+  const o: P[] = [
+    { g: C(0.8, 0.14, 0, -0.2, 0, 'y', 16), c: DARK },
+    { g: X([[-0.8, -0.2], [0.74, -0.2], [0.8, -0.06], [0.78, 0.14], [0.46, 0.3], [-0.72, 0.3], [-0.82, 0.14]], 1.7), c: CAMO, m: 0.3 },
+    { g: B(0.72, 0.46, 0.78, 0.82, 0.03, 0.45, 0, 0.42, 0), c: CAMO, m: 0.3 }, { g: B(0.72, 0.46, 0.78, 0.82, 0.03, -0.45, 0, -0.42, 0), c: CAMO, m: 0.3 },
+    { g: X([[-0.2, 0.3], [0.7, 0.2], [0.7, 0.27], [-0.2, 0.36]], 1.25), c: CAMO_D, m: 0.3 },
+    { g: B(0.95, 0.42, 1.5, -1.12, 0.05, 0), c: CAMO_D, m: 0.3 },
+    { g: B(0.5, 0.2, 1.6, -1.75, 0.12, 0), c: 0x3a3f2c }, { g: B(0.42, 0.16, 0.5, -1.72, 0.3, 0.4), c: TAN }, { g: B(0.4, 0.18, 0.55, -1.75, 0.3, -0.35), c: CANVAS },
+    { g: B(0.32, 0.38, 0.64, 1.24, 0.02, 0), c: CAMO_D, m: 0.2 },
+    { g: C(0.085, 2.8, 2.75, 0.02, 0, 'x', 12), c: METAL, p: 5 }, { g: C(0.115, 1.1, 1.95, 0.02, 0, 'x', 12), c: 0x3c4330, p: 5 },
+    { g: C(0.14, 0.42, 2.85, 0.02, 0, 'x', 12), c: 0x3c4330, p: 5 }, { g: C(0.13, 0.28, 4.05, 0.02, 0, 'x', 12), c: DARK, p: 5 }, { g: C(0.06, 0.02, 4.2, 0.02, 0, 'x', 10), c: 0x000000, p: 5 },
+    { g: C(0.25, 0.2, -0.35, 0.36, 0.45, 'y', 12), c: CAMO_D, m: 0.3 }, { g: E(0.26, -0.35, 0.56, 0.45, 1, 0.55, 1, 12, 4, true), c: CAMO_D, m: 0.3 },
+    { g: C(0.2, 0.06, -0.3, 0.3, -0.45, 'y', 12), c: DARK },
+    { g: C(0.03, 0.62, -0.05, 0.55, 0.45, 'x', 6), c: DARK }, { g: B(0.2, 0.1, 0.06, -0.28, 0.54, 0.45), c: DARK },
+    { g: C(0.035, 0.14, -0.15, 0.68, 0.6, 'y', 6), c: DARK }, { g: C(0.035, 0.14, -0.55, 0.68, 0.3, 'y', 6), c: DARK },
+    { g: B(0.3, 0.24, 0.26, 0.52, 0.38, 0.58), c: DARK }, { g: B(0.03, 0.13, 0.2, 0.68, 0.4, 0.58), c: GLASS, p: 7 },
+    { g: C(0.018, 1.9, -1.3, 1.17, -0.62, 'y', 5), c: DARK }, { g: C(0.05, 0.12, -1.3, 0.28, -0.62, 'y', 8), c: DARK },
+    { g: B(1.1, 0.1, 0.03, -0.2, 0.12, 0.86), c: CAMO, m: 1 }, { g: B(1.1, 0.1, 0.03, -0.2, 0.12, -0.86), c: CAMO, m: 1 },
+    { g: B(0.75, 0.03, 0.62, -0.25, 0.28, -0.1), c: CAMO, m: 1 },
+    { g: B(0.36, 0.22, 0.08, 0.1, 0.14, 0.9), c: CAMO_D, m: 0.25 }, { g: B(0.36, 0.22, 0.08, 0.1, 0.14, -0.9), c: CAMO_D, m: 0.25 },
+  ];
+  for (const s of [1, -1]) for (let i = 0; i < 3; i++) o.push({ g: C(0.045, 0.22, 0.6 - i * 0.12, 0.22, s * 0.98, 'z', 8), c: DARK });
+  return build(o, -0.3, 0.5, 0.7);
+}
+
+export function howitzerHull() {
+  const L = 4.0, W = 2.4, o: P[] = [];
+  tracks(o, L, W, 6, false);
+  o.push(
+    { g: X([[-1.9, 0.28], [1.75, 0.28], [1.95, 0.62], [1.95, 0.84], [-1.9, 0.84]], W - 1.0), c: CAMO_D, m: 0.25 },
+    { g: X([[-1.9, 0.8], [1.9, 0.8], [1.9, 1.04], [-1.9, 1.14]], W - 0.4), c: CAMO, m: 0.3 },
+    { g: B(0.9, 0.1, W - 0.2, L / 2 - 0.35, 0.9, 0, 0, 0, -0.5), c: CAMO, m: 0.3 },
+    { g: B(1.1, 0.7, 1.0, 1.15, 1.5, 0.62), c: CAMO, m: 0.3 }, { g: B(0.06, 0.28, 0.8, 1.71, 1.62, 0.62), c: GLASS, p: 7 }, { g: B(0.8, 0.04, 0.9, 1.1, 1.87, 0.62), c: CAMO, m: 1 },
+    { g: C(0.85, 0.2, -0.2, 1.25, 0, 'y', 16), c: DARK },
+    { g: B(1.4, 0.06, W, -1.35, 1.17, 0), c: 0x3a3d33 },
+    { g: B(0.07, 0.5, 0.06, -2.0, 1.43, 1.1), c: DARK }, { g: B(0.07, 0.5, 0.06, -2.0, 1.43, -1.1), c: DARK }, { g: B(1.3, 0.05, 0.05, -1.35, 1.68, 1.1), c: DARK }, { g: B(1.3, 0.05, 0.05, -1.35, 1.68, -1.1), c: DARK },
+    { g: B(0.1, 0.7, 0.7, -L / 2 - 0.15, 0.5, 0.6, 0, 0, 0.45), c: DARK }, { g: B(0.1, 0.7, 0.7, -L / 2 - 0.15, 0.5, -0.6, 0, 0, 0.45), c: DARK },
+    { g: B(0.5, 0.35, 0.7, -1.1, 1.38, -0.75), c: TAN }, { g: B(0.5, 0.35, 0.5, -1.1, 1.38, 0.8), c: 0x3f4a2a },
+    { g: B(0.07, 0.1, 0.16, L / 2 - 0.05, 1.0, 0.85), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, L / 2 - 0.05, 1.0, -0.85), c: LIGHT, p: 11 },
+    { g: B(0.12, 0.12, 0.5, -L / 2 - 0.25, 1.0, 0.82), c: 0x9a8a50 }, { g: C(0.07, 0.9, -L / 2 + 0.3, 0.9, 1.25, 'y', 8), c: DARK }, { g: C(0.07, 0.9, -L / 2 + 0.3, 0.9, -1.25, 'y', 8), c: DARK },
+  );
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) o.push({ g: C(0.09, 0.45, -1.55 + i * 0.22, 1.42, s * 0.75, 'y', 8), c: 0x9a8a50 });
+  return build(o, 0, 1.4);
+}
+
+export function howitzerGun() {
+  const o: P[] = [
+    { g: X([[-0.5, -0.2], [0.8, -0.2], [0.8, 0.14], [-0.5, 0.2]], 0.52), c: CAMO_D, m: 0.3 },
+    { g: X([[-0.3, -0.4], [0.5, -0.4], [0.5, 0.36], [-0.3, 0.36]], 0.08).translate(0, 0, 0.3), c: CAMO, m: 0.3 },
+    { g: X([[-0.3, -0.4], [0.5, -0.4], [0.5, 0.36], [-0.3, 0.36]], 0.08).translate(0, 0, -0.38), c: CAMO, m: 0.3 },
+    { g: C(0.13, 4.0, 2.5, 0.0, 0, 'x', 14), c: METAL, p: 5 }, { g: C(0.17, 0.5, 0.75, 0.0, 0, 'x', 12), c: 0x3c4330, p: 5 },
+    { g: C(0.16, 0.5, 4.2, 0.0, 0, 'x', 12), c: 0x3c4330, p: 5 },
+    { g: C(0.25, 0.34, 4.55, 0, 0, 'x', 12), c: DARK, p: 5 }, { g: C(0.25, 0.1, 4.8, 0, 0, 'x', 12), c: DARK, p: 5 }, { g: C(0.07, 0.02, 4.81, 0, 0, 'x', 10), c: 0x000000, p: 5 },
+    { g: B(0.55, 0.42, 0.42, -0.45, 0, 0), c: METAL, p: 5 },
+    { g: C(0.065, 1.5, 0.75, 0.22, 0.14, 'x', 8), c: METAL, p: 8 }, { g: C(0.065, 1.5, 0.75, 0.22, -0.14, 'x', 8), c: METAL, p: 8 },
+    { g: C(0.08, 0.9, 0.3, -0.25, 0.3, 'x', 8), c: DARK }, { g: C(0.08, 0.9, 0.3, -0.25, -0.3, 'x', 8), c: DARK },
+    { g: B(0.07, 0.85, 1.5, 1.05, 0.12, 0, 0, 0, 0.12), c: CAMO, m: 0.3 }, { g: B(0.1, 0.1, 1.2, 1.05, 0.55, 0), c: CAMO, m: 1 },
+    { g: B(0.45, 0.14, 0.7, -0.9, -0.55, 0.6), c: METAL, p: 8 }, { g: B(0.45, 0.14, 0.7, -0.9, -0.55, -0.6), c: METAL, p: 8 },
+  ];
+  return build(o, -0.6, 0.4, 0.75);
+}
+
+export function heliBody() {
+  const o: P[] = [
+    { g: E(1, -0.05, 0, 0, 1.3, 0.5, 0.55, 14, 9), c: CAMO, m: 0.3 },
+    { g: X([[0.6, -0.42], [1.2, -0.3], [1.2, 0.05], [0.6, 0.2]], 0.9, 0, 0, 0), c: CAMO_D, m: 0.3 },
+    { g: E(1, 0.62, 0.45, 0, 0.72, 0.44, 0.8, 12, 8), c: GLASS, p: 7 },
+    { g: B(1.9, 0.42, 0.85, -0.3, 0.62, 0), c: CAMO_D, m: 0.3 },
+    { g: C(0.27, 1.3, -0.3, 0.56, 0.6, 'x', 10), c: CAMO_D, m: 0.3 }, { g: C(0.27, 1.3, -0.3, 0.56, -0.6, 'x', 10), c: CAMO_D, m: 0.3 },
+    { g: C(0.2, 0.25, -1.05, 0.58, 0.6, 'x', 10), c: DARK }, { g: C(0.2, 0.25, -1.05, 0.58, -0.6, 'x', 10), c: DARK },
+    { g: B(0.05, 0.47, 0.86, 0.6, 0.6, 0), c: DARK },
+    { g: C(0.13, 0.22, 1.95, -0.5, 0, 'y', 10), c: DARK }, { g: C(0.035, 0.8, 2.3, -0.58, 0, 'x', 6), c: DARK },
+    { g: B(0.62, 0.07, 2.9, -0.15, -0.08, 0), c: CAMO_D, m: 0.3 },
+    { g: C(0.17, 0.95, 0.0, -0.32, 1.15, 'x', 10), c: 0x2f3328 }, { g: C(0.17, 0.95, 0.0, -0.32, -1.15, 'x', 10), c: 0x2f3328 },
+    { g: C(0.12, 0.02, 0.48, -0.32, 1.15, 'x', 10), c: 0x0a0a0a }, { g: C(0.12, 0.02, 0.48, -0.32, -1.15, 'x', 10), c: 0x0a0a0a },
+    { g: C(0.06, 0.9, 0.05, -0.27, 0.72, 'x', 6), c: 0x9aa09a }, { g: C(0.06, 0.9, 0.05, -0.27, -0.72, 'x', 6), c: 0x9aa09a },
+    { g: B(0.06, 0.55, 0.06, 0.55, -0.72, 0.52, 0.35), c: DARK }, { g: B(0.06, 0.55, 0.06, 0.55, -0.72, -0.52, -0.35), c: DARK },
+    { g: B(0.06, 0.55, 0.06, -0.6, -0.72, 0.52, 0.35), c: DARK }, { g: B(0.06, 0.55, 0.06, -0.6, -0.72, -0.52, -0.35), c: DARK },
+    { g: C(0.05, 2.4, -0.05, -0.98, 0.64, 'x', 6), c: METAL, p: 8 }, { g: C(0.05, 2.4, -0.05, -0.98, -0.64, 'x', 6), c: METAL, p: 8 },
+    { g: C(0.32, 3.6, -3.0, 0.22, 0, 'x', 12, 0.14), c: CAMO, m: 0.3 },
+    { g: B(0.75, 1.15, 0.08, -4.6, 0.72, 0, 0, 0, 0.35), c: CAMO, m: 1 },
+    { g: B(0.5, 0.06, 1.5, -4.2, 0.28, 0), c: CAMO_D, m: 0.3 },
+    { g: C(0.07, 0.25, -4.78, 0.95, 0.12, 'z', 8), c: METAL, p: 8 },
+    { g: C(0.12, 0.45, 0, 0.98, 0, 'y', 10), c: METAL, p: 8 }, { g: C(0.24, 0.16, 0, 1.22, 0, 'y', 10), c: DARK },
+    { g: B(0.08, 0.08, 0.08, -0.15, -0.05, 1.46), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.08, -0.15, -0.05, -1.46), c: 0x20ff40, p: 10 },
+    { g: B(0.08, 0.08, 0.08, -4.85, 1.2, 0), c: 0xffffff, p: 11 },
+  ];
+  return build(o, -1.0, 1.0, 0.7);
+}
+
+export function rotorDisc() {
+  return new THREE.CircleGeometry(3.9, 40).rotateX(-Math.PI / 2);
+}
+export function heliRotor() { return rotorDisc(); }
+
+export function soldier() {
+  const o: P[] = [];
+  for (const [s, p] of [[1, 1], [-1, 2]] as const) {
+    o.push({ g: X([[-0.08, 0], [0.2, 0], [0.22, 0.05], [0.16, 0.11], [-0.08, 0.11]], 0.14, 0, 0, s * 0.1), c: 0x1c1a16, p }, { g: C(0.085, 0.5, 0, 0.36, s * 0.1, 'y', 8, 0.07), c: CAMO, m: 0.05, p });
+    o.push({ g: B(0.1, 0.06, 0.02, 0.0, 0.5, s * 0.17), c: CAMO_D, m: 0.05, p });
+  }
+  o.push(
+    { g: B(0.22, 0.16, 0.36, 0, 0.66, 0), c: CAMO_D, m: 0.05 },
+    { g: B(0.24, 0.42, 0.4, 0, 0.93, 0), c: CAMO, m: 0.05 },
+    { g: B(0.27, 0.3, 0.42, 0.01, 0.95, 0), c: CAMO, m: 0.98 },
+    { g: B(0.26, 0.06, 0.42, 0, 0.7, 0), c: 0x2a2a22 },
+    { g: B(0.1, 0.1, 0.07, 0.14, 0.74, 0.22), c: 0x2e3024 }, { g: B(0.1, 0.1, 0.07, 0.14, 0.74, -0.22), c: 0x2e3024 },
+    { g: B(0.19, 0.36, 0.32, -0.22, 0.98, 0), c: 0x3a3c2a }, { g: B(0.04, 0.2, 0.3, -0.33, 1.0, 0), c: CANVAS },
+    { g: E(0.085, 0.02, 1.25, 0, 0.95, 1.1, 0.95, 8, 6), c: SKIN },
+    { g: E(0.14, 0.01, 1.31, 0, 1.08, 0.72, 1.1, 8, 4, true), c: CAMO, m: 0.5 }, { g: C(0.16, 0.03, 0, 1.31, 0, 'y', 8), c: CAMO_D, m: 0.5 },
+    { g: C(0.055, 0.3, 0.02, 1.0, -0.26, 'y', 6), c: CAMO, m: 0.05, p: 3 }, { g: C(0.05, 0.3, 0.17, 0.9, -0.17, 'x', 6), c: CAMO, m: 0.05, p: 3 },
+    { g: B(0.07, 0.07, 0.07, 0.33, 0.9, -0.16), c: SKIN, p: 3 },
+    { g: C(0.055, 0.3, 0.02, 1.0, 0.26, 'y', 6), c: CAMO, m: 0.05, p: 4 }, { g: C(0.05, 0.26, 0.13, 0.88, 0.18, 'x', 6), c: CAMO, m: 0.05, p: 4 },
+    { g: B(0.07, 0.07, 0.07, 0.14, 0.9, 0.08), c: SKIN, p: 4 },
+    { g: B(0.85, 0.07, 0.05, 0.38, 0.93, 0.08), c: 0x17181a, p: 4 }, { g: C(0.018, 0.4, 0.66, 0.93, 0.08, 'x', 6), c: 0x17181a, p: 4 },
+    { g: B(0.06, 0.15, 0.04, 0.4, 0.84, 0.08), c: 0x17181a, p: 4 }, { g: B(0.2, 0.11, 0.05, -0.04, 0.9, 0.12), c: 0x3a2a1c, p: 4 },
+  );
+  return build(o, 0, 1.4, 0.7);
+}
+
+export function builderModel() {
+  const o: P[] = [];
+  for (const s of [1, -1]) for (const x of [0.95, -0.85]) wheel(o, 0.42, 0.42, x, 0.42, s * 0.95, 12);
+  o.push(
+    { g: B(3.0, 0.45, 1.5, 0, 0.62, 0), c: 0x2c2c2a },
+    { g: X([[-1.45, 0.82], [1.2, 0.82], [1.45, 1.0], [1.45, 1.2], [-1.45, 1.2]], 1.9), c: ORANGE },
+    { g: B(2.92, 0.08, 1.92, 0, 0.95, 0), c: CAMO, m: 1 },
+    { g: B(0.12, 0.6, 2.1, 1.75, 0.7, 0, 0, 0, -0.25), c: 0x5c5a55, p: 8 }, { g: B(0.5, 0.08, 2.1, 1.88, 0.42, 0), c: 0x5c5a55, p: 8 },
+    { g: B(0.3, 0.3, 0.12, 1.45, 0.85, 0.6), c: DARK }, { g: B(0.3, 0.3, 0.12, 1.45, 0.85, -0.6), c: DARK },
+    { g: X([[-0.5, 1.1], [0.6, 1.1], [0.6, 1.92], [0.2, 2.05], [-0.5, 2.05]], 1.1, 0.25, 0, 0.25), c: ORANGE },
+    { g: B(0.06, 0.45, 1.0, 0.8, 1.75, 0.25), c: GLASS, p: 7 }, { g: B(0.06, 0.4, 0.9, -0.3, 1.8, 0.25), c: GLASS, p: 7 },
+    { g: B(1.1, 0.06, 1.2, 0.25, 2.1, 0.25), c: CAMO, m: 1 },
+    { g: B(0.12, 0.12, 0.12, 0.25, 2.2, 0.55), c: 0xffa020, p: 11 },
+    { g: B(0.9, 0.5, 0.8, -0.95, 1.42, -0.2), c: 0x3a3a38 }, { g: C(0.07, 0.6, -1.25, 1.9, -0.5, 'y', 8), c: DARK },
+    { g: B(0.5, 0.3, 0.5, -0.95, 1.32, 0.65), c: TAN },
+    { g: C(0.3, 0.25, -0.6, 1.3, 0.6, 'y', 12), c: DARK, p: 13 },
+    { g: B(2.4, 0.18, 0.18, 0.4, 1.95, 0.6, 0, 0, 0.5), c: 0xe0a020, p: 13 },
+    { g: B(1.0, 0.14, 0.14, 1.65, 2.25, 0.6, 0, 0, -0.9), c: 0xe0a020, p: 13 },
+    { g: C(0.06, 0.4, 2.0, 1.75, 0.6, 'y', 8), c: DARK, p: 13 },
+    { g: B(0.35, 0.18, 0.4, 2.05, 1.5, 0.6), c: 0x5c5a55, p: 13 },
+    { g: C(0.04, 0.5, 2.3, 1.95, 0.6, 'x', 6), c: 0xe0a020, p: 13 },
+    { g: B(0.07, 0.1, 0.16, 1.47, 1.05, 0.8), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, 1.47, 1.05, -0.8), c: LIGHT, p: 11 },
+  );
+  for (let i = 0; i < 5; i++) o.push({ g: B(0.2, 0.08, 0.05, -1.48, 1.0, -0.8 + i * 0.4, 0, 0, 0.0), c: i % 2 ? 0x111111 : 0xe8c020 });
+  return build(o, 0, 1.6);
+}
+
+export function truckModel() {
+  const o: P[] = [];
+  for (const s of [1, -1]) for (const x of [1.35, -0.75, -1.55]) wheel(o, 0.4, 0.36, x, 0.4, s * 0.92, 12);
+  o.push(
+    { g: B(4.2, 0.25, 0.9, -0.1, 0.62, 0), c: DARK },
+    { g: X([[0.45, 0.7], [2.0, 0.7], [2.0, 1.5], [1.55, 2.12], [0.5, 2.12], [0.45, 1.9]], 1.85), c: CAMO, m: 0.3 },
+    { g: B(0.06, 0.62, 1.7, 1.78, 1.82, 0, 0, 0, 0.45), c: GLASS, p: 7 },
+    { g: B(0.8, 0.35, 0.03, 1.05, 1.88, 0.935), c: GLASS, p: 7 }, { g: B(0.8, 0.35, 0.03, 1.05, 1.88, -0.935), c: GLASS, p: 7 },
+    { g: B(1.35, 0.07, 1.85, 1.15, 2.16, 0), c: CAMO, m: 1 },
+    { g: B(0.1, 0.45, 1.6, 2.02, 0.9, 0), c: DARK }, { g: B(0.2, 0.2, 2.0, 2.1, 0.7, 0), c: CAMO_D, m: 0.3 },
+    { g: B(0.07, 0.12, 0.2, 2.05, 1.1, 0.75), c: LIGHT, p: 11 }, { g: B(0.07, 0.12, 0.2, 2.05, 1.1, -0.75), c: LIGHT, p: 11 },
+    { g: C(0.07, 1.3, 0.45, 1.6, 0.85, 'y', 8), c: METAL, p: 8 },
+    { g: C(0.42, 0.25, -2.35, 1.1, 0, 'x', 12), c: WHEEL }, { g: C(0.18, 0.27, -2.35, 1.1, 0, 'x', 8), c: METAL, p: 8 },
+    { g: B(2.8, 0.12, 2.0, -0.9, 0.98, 0), c: 0x4a4436 },
+    { g: B(2.8, 0.35, 0.06, -0.9, 1.2, 0.98), c: CAMO_D, m: 0.3 }, { g: B(2.8, 0.35, 0.06, -0.9, 1.2, -0.98), c: CAMO_D, m: 0.3 }, { g: B(0.06, 0.35, 2.0, -2.28, 1.2, 0), c: CAMO_D, m: 0.3 },
+    { g: B(0.75, 0.6, 0.85, -0.05, 1.34, 0.45), c: 0x7a6038 }, { g: B(0.75, 0.6, 0.85, -0.05, 1.34, -0.45), c: 0x6d5634 },
+    { g: B(0.75, 0.55, 0.85, -0.9, 1.32, 0.45), c: 0x4b5232 }, { g: B(0.75, 0.6, 0.85, -0.9, 1.34, -0.45), c: 0x7a6038 },
+    { g: B(0.7, 0.5, 0.8, -1.75, 1.29, 0.45), c: 0x6d5634 }, { g: B(0.7, 0.4, 0.8, -1.75, 1.24, -0.45), c: 0x4b5232 },
+    { g: B(0.6, 0.45, 0.7, -0.5, 1.87, 0.0), c: 0x7a6038 }, { g: B(0.06, 0.05, 1.95, -0.47, 1.65, 0), c: 0x2a2416 },
+    { g: B(0.08, 0.08, 0.12, -2.32, 0.95, 0.85), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.12, -2.32, 0.95, -0.85), c: 0xff2010, p: 9 },
+  );
+  return build(o, 0, 1.6);
+}
+
+export function makeUnitEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const scene = new THREE.Scene(), L = SHARED.sunDir;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { uSun: { value: L } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 uSun; varying vec3 vD;
+      void main(){ float y = vD.y; vec3 c = mix(vec3(0.55,0.62,0.68), vec3(0.18,0.34,0.62), smoothstep(0.0,0.7,y));
+        c = mix(c, vec3(0.16,0.13,0.09), smoothstep(0.02,-0.25,y)); c += vec3(6.0,5.2,4.0)*pow(max(dot(vD,normalize(uSun)),0.0), 180.0);
+        gl_FragColor = vec4(c,1.0); }`,
+  }));
+  scene.add(sky);
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(scene, 0).texture; pm.dispose();
+  sky.geometry.dispose(); (sky.material as THREE.Material).dispose();
+  return tex;
+}
+
+export type UnitShade = { dirtY: number; soldier?: boolean };
+export const UNIT_TIME = { value: 0 };
+
+export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, envMap: env, envMapIntensity: 0.55 });
+  m.defines = { SOLDIER: o.soldier ? 1 : 0 };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNoise = { value: SHARED.noise }; s.uniforms.uTime = UNIT_TIME; s.uniforms.uDirtY = { value: o.dirtY }; s.uniforms.uNight = SHARED.uNight;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aTeam; attribute vec4 aAnim; attribute float aMask; attribute float aPart; uniform float uTime;
+        varying vec4 vTeam; varying vec4 vAnim; varying float vMask; varying float vPart; varying vec3 vObj;
+        vec2 rot2(vec2 p, vec2 c, float a){ p -= c; float cs = cos(a), sn = sin(a); return c + vec2(p.x*cs - p.y*sn, p.x*sn + p.y*cs); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vObj = position; vTeam = aTeam; vAnim = aAnim; vMask = aMask; vPart = aPart;
+        { float ph = aAnim.x, mv = aAnim.y;
+        #if SOLDIER
+          if (aPart > 0.5 && aPart < 2.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), (aPart < 1.5 ? 1.0 : -1.0)*sin(ph)*0.65*mv);
+          else if (aPart > 2.5 && aPart < 3.5) transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), -sin(ph)*0.35*mv);
+          if (aPart > 3.5 && aPart < 4.5) { transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), 0.05*sin(ph)*mv - aAnim.w*0.12); transformed.x -= aAnim.w*0.05; }
+          if (aPart < 0.5 || aPart > 2.5) { transformed.y += abs(cos(ph))*0.07*mv + 0.012*sin(uTime*1.9 + aAnim.z*7.0 + ph); transformed.x += 0.08*mv*(position.y - 0.6); }
+        #else
+          if (aPart > 4.5 && aPart < 5.5) transformed.x -= aAnim.w*0.55;
+          if (aPart > 12.5) transformed.xy = rot2(transformed.xy, vec2(-0.6,1.3), (0.18*sin(uTime*1.3 + ph))*(1.0 - mv));
+        #endif
+        }`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D uNoise; uniform float uDirtY, uTime, uNight; varying vec4 vTeam; varying vec4 vAnim; varying float vMask; varying float vPart; varying vec3 vObj;
+        vec3 gEm = vec3(0.0); float gRough = -1.0, gMetal = -1.0;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 base = diffuseColor.rgb, n = texture2D(uNoise, vObj.xz*0.21 + vObj.y*0.17 + 0.31).rgb, nf = texture2D(uNoise, vObj.xz*1.7 + vObj.y*1.3).rgb;
+          float part = vPart; bool wreck = vTeam.a < 0.5;
+          float shade = dot(base, vec3(0.3333)) / 0.2158;
+          if (vMask > 0.01 && vMask < 0.99) {
+            vec3 c0, c1, c2; float fac = vAnim.z;
+            if (fac < 0.5) { c0 = vec3(0.1,0.11,0.05); c1 = vec3(0.035,0.048,0.024); c2 = vec3(0.1,0.07,0.036); }
+            else if (fac < 1.5) { c0 = vec3(0.36,0.27,0.15); c1 = vec3(0.22,0.15,0.075); c2 = vec3(0.46,0.38,0.24); }
+            else { c0 = vec3(0.13,0.14,0.14); c1 = vec3(0.055,0.06,0.065); c2 = vec3(0.24,0.24,0.23); }
+            float a = smoothstep(0.5, 0.54, n.r), b = smoothstep(0.56, 0.6, n.g) * (1.0 - a);
+            vec3 camo = mix(mix(c0, c1, a), c2, b);
+            base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade;
+          } else if (vMask >= 0.99) base = vTeam.rgb * shade * 0.9;
+          if (part > 5.5 && part < 6.5) {
+            float sc = vObj.y > 0.45 ? -vAnim.x : vAnim.x; base *= 0.55 + 0.8*step(0.45, fract((vObj.x + sc)*4.5)); gRough = 0.9;
+          }
+          if (part > 6.5 && part < 7.5) { gRough = 0.06; gMetal = 0.0; base = mix(base, vec3(0.05,0.09,0.12), 0.3); }
+          if (part > 7.5 && part < 8.5) { gRough = 0.38; gMetal = 0.75; }
+          if (part > 8.5 && part < 11.5) gEm = base * (part > 10.5 ? 0.6 + 4.0*uNight : (1.5 + 3.0*uNight) * step(0.5, fract(uTime*0.9 + vAnim.z*0.37)));
+          float dirt = smoothstep(uDirtY, uDirtY - 0.9, vObj.y) * (0.45 + 0.55*n.b);
+          base = mix(base, vec3(0.075,0.058,0.038), dirt*0.75);
+          float wear = smoothstep(0.62, 0.7, nf.g) * step(0.01, vMask);
+          base = mix(base, base*0.72 + vec3(0.03,0.025,0.02), wear*0.6);
+          if (wreck) {
+            vec3 ch = mix(vec3(0.012,0.011,0.01), vec3(0.06,0.026,0.012), smoothstep(0.45, 0.75, n.g));
+            base = mix(ch, ch*1.6 + vec3(0.02), nf.r*0.5); gRough = 0.95; gMetal = 0.1; gEm = vec3(0.0);
+            float heat = vAnim.y; gEm = vec3(1.0,0.28,0.04) * heat * smoothstep(0.66, 0.74, nf.r + 0.1*sin(uTime*3.0 + vObj.x*4.0)) * 2.5;
+          }
+          diffuseColor.rgb = base;
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRough >= 0.0) roughnessFactor = gRough;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (gMetal >= 0.0) metalnessFactor = gMetal;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
+  };
+  return m;
+}
+
+export function rotorMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: 0x15171a, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = UNIT_TIME; s.uniforms.uNight = SHARED.uNight;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP; varying float vPh;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xz / 3.9; vPh = instanceMatrix[3].x*0.37 + instanceMatrix[3].z*0.11;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime, uNight; varying vec2 vP; varying float vPh;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float r = length(vP), a = atan(vP.y, vP.x) - uTime*14.0 - vPh;
+          float bl = pow(0.5 + 0.5*cos(a*4.0), 14.0), streak = pow(0.5 + 0.5*cos(a*4.0 + 0.5), 4.0);
+          float al = (0.1 + 0.55*bl + 0.12*streak) * smoothstep(1.0, 0.93, r) * smoothstep(0.03, 0.12, r);
+          al += 0.2*smoothstep(0.025, 0.0, abs(r - 0.96));
+          diffuseColor.rgb = mix(vec3(0.05,0.055,0.06), vec3(0.3,0.3,0.28), step(0.93, r)*0.6) * (1.0 - 0.75*uNight);
+          diffuseColor.a = clamp(al, 0.0, 0.85); }`);
+  };
+  return m;
+}
+
+export function jeepModel() {
+  const o: P[] = [];
+  for (const s of [1, -1]) for (const x of [0.95, -0.95]) wheel(o, 0.36, 0.3, x, 0.36, s * 0.9, 10);
+  o.push(
+    { g: B(3.0, 0.3, 1.5, 0, 0.45, 0), c: CAMO_D, m: 0.3 },
+    { g: X([[-1.35, 0.6], [0.9, 0.6], [1.5, 0.8], [1.5, 0.9], [-1.35, 0.9]], 1.8), c: CAMO, m: 0.3 },
+    { g: B(1.1, 0.4, 1.8, -0.8, 1.06, 0), c: CAMO_D, m: 0.3 },
+    { g: B(0.05, 0.72, 1.6, 0.35, 1.2, 0, 0, 0, 0.25), c: GLASS, p: 7 },
+    { g: B(0.07, 0.72, 0.07, 0.35, 1.2, 0.8, 0, 0, 0.25), c: DARK }, { g: B(0.07, 0.72, 0.07, 0.35, 1.2, -0.8, 0, 0, 0.25), c: DARK },
+    { g: B(0.07, 0.8, 0.07, -0.95, 1.25, 0.8), c: DARK }, { g: B(0.07, 0.8, 0.07, -0.95, 1.25, -0.8), c: DARK },
+    { g: B(1.2, 0.05, 1.7, -0.4, 1.66, 0), c: CAMO, m: 1 },
+    { g: B(0.5, 0.04, 0.3, 0.9, 1.0, 0), c: METAL, p: 8 },
+    { g: B(0.3, 0.3, 0.02, -0.3, 1.2, 0.92), c: GLASS, p: 7 }, { g: B(0.3, 0.3, 0.02, -0.3, 1.2, -0.92), c: GLASS, p: 7 },
+    { g: C(0.1, 0.2, -0.3, 1.75, 0, 'y', 8), c: METAL, p: 8 }, { g: C(0.03, 0.9, 0.2, 1.82, 0, 'x', 6), c: DARK },
+    { g: B(0.3, 0.14, 0.14, -0.05, 1.8, 0), c: DARK }, { g: B(0.3, 0.2, 0.2, -0.5, 1.8, -0.2), c: 0x2e3024 },
+    { g: B(0.06, 0.1, 0.22, 1.52, 0.8, 0.6), c: LIGHT, p: 11 }, { g: B(0.06, 0.1, 0.22, 1.52, 0.8, -0.6), c: LIGHT, p: 11 },
+    { g: B(0.06, 0.25, 0.9, 1.52, 0.7, 0), c: DARK }, { g: B(0.2, 0.12, 1.9, 1.6, 0.42, 0), c: METAL, p: 8 },
+    { g: B(0.06, 0.1, 0.2, -1.52, 1.0, 0.7), c: 0xff2010, p: 9 }, { g: B(0.06, 0.1, 0.2, -1.52, 1.0, -0.7), c: 0xff2010, p: 9 },
+    { g: B(0.3, 0.4, 0.2, -1.0, 0.95, -0.97), c: 0x6a7a3a },
+    { g: C(0.36, 0.22, -1.6, 0.8, 0, 'x', 10), c: WHEEL }, { g: C(0.16, 0.24, -1.6, 0.8, 0, 'x', 8), c: METAL, p: 8 },
+  );
+  return build(o, 0, 1.9);
+}
+
+export function aaHull() {
+  const L = 3.6, W = 2.3, o: P[] = [];
+  tracks(o, L, W, 4, true);
+  o.push(
+    { g: X([[-1.7, 0.28], [1.5, 0.28], [1.8, 0.6], [1.8, 0.78], [-1.7, 0.78]], W - 1.0), c: CAMO_D, m: 0.25 },
+    { g: X([[-1.75, 0.76], [1.75, 0.76], [1.75, 1.0], [-1.75, 1.0]], W - 0.4), c: CAMO, m: 0.3 },
+    ...[-0.5, -0.2, 0.1, 0.4].map((z) => ({ g: B(0.8, 0.04, 0.12, -1.2, 1.02, z), c: DARK })),
+    { g: C(0.08, 0.4, -1.6, 1.2, 0.6, 'y', 10), c: DARK }, { g: C(0.08, 0.4, -1.6, 1.2, -0.6, 'y', 10), c: DARK },
+    { g: B(0.6, 0.3, 0.6, 0.6, 1.15, -0.4), c: TAN }, { g: B(0.6, 0.24, 0.6, -0.2, 1.12, 0.45), c: CANVAS },
+    { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 0.9, 0.6), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 0.9, -0.6), c: LIGHT, p: 11 },
+    { g: B(0.08, 0.08, 0.12, -L / 2 - 0.02, 0.92, 0.7), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.12, -L / 2 - 0.02, 0.92, -0.7), c: 0xff2010, p: 9 },
+  );
+  return build(o, 0, 1.2);
+}
+
+export function aaTurret() {
+  const o: P[] = [
+    { g: C(0.78, 0.14, 0, -0.2, 0, 'y', 16), c: DARK },
+    { g: X([[-0.6, -0.2], [0.6, -0.2], [0.6, 0.2], [0.2, 0.36], [-0.6, 0.36]], 1.2), c: CAMO, m: 0.3 },
+    { g: B(0.9, 0.5, 1.3, -1.0, 0.0, 0), c: CAMO_D, m: 0.3 },
+    { g: B(0.6, 0.5, 0.7, 0.75, 0.12, 0), c: CAMO, m: 0.3 },
+    { g: B(0.3, 0.16, 0.2, -0.3, 0.5, 0.5), c: GLASS, p: 7 },
+    { g: C(0.05, 0.3, -0.3, 0.4, -0.5, 'y', 6), c: DARK }, { g: B(0.5, 0.2, 0.2, -0.5, 0.2, 0.7), c: 0x2e3024 },
+    { g: B(0.5, 0.2, 0.2, -0.5, 0.2, -0.7), c: 0x2e3024 },
+  ];
+  for (const z of [-0.22, 0.22]) for (const y of [0.06, 0.26]) {
+    o.push({ g: C(0.05, 3.0, 1.9, y, z, 'x', 8), c: METAL, p: 5 }, { g: C(0.07, 0.14, 3.35, y, z, 'x', 8), c: DARK, p: 5 });
+  }
+  return build(o, -0.3, 0.5, 0.7);
+}

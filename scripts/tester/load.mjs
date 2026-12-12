@@ -1,0 +1,10 @@
+import { chromium } from '/Users/stevengiesel/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core/index.mjs';
+const OUT = process.argv[2];
+const b = await chromium.launch({ headless: false, executablePath: process.env.HOME + '/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', args: ['--use-angle=metal', '--window-size=1600,1000'] });
+const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto('http://localhost:5173/'); await p.waitForTimeout(1500); await p.screenshot({ path: `${OUT}/title.png` });
+await p.click('[data-a=play]'); await p.waitForTimeout(800); await p.click('#go');
+await p.waitForTimeout(120); await p.screenshot({ path: `${OUT}/loading.png` });
+await p.waitForFunction(() => window.__game, null, { timeout: 30000 }); await p.waitForTimeout(1500); await p.screenshot({ path: `${OUT}/ingame.png` });
+await b.close(); console.log('done');

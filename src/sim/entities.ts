@@ -1,0 +1,68 @@
+import { B, FH, isInf, type Armor, type BuildingType, type PointKind, type UnitKind, type Weapon } from './config';
+import type { Field } from './nav';
+import type { Effective } from './factions';
+import type { UnitDef } from './config';
+
+export interface Order {
+  type: 'idle' | 'move' | 'attackMove' | 'attack' | 'garrison' | 'build' | 'harvest';
+  x: number; z: number; fx: number; fz: number;
+  target: Unit | Building | null; building: Building | null; field: Field | null; fieldVer: number;
+}
+export const newOrder = (): Order => ({ type: 'idle', x: 0, z: 0, fx: 0, fz: 0, target: null, building: null, field: null, fieldVer: 0 });
+
+let uid = 1;
+export class Unit {
+  id = uid++; alive = true; hp: number; maxHp: number; armor: Armor;
+  y = 0; px: number; pz: number; py = 0; ph: number; pt: number;
+  heading: number; turret: number; cd = 0; scan = 0; wreckT = 0; stuck = 0; flash = 0; lastHit = -99;
+  order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
+  constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
+    this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
+    this.px = x; this.pz = z; this.scan = Math.random();
+  }
+}
+
+export class Building {
+  id = uid++;
+  gx: number; gz: number; baseY: number;
+  hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
+  garrison: Unit[] = []; queue: { kind: UnitKind; t: number }[] = [];
+  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; rally: { x: number; z: number } | null = null;
+  constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
+    public w: number, public d: number, public floors: number, blockHp: number, public capacity: number) {
+    this.gx = Math.round((cx - w * B / 2) / B) * B; this.gz = Math.round((cz - d * B / 2) / B) * B;
+    this.cx = this.gx + w * B / 2; this.cz = this.gz + d * B / 2;
+    this.total = w * d * floors; this.aliveCount = this.total;
+    this.maxBlockHp = blockHp; this.hp = new Float32Array(this.total).fill(blockHp); this.alive = new Uint8Array(this.total).fill(1);
+    this.baseY = 0;
+  }
+  get x() { return this.cx; }
+  get z() { return this.cz; }
+  idx(i: number, j: number, k: number) { return (j * this.w + i) * this.floors + k; }
+  blockPos(i: number, j: number, k: number): [number, number, number] { return [this.gx + (i + 0.5) * B, this.baseY + (k + 0.5) * FH, this.gz + (j + 0.5) * B]; }
+  get frac() { return this.aliveCount / this.total; }
+  get topY() { return this.baseY + this.floors * FH; }
+  get radius() { return Math.hypot(this.w, this.d) * B / 2; }
+  get gTeam() { return this.garrison.length ? this.garrison[0].team : -1; }
+  get dead() { return this.collapsed || this.collapseT >= 0; }
+  get done() { return this.construct >= 1; }
+}
+
+export class CapturePoint {
+  id = uid++; owner = -1; ownerPlayer = -1; capTeam = -1; prog = 0; baseY = 0; stock = 0; maxStock = 0;
+  constructor(public kind: PointKind, public x: number, public z: number) {}
+}
+
+export interface Marker { id: number; kind: 'attack' | 'defend'; team: number; owner: number; x: number; z: number; t: number; ttl: number }
+
+export interface Projectile {
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; weapon: Weapon; tx: number; tz: number;
+  owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null;
+}
+
+export interface Player {
+  id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
+  baseX: number; baseZ: number; defeated: boolean; cd: { barrage: number; carpet: number };
+  spent: number; kills: number; lost: number; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
+}
+export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : k === 'heli' ? 'air' : 'veh');

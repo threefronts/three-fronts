@@ -1,0 +1,491 @@
+import * as THREE from 'three';
+import { FOG, FOG_GLSL } from './fog';
+
+export const SHARED = { noise: null as THREE.Texture | null, terrain: null as THREE.DataTexture | null, sunDir: new THREE.Vector3(-0.5, 0.8, 0.35).normalize(), uNight: { value: 0 }, uSunCol: { value: new THREE.Color(1, 0.9, 0.75) } };
+
+const TERR_FETCH = /* glsl */ `
+uniform highp sampler2D uTerrain; uniform float uMax;
+float tH(ivec2 p){ return texelFetch(uTerrain, clamp(p, ivec2(0), ivec2(int(uMax))), 0).r; }
+`;
+
+export const BIOMES: Record<string, number> = { temperate: 0, desert: 1, urban: 2 };
+
+export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, water: number, size: number, biome: string, road: THREE.Texture, light: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uBiome = { value: BIOMES[biome] ?? 0 };
+    (m as any).userData.shader = s;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\n${TERR_FETCH}\nvarying vec2 vXZ; varying vec3 vWN; varying float vH;`)
+      .replace('#include <beginnormal_vertex>', `
+        ivec2 tc = ivec2(position.xz + 0.5);
+        float hC = tH(tc);
+        vec3 objectNormal = normalize(vec3(tH(tc-ivec2(1,0)) - tH(tc+ivec2(1,0)), 2.0, tH(tc-ivec2(0,1)) - tH(tc+ivec2(0,1))));
+        vXZ = position.xz; vWN = objectNormal; vH = hC;`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, hC, position.z);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        ${TERR_FETCH}
+        uniform sampler2D uNoise, uRoad, uLamp; uniform float uWater, uNight; uniform int uBiome; varying vec2 vXZ; varying vec3 vWN; varying float vH;
+        float gPave = 0.0, gWetR = 0.0; vec3 gLampC = vec3(0.0);
+        float aaLine(float d, float w){ float fw = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
+        vec4 terr(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
+          vec4 a=texelFetch(uTerrain,i,0), b=texelFetch(uTerrain,i+ivec2(1,0),0), c=texelFetch(uTerrain,i+ivec2(0,1),0), d=texelFetch(uTerrain,i+ivec2(1,1),0);
+          return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec4 T = terr(vXZ);
+          vec2 nw = texture2D(uNoise, vXZ*0.008).rg - 0.5;
+          vec3 n1 = texture2D(uNoise, (vXZ + nw*28.0)*0.021).rgb, n2 = texture2D(uNoise, (vXZ + nw*10.0)*0.11).rgb, n3 = texture2D(uNoise, vXZ*0.53).rgb;
+          float slope = 1.0 - clamp(normalize(vWN).y, 0.0, 1.0);
+          vec3 col; float wet = smoothstep(uWater+1.5, uWater+0.1, vH);
+          float macro = texture2D(uNoise, vXZ*0.0045 + 0.37).r, macroB = texture2D(uNoise, vXZ*0.0031 + 0.81).b;
+          float strata = smoothstep(0.3,0.5, fract(vH*1.25 + n2.b*1.1 + n3.g*0.4));
+          vec3 rock = mix(vec3(0.12,0.115,0.11), vec3(0.22,0.21,0.19), n2.b) * (0.8 + 0.28*strata) * (0.9 + 0.2*macro);
+          if (uBiome == 1) {
+            float rip = sin(vXZ.x*0.9 + vXZ.y*0.55 + n1.r*9.0)*0.5+0.5;
+            vec3 sand = mix(vec3(0.55,0.41,0.22), vec3(0.63,0.49,0.28), smoothstep(0.4,0.6,n2.g)) * (0.95 + 0.06*rip + 0.03*n3.g);
+            vec3 strata = mix(vec3(0.36,0.17,0.09), vec3(0.58,0.32,0.17), smoothstep(0.3,0.7, fract(vH*0.28 + n2.r*0.25)));
+            col = mix(sand, strata, smoothstep(0.22,0.46, slope + (n2.r-0.5)*0.12));
+            col = mix(col, vec3(0.1,0.2,0.06)*(0.8+0.5*n3.g), smoothstep(uWater+2.6, uWater+0.9, vH)*0.7);
+            col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3)*0.75);
+          } else if (uBiome == 2) {
+            vec3 grass = mix(vec3(0.05,0.1,0.03), vec3(0.1,0.15,0.045), smoothstep(0.42,0.58,n1.r)) * (0.93 + 0.14*n3.g);
+            col = mix(grass, vec3(0.15,0.13,0.085), smoothstep(0.5,0.85,n1.g)*0.7);
+            float pv = T.a;
+            col = mix(col, mix(vec3(0.07,0.14,0.035), vec3(0.11,0.19,0.05), n2.g) * (0.92 + 0.1*step(0.5, fract(vXZ.x*0.25))), smoothstep(0.06,0.1,pv)*(1.0 - smoothstep(0.17,0.25,pv)));
+            col = mix(col, rock, smoothstep(0.3,0.55, slope));
+            vec4 RD = texture2D(uRoad, vXZ / uMax);
+            float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), detail = 1.0 - smoothstep(0.25, 0.7, fw);
+            vec2 tq = vXZ*0.9; vec2 tf = fract(tq) - 0.5; float tv = fract(sin(dot(floor(tq), vec2(12.9898,78.233)))*43758.5453);
+            float grout = (1.0 - aaLine(tf.x, 0.47)*aaLine(tf.y, 0.47)) * detail;
+            vec3 pave = mix(vec3(0.3,0.295,0.285), vec3(0.37,0.36,0.34), n3.r) * (0.93 + 0.12*tv*detail) * (1.0 - 0.18*grout);
+            vec3 yard = mix(vec3(0.24,0.235,0.22), vec3(0.31,0.3,0.28), n2.r) * (0.9 + 0.15*n3.g) * (1.0 - 0.15*(1.0 - aaLine(fract(vXZ.x*0.125) - 0.5, 0.485))*detail);
+            float pavM = max(smoothstep(0.3,0.38,pv)*(1.0 - smoothstep(0.5,0.56,pv)), smoothstep(0.2, 0.6, RD.g));
+            float yardM = smoothstep(0.56,0.6,pv)*(1.0 - smoothstep(0.66,0.7,pv));
+            col = mix(col, pave, pavM); col = mix(col, yard, yardM);
+            float kerb = clamp(1.0 - abs(RD.g - 0.5)*5.0, 0.0, 1.0) * (1.0 - RD.r);
+            col = mix(col, vec3(0.5,0.49,0.46)*(0.9 + 0.15*n3.r), kerb);
+            float patchy = smoothstep(0.55, 0.62, n2.b) * 0.5 + smoothstep(0.6, 0.66, texture2D(uNoise, vXZ*0.07 + 0.3).r) * 0.5;
+            vec3 asph = mix(vec3(0.085,0.085,0.09), vec3(0.13,0.13,0.135), n3.g) * (1.0 - 0.22*patchy) * (0.95 + 0.1*n1.b);
+            col = mix(col, asph, RD.r);
+            float wear = 0.75 + 0.25*smoothstep(0.3, 0.7, n3.b);
+            col = mix(col, vec3(0.78,0.78,0.74)*wear, RD.b*0.92);
+            col = mix(col, vec3(0.78,0.58,0.14)*wear, RD.a*0.92);
+            gPave = max(max(RD.r, pavM), yardM);
+            gWetR = RD.r * smoothstep(0.15, 0.55, uNight) * (1.0 - 0.6*smoothstep(0.8, 1.0, uNight));
+            gLampC = vec3(1.0,0.74,0.42) * texture2D(uLamp, vXZ / uMax).r;
+          } else {
+            vec3 grass = mix(vec3(0.065,0.125,0.03), vec3(0.11,0.165,0.045), smoothstep(0.44,0.56,n1.r)) * (0.95 + 0.1*n3.g);
+            grass *= mix(vec3(0.9,1.0,0.8), vec3(1.06,1.1,0.85), macro) * mix(0.85, 1.1, n2.g);
+            vec3 dry = mix(vec3(0.17,0.12,0.06), vec3(0.24,0.18,0.09), smoothstep(0.4,0.6,n2.g));
+            col = mix(grass, dry, smoothstep(0.52,0.6,n1.g + (vH-8.0)*0.03 + (macro-0.5)*0.5)*0.8);
+            col = mix(col, rock, smoothstep(0.26,0.5, slope + (n2.r-0.5)*0.15));
+            col = mix(col, vec3(0.2,0.17,0.11)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3)*0.8);
+          }
+          float shoreEdge = smoothstep(uWater+1.6, uWater+0.3, vH + (n3.r-0.5)*0.9);
+          col = mix(col, vec3(0.38,0.32,0.18)*(0.85+0.3*n3.r), wet*0.85);
+          col = mix(col, col*vec3(0.6,0.58,0.54), shoreEdge*0.75);
+          col = mix(col, vec3(0.04,0.03,0.02), smoothstep(uWater+0.5, uWater-0.2, vH));
+          col = mix(col, mix(vec3(0.1,0.07,0.045), vec3(0.2,0.15,0.11), n3.r), clamp(T.b*1.3,0.0,1.0));
+          float sc = smoothstep(0.08,0.85, T.g + (n3.b-0.5)*0.45);
+          col = mix(col, vec3(0.006,0.005,0.005), sc*0.9);
+          float avg = (terr(vXZ+vec2(2.0,0.0)).r + terr(vXZ-vec2(2.0,0.0)).r + terr(vXZ+vec2(0.0,2.0)).r + terr(vXZ-vec2(0.0,2.0)).r)*0.25;
+          diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
+          gPave *= 1.0 - sc;
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, gWetR);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (floor(gLampC.r * 2.5 + 0.35) / 2.5) * vec3(1.0, 0.82, 0.55) * uNight * 1.1;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), dF = 1.0 - smoothstep(0.05, 0.22, fw);
+          vec3 pn = (texture2D(uNoise, vXZ*0.37).rgb - 0.5) + (texture2D(uNoise, vXZ*1.3).rgb - 0.5)*0.5 + ((texture2D(uNoise, vXZ*3.9).rgb - 0.5)*0.45 + (texture2D(uNoise, vXZ*11.3).rgb - 0.5)*0.25)*dF;
+          normal = normalize(normal + (viewMatrix * vec4(pn.r*0.12, 0.0, pn.g*0.12, 0.0)).xyz * (1.0 - 0.8*gPave)); }`);
+  };
+  return m;
+}
+
+export function terrainDepthMaterial(tex: THREE.DataTexture, size: number) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTerrain = { value: tex }; s.uniforms.uMax = { value: size };
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERR_FETCH}`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, tH(ivec2(position.xz + 0.5)), position.z);');
+  };
+  return m;
+}
+
+export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, level: number, size: number) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uMax: { value: size }, uTerrain: { value: tex }, uNoise: { value: noise }, uTime: { value: 0 }, uLevel: { value: level }, uSun: { value: SHARED.sunDir }, uView: { value: new THREE.Vector3(0, 1, 0) }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
+    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `
+      precision highp float; uniform highp sampler2D uTerrain; uniform sampler2D uNoise; uniform float uTime, uLevel, uMax, uNight; uniform vec3 uSun, uView, uSunCol; varying vec3 vW;
+      ${FOG_GLSL}
+      float hAt(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
+        float a=texelFetch(uTerrain,i,0).r, b=texelFetch(uTerrain,i+ivec2(1,0),0).r, c=texelFetch(uTerrain,i+ivec2(0,1),0).r, d=texelFetch(uTerrain,i+ivec2(1,1),0).r;
+        return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
+      vec2 nd(vec2 uv){ vec4 t = texture2D(uNoise, uv); return t.rg - 0.5; }
+      void main(){
+        vec2 p = vW.xz; float depth = uLevel - hAt(p);
+        if (depth <= 0.0) discard;
+        float t = uTime;
+        vec2 g = nd(p*0.035 + vec2(t*0.010, t*0.006))*1.0 + nd(p*0.09 - vec2(t*0.018, -t*0.012))*0.7 + nd(p*0.27 + vec2(-t*0.03, t*0.035))*0.35 + nd(p*0.8 + vec2(t*0.06, t*0.05))*0.15;
+        vec3 n = normalize(vec3(g.x, 1.15, g.y));
+        vec3 V = normalize(uView), L = normalize(uSun), H = normalize(V+L), R = reflect(-V, n);
+        float sunL = dot(uSunCol, vec3(0.333)), day = 1.0 - uNight;
+        float fres = 0.02 + 0.98*pow(1.0 - max(dot(n,V),0.0), 5.0);
+        vec3 zen = mix(vec3(0.012,0.02,0.045), vec3(0.16,0.3,0.55), day), hor = mix(vec3(0.03,0.04,0.07), vec3(0.55,0.62,0.68), day);
+        vec3 sky = mix(hor, zen, smoothstep(0.0, 0.7, R.y));
+        float shallowK = smoothstep(0.1, 3.2, depth);
+        vec3 body = mix(vec3(0.16,0.42,0.37), vec3(0.012,0.08,0.11), shallowK) * (0.12 + 0.88*clamp(sunL,0.0,1.0)) + vec3(0.004,0.008,0.014)*uNight;
+        float c1 = texture2D(uNoise, p*0.32 + vec2(t*0.05, t*0.03)).r, c2 = texture2D(uNoise, p*0.41 - vec2(t*0.04, -t*0.05)).g;
+        float caus = pow(1.0 - clamp(abs(c1 - c2)*3.2, 0.0, 1.0), 7.0) * (1.0 - smoothstep(0.2, 2.2, depth));
+        body += uSunCol * caus * 0.22;
+        vec3 col = mix(body, sky, clamp(fres*1.8 + 0.1, 0.0, 1.0));
+        float st = texture2D(uNoise, vec2(p.x*0.045 - t*0.07, p.y*0.4 + t*0.01)).g;
+        col += uSunCol * smoothstep(0.64, 0.74, st) * 0.16 * (1.0 - fres) * (0.25 + sunL);
+        float sp = max(dot(n,H), 0.0);
+        col += uSunCol * (pow(sp, 900.0)*9.0 + pow(sp, 120.0)*0.35);
+        float shore = 1.0 - smoothstep(0.0, 0.7, depth), fn = texture2D(uNoise, p*0.25 + t*0.02).b;
+        float band = smoothstep(0.55, 0.95, sin(depth*9.0 - t*1.6 + fn*6.0)*0.5 + 0.5) * smoothstep(1.4, 0.2, depth);
+        float foam = clamp(shore * smoothstep(0.3, 0.75, fn + 0.25) + band*0.45*smoothstep(0.35, 0.7, texture2D(uNoise, p*0.6 - t*0.03).g), 0.0, 1.0);
+        col = mix(col, vec3(0.8,0.84,0.86) * (0.15 + 0.85*clamp(sunL + 0.1,0.0,1.0)), foam*0.85);
+        float a = clamp(smoothstep(0.0, 0.6, depth)*0.82 + 0.1 + fres*0.3 + foam*0.4, 0.0, 0.95);
+        gl_FragColor = vec4(col, a);
+        gl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vW.xz));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+export function applyTeamUnit(m: THREE.MeshStandardMaterial) {
+  m.metalness = 0.05; m.roughness = 0.7;
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTeam; attribute float aMask; varying vec4 vTeam; varying float vMask;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvTeam = aTeam; vMask = aMask;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vTeam; varying float vMask;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vTeam.rgb, vMask) * vTeam.a;');
+  };
+  return m;
+}
+
+const HASH = /* glsl */ `
+float h11(float n){ return fract(sin(n*127.1)*43758.5453); }
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+`;
+
+const PANEL_VS = /* glsl */ `
+attribute vec4 aA; attribute float aFace;
+void winParams(float kind, float k, float floors, out float wx, out float wy, out float wc, out float wnd){
+  wx = 0.36; wy = 0.13; wc = 0.6; wnd = 1.0;
+  if (kind < 0.5) { wx = 0.34; wy = 0.16; }
+  else if (kind > 3.5 && kind < 4.5) { wx = 0.16; wy = 0.19; wc = 0.58; }
+  else if (kind > 7.5 && kind < 8.5) { wx = 0.4; wy = 0.28; wc = 0.46; if (k > 0.5) wnd = 0.0; }
+  else if (kind > 5.5 && kind < 6.5) { wx = 0.17; wy = 0.24; wc = 0.56; }
+  else if (kind > 6.5 && kind < 7.5) { wx = 0.46; wy = 0.34; wc = 0.62; }
+  else if (kind > 4.5 && kind < 5.5) { wx = 0.14; wy = 0.3; wc = 0.55; }
+  else if (kind > 9.5 && kind < 10.5) { wx = 0.44; wy = 0.1; wc = 0.66; if (k < 0.5) wnd = 0.0; }
+  else if (kind > 10.5 && kind < 11.5) { wx = 0.46; wy = 0.15; wc = 0.56; }
+  else if (kind > 1.5 && kind < 2.5 || kind > 8.5 && kind < 9.5) { wx = 0.44; wy = 0.09; wc = 0.8; if (k < floors - 1.5 && floors > 1.5) wnd = 0.0; }
+  else if (kind > 2.5 && kind < 3.5) wnd = 0.0;
+}
+`;
+
+const PANEL_BEGIN = /* glsl */ `
+  float pk = aInfo.x, pkk = aInfo.z, pfl = aInfo.w, pseed = aTeam.a, set = aA.w;
+  float wx, wy, wc, wnd; winParams(pk, pkk, pfl, wx, wy, wc, wnd);
+  float mu = mod(aA.z, 2.0), mv = floor(aA.z * 0.5 + 0.01);
+  float pu = 0.5 + aA.x * mix(0.5, wx, mu) + position.x, pv = mix(0.5 + aA.y * 0.5, wc + aA.y * wy, mv) + position.y;
+  int pf = int(aFace + 0.5);
+  float nB = pf < 2 ? aBlk.z : aBlk.w, bay = pf < 2 ? aBlk.x : aBlk.y;
+  bool leftC = (pf == 0 || pf == 3) ? bay < 0.5 : bay > nB - 1.5, rightC = (pf == 0 || pf == 3) ? bay > nB - 1.5 : bay < 0.5;
+  bool door = pf == int(floor(fract(pseed*7.31)*4.0)) && pkk < 0.5 && abs(bay - floor(nB*0.5)) < 0.5 && nB > 1.5;
+  bool top = pkk > pfl - 1.5, punched = pk < 1.5 || (pk > 3.5 && pk < 6.5), bal = pk > 5.5 && pk < 6.5 && pkk > 0.5 && fract(sin(bay*12.9 + pkk*7.7 + pseed*91.0)*4375.5) > 0.45;
+  bool show = pk < 15.5 && (
+    (set == 1.0 && wnd > 0.5 && !door && pk != 7.0 && !bal) || (set == 2.0 && wnd > 0.5 && !door && punched) ||
+    (set == 3.0 && pkk > 0.5 && (punched || pk == 7.0)) || (set == 4.0 && top && pk != 3.0) ||
+    (set == 5.0 && pk == 7.0) || (set == 6.0 && (pk < 1.5 || pk == 5.0 || pk == 6.0) && (aA.x < 0.0 ? leftC : rightC)) ||
+    (set == 7.0 && pk == 4.0 && !door) || (set == 8.0 && pk == 8.0 && pkk < 0.5) || (set == 10.0 && bal && !door) || (set == 11.0 && bal && !door));
+  vec3 lp = vec3(pu - 0.5, pv - 0.5, 0.5 + position.z), ln = normal;
+  if (pf == 1) { lp = vec3(-lp.x, lp.y, -lp.z); ln = vec3(-ln.x, ln.y, -ln.z); }
+  else if (pf == 2) { lp = vec3(lp.z, lp.y, -lp.x); ln = vec3(ln.z, ln.y, -ln.x); }
+  else if (pf == 3) { lp = vec3(-lp.z, lp.y, lp.x); ln = vec3(-ln.z, ln.y, ln.x); }
+  if (!show) lp = vec3(0.0);
+`;
+
+export function panelDepthMaterial() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aTeam; attribute vec4 aInfo; attribute vec4 aBlk;\n${PANEL_VS}`)
+      .replace('#include <begin_vertex>', `${PANEL_BEGIN}\nvec3 transformed = lp;`);
+  };
+  return m;
+}
+
+export function buildingMaterial(noise: THREE.Texture, panel = false) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.02 });
+  m.customProgramCacheKey = () => 'bld' + (panel ? 'P' : 'B');
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNoise = { value: noise }; s.uniforms.uNight = SHARED.uNight;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aTeam; attribute vec4 aInfo; attribute vec4 aBlk; attribute vec3 aPc; varying vec4 vTeam; varying vec4 vInfo; varying vec4 vBlk; varying vec3 vPc; varying vec3 vP; varying vec3 vN0; varying vec3 vWP; varying float vSet;\n${panel ? PANEL_VS : ''}`)
+      .replace('#include <beginnormal_vertex>', panel ? `${PANEL_BEGIN}\nvec3 objectNormal = ln;` : '#include <beginnormal_vertex>\nvec3 lp = position; vec3 ln = normal; float set = 0.0;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = lp;\nvTeam = aTeam; vInfo = aInfo; vBlk = aBlk; vPc = aPc; vP = lp; vN0 = ln; vSet = set; vWP = (modelMatrix * instanceMatrix * vec4(lp,1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uNoise; uniform float uNight; varying vec4 vTeam; varying vec4 vInfo; varying vec4 vBlk; varying vec3 vPc; varying vec3 vP; varying vec3 vN0; varying vec3 vWP; varying float vSet;\n${HASH}\nfloat gGlass = 0.0, gRough = 0.0; vec3 gEmit = vec3(0.0);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float kind = vInfo.x; bool site = kind > 15.5; if (site) kind -= 16.0;
+        float dmg = vInfo.y, k = vInfo.z, floors = vInfo.w, seed = vTeam.a;
+        float bi = vBlk.x, bj = vBlk.y, iw = vBlk.z, idp = vBlk.w;
+        vec3 wall = vTeam.rgb, N = normalize(vN0);
+        vec3 nz = texture2D(uNoise, vWP.xz*0.09 + vWP.y*0.05).rgb;
+        vec3 nf = texture2D(uNoise, vWP.xz*0.7 + vWP.y*0.7).rgb;
+        vec3 base = wall;
+        bool hasTeam = dot(vPc, vPc) > 0.0001;
+        if (vSet > 0.5) {
+          float st = vSet;
+          vec3 trim = kind == 5.0 ? vec3(0.8,0.76,0.68) : kind == 6.0 ? vec3(0.76,0.73,0.67) : kind == 4.0 ? vec3(0.9,0.88,0.83) : kind == 7.0 ? vec3(0.3,0.33,0.36) : kind == 8.0 ? vec3(0.86,0.84,0.8) : (kind == 2.0 || kind == 9.0) ? vec3(0.42,0.44,0.46) : vec3(0.62,0.62,0.6);
+          if (hasTeam) trim = mix(trim, wall, 0.8);
+          base = trim * (0.88 + 0.18*nf.r);
+          if (st == 6.0) base = mix(wall*1.1, trim, 0.45) * (0.88 + 0.16*step(0.5, fract(vWP.y*2.2)));
+          else if (st == 7.0) { float hs = h11(seed*3.7); base = (hs < 0.33 ? vec3(0.16,0.3,0.2) : (hs < 0.66 ? vec3(0.45,0.22,0.16) : vec3(0.2,0.3,0.44))) * (0.8 + 0.3*step(0.5, fract(vWP.y*6.0))); }
+          else if (st == 8.0) { vec3 ac = h11(seed*11.0) > 0.5 ? vec3(0.1,0.3,0.5) : vec3(0.75,0.15,0.12); base = mix(ac, vec3(0.93,0.92,0.88), step(0.5, fract((vWP.x + vWP.z)*1.1 + seed))); }
+          else if (st == 5.0) base = vec3(0.27,0.3,0.33) * (0.9 + 0.2*nf.r);
+          else if (st == 11.0) base = vec3(0.11,0.12,0.13);
+          if (N.y < -0.5) base *= 0.5;
+        }
+        else if (N.y > 0.5) { base = mix(vec3(0.3,0.3,0.29), vec3(0.42,0.41,0.39), nf.r); }
+        else if (N.y < -0.5) { base = wall*0.35; }
+        else {
+          int f = N.z > 0.5 ? 0 : (N.z < -0.5 ? 1 : (N.x > 0.5 ? 2 : 3));
+          bool outer = (f == 2 && bi > iw - 1.5) || (f == 3 && bi < 0.5) || (f == 0 && bj > idp - 1.5) || (f == 1 && bj < 0.5);
+          float u = f == 0 ? vP.x + 0.5 : f == 1 ? 0.5 - vP.x : f == 2 ? 0.5 - vP.z : vP.z + 0.5;
+          float v = vP.y + 0.5;
+          float nB = (f < 2) ? iw : idp, bay = (f < 2) ? ((f == 0) ? bi : bi) : bj;
+          if (f >= 2) bay = bj;
+          bool leftC = (f == 0 || f == 3) ? bay < 0.5 : bay > nB - 1.5;
+          bool rightC = (f == 0 || f == 3) ? bay > nB - 1.5 : bay < 0.5;
+          int front = int(floor(fract(seed*7.31)*4.0));
+          bool isDoor = (f == front) && k < 0.5 && abs(bay - floor(nB*0.5)) < 0.5 && nB > 1.5 && kind != 10.0;
+          bool topFloor = k > floors - 1.5;
+          if (!outer) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
+          else if (site) {
+            base = vec3(0.5,0.49,0.46) * (0.78 + 0.4*nf.r);
+            base *= 1.0 - 0.18*step(0.9, fract(v*2.0));
+            float sc = max(step(abs(u-0.06),0.02), step(abs(u-0.94),0.02)) + step(abs(v-0.5),0.015) + step(abs(v-0.98),0.015);
+            base = mix(base, vec3(0.85,0.58,0.1), clamp(sc,0.0,1.0)*0.9);
+            vec2 g = fract(vec2(u,v)*vec2(10.0,11.0)); base = mix(base, vec3(0.1,0.28,0.12), 0.22*step(0.12,g.x)*step(0.12,g.y)*step(0.2,nf.b));
+          } else {
+            float wx = 0.2, wy = 0.2, wc = 0.58; vec3 frameC = vec3(0.92,0.9,0.84), shut = vec3(0.0); float shutter = 0.0, sill = 1.0;
+            vec3 glassHi = vec3(0.42,0.55,0.62), glassLo = vec3(0.04,0.07,0.1);
+            bool curtain = false;
+            float wnd = 1.0;
+            if (kind > 3.5 && kind < 4.5) {
+              base = wall * (0.93 + 0.12*nf.r);
+              shutter = 1.0; float hs = h11(seed*3.7); shut = hs < 0.33 ? vec3(0.16,0.3,0.2) : (hs < 0.66 ? vec3(0.45,0.22,0.16) : vec3(0.2,0.3,0.44));
+              wx = 0.16; wy = 0.19;
+            } else if (kind > 7.5 && kind < 8.5) {
+              base = wall * (0.93 + 0.1*nf.r); wx = 0.4; wy = 0.28; wc = 0.46; if (k > 0.5) wnd = 0.0;
+            } else if (kind > 5.5 && kind < 6.5) {
+              vec2 bk = vec2(u*5.0 + 0.5*mod(floor(v*11.0),2.0), v*11.0); vec2 bf = fract(bk); float bid = h21(floor(bk) + seed*40.0);
+              base = wall * (0.84 + 0.3*bid) * (1.0 - 0.28*(step(0.9,bf.y) + step(0.93,bf.x)));
+              wx = 0.17; wy = 0.24; wc = 0.56; frameC = vec3(0.86,0.85,0.8);
+            } else if (kind > 6.5 && kind < 7.5) {
+              curtain = true; base = vec3(0.55,0.58,0.6); wx = 0.46; wy = 0.34; wc = 0.62; frameC = vec3(0.5,0.54,0.58); glassHi = vec3(0.35,0.62,0.7); glassLo = vec3(0.05,0.13,0.17);
+            } else if (kind > 4.5 && kind < 5.5) {
+              vec2 bk = vec2(u*3.0 + 0.5*mod(floor(v*7.0),2.0), v*7.0); vec2 bf = fract(bk);
+              base = wall * (0.9 + 0.14*h21(floor(bk) + seed*9.0)) * (1.0 - 0.2*(step(0.93,bf.y) + step(0.95,bf.x)));
+              base = mix(base, wall*1.12, step(u,0.07) + step(0.93,u));
+              wx = 0.14; wy = 0.3; wc = 0.55; frameC = vec3(0.75,0.72,0.66);
+            } else if (kind > 9.5 && kind < 10.5) {
+              base = wall * (0.9 + 0.1*nf.r) * (1.0 - 0.14*step(0.93, fract(v*3.0)));
+              wx = 0.44; wy = 0.1; wc = 0.66; frameC = vec3(0.3,0.32,0.34);
+              if (k < 0.5) {
+                wnd = 0.0;
+                if ((f < 2) == (iw >= idp)) { float dr = step(abs(u - 0.5), 0.4) * step(v, 0.78); base = mix(base, vec3(0.08,0.08,0.09), step(abs(u - 0.5), 0.43) * step(v, 0.81) * (1.0 - dr)); base = mix(base, vec3(0.5,0.52,0.54) * (0.82 + 0.18*step(0.5, fract(v*22.0))), dr); }
+                base = mix(base, hasTeam ? vPc : vec3(0.85,0.6,0.1), step(0.85, v) * step(v, 0.93));
+              }
+            } else if (kind > 10.5 && kind < 11.5) {
+              vec2 pg = fract(vec2(u*2.0, v*2.0)); base = wall * (0.95 + 0.06*nf.r) * (1.0 - 0.1*(step(0.965, pg.x) + step(0.965, pg.y)));
+              wx = 0.46; wy = 0.15; wc = 0.56; frameC = vec3(0.62,0.66,0.7); glassHi = vec3(0.3,0.5,0.72); glassLo = vec3(0.03,0.07,0.13);
+              if (hasTeam && topFloor) base = mix(base, vPc, step(0.86, v) * step(v, 0.93));
+            } else if (kind > 1.5 && kind < 2.5 || kind > 8.5 && kind < 9.5) {
+              float rib = 0.82 + 0.18*sin(u*6.2832*9.0); base = wall * rib * (0.92 + 0.1*nf.r);
+              wx = 0.44; wy = 0.09; wc = 0.8; frameC = vec3(0.4,0.42,0.44); if (!topFloor && floors > 1.5) wnd = 0.0;
+              if (k < 0.5) base = mix(base, vec3(0.42,0.42,0.4)*(0.8+0.3*nf.r), step(v,0.13));
+            } else {
+              base = wall * (0.9 + 0.12*nf.r); wx = 0.36; wy = 0.13; wc = 0.6; frameC = vec3(0.35,0.38,0.4);
+              base *= 1.0 - 0.1*step(0.96, fract(u));
+              if (kind < 0.5) { wx = 0.34; wy = 0.16; }
+              if (hasTeam && (kind < 1.5) && topFloor) { base = mix(base, vPc, 0.9*step(0.82,v)*step(v,0.9)); }
+              if (kind > 2.5 && kind < 3.5) { wnd = 0.0; base = mix(base, vec3(0.9,0.75,0.1), step(0.0,sin((u+v)*40.0))*step(v,0.08)); }
+            }
+            if (k < 0.5 && !curtain && kind > 0.5 && kind < 8.5 && kind != 4.0 && kind != 5.0 && kind != 6.0) base = mix(base, base*0.7, step(v,0.1));
+            if (k < 0.5 && (kind == 4.0 || kind == 5.0 || kind == 6.0)) base = mix(base, vec3(0.36,0.35,0.33)*(0.8+0.4*nf.g), smoothstep(0.17,0.14,v));
+            vec2 w = vec2(u - 0.5, v - wc);
+            float inWin = step(abs(w.x), wx) * step(abs(w.y), wy) * wnd;
+            float inFrm = step(abs(w.x), wx + 0.045) * step(abs(w.y), wy + 0.045) * wnd - inWin;
+            float wr = h21(vec2(floor(vWP.x*0.5 + vWP.z*0.5) + bay*3.1, k + seed*17.0));
+            float broken = step(dmg*0.9 + 0.02, nf.r + 0.1) < 0.5 ? 1.0 : 0.0;
+            vec3 gl = mix(glassLo, glassHi, pow(clamp(1.0 - (w.y/wy)*0.5 - 0.5 + nz.r*0.35, 0.0, 1.0), 2.0)*0.85);
+            if (curtain) gl = mix(gl, glassHi, 0.25 + 0.5*step(0.5, fract(sin(wr*91.0)*7.0)));
+            else { if (wr > 0.8) gl = mix(gl, vec3(0.62,0.5,0.34), 0.7*step(w.y, wy*0.3)); if (wr < 0.12) gl = vec3(0.02,0.03,0.04); }
+            gl *= mix(1.0, 0.6, smoothstep(-wy, wy, w.y));
+            gl = mix(gl, vec3(0.015), broken);
+            base = mix(base, frameC, clamp(inFrm,0.0,1.0)); base = mix(base, gl, inWin);
+            if (curtain) {
+              base = mix(base, frameC, inWin*(step(abs(w.x), 0.012) + step(abs(abs(w.x)-wx*0.5), 0.01)));
+              base = mix(base, frameC*0.8, step(abs(w.y + wy + 0.1), 0.05)*step(abs(w.x), wx + 0.045)*0.8);
+              base = mix(base, vec3(0.95,0.78,0.42), inWin*step(0.9, wr)*0.6);
+            }
+            if (!curtain && wnd > 0.5) {
+              float sl = step(abs(w.x), wx + 0.1) * step(abs(w.y + wy + 0.06), 0.03); base = mix(base, vec3(0.8,0.78,0.72), sl);
+              base = mix(base, shut, shutter * step(wx + 0.05, abs(w.x)) * step(abs(w.x), wx + 0.16) * step(abs(w.y), wy + 0.04));
+            }
+            gGlass = inWin * (1.0 - broken);
+            float litH = h21(vec2(bay*7.13 + float(f)*31.0 + (curtain ? floor(u*3.0)*5.0 : 0.0), k*3.7 + seed*57.0));
+            vec3 lc = mix(vec3(1.0,0.66,0.3), vec3(0.72,0.84,1.0), step(0.72, h21(vec2(seed*9.0, bay + k*2.0))));
+            gEmit += lc * step(0.66 - 0.2*h11(seed*13.0), litH) * gGlass * uNight * (1.0 - dmg) * (curtain ? 0.38 : 0.55) * (0.7 + 0.6*litH);
+            if (!curtain && wnd > 0.5) base *= 1.0 - 0.14*step(abs(w.x), wx*0.85)*smoothstep(-wy - 0.07, -wy - 0.4, w.y)*smoothstep(-0.9, -wy - 0.1, w.y)*(0.4 + 0.6*nf.b);
+            if (isDoor) {
+              vec2 d = vec2(u - 0.5, v - 0.36); float inD = step(abs(d.x), 0.19) * step(abs(d.y), 0.32);
+              vec3 dc = (kind > 6.5 && kind < 7.5) ? mix(vec3(0.04,0.08,0.1), glassHi, 0.2) : ((kind > 8.5 && kind < 9.5) || (kind > 1.5 && kind < 2.5)) ? vec3(0.32,0.34,0.36)*(0.8 + 0.2*step(0.5,fract(v*18.0))) : mix(vec3(0.3,0.17,0.1), vec3(0.18,0.2,0.3), step(0.5, h11(seed*5.0)));
+              if ((kind > 8.5 && kind < 9.5) || (kind > 1.5 && kind < 2.5)) inD = step(abs(d.x), 0.36) * step(abs(d.y + 0.0), 0.36);
+              base = mix(base, vec3(0.88,0.86,0.8), step(abs(d.x), 0.23) * step(abs(d.y), 0.35) - inD > 0.0 ? 1.0 : 0.0);
+              base = mix(base, dc, inD); gGlass = 0.0;
+            }
+            if (kind > 7.5 && kind < 8.5 && k < 0.5) {
+              float aw = step(0.78, v); float st = step(0.5, fract(u*5.0 + seed));
+              vec3 ac = mix(vec3(0.75,0.15,0.12), vec3(0.93,0.92,0.88), st); if (h11(seed*11.0) > 0.5) ac = mix(vec3(0.1,0.3,0.5), vec3(0.93,0.92,0.88), st);
+              base = mix(base, ac*(0.8 + 0.2*v), aw); base = mix(base, base*0.55, step(0.7, v)*step(v, 0.78)*step(abs(u-0.5),0.46));
+            }
+            if (topFloor && !curtain && kind != 2.0 && kind < 8.5 && kind != 8.0) base = mix(base, wall*1.14 + 0.03, step(0.93, v)*0.9);
+            if (topFloor) base *= 1.0 - 0.2*smoothstep(0.78, 0.92, v)*step(v, 0.925);
+            float dl = leftC ? smoothstep(0.0, 0.06, u) : 1.0, dr = rightC ? smoothstep(0.0, 0.06, 1.0 - u) : 1.0;
+            base *= mix(0.78, 1.0, dl*dr);
+            if (k < 0.5) base = mix(base, vec3(0.44,0.42,0.39)*(0.85+0.3*nf.g), step(v,0.2)*0.85);
+            if (k < 0.5) base *= 0.78 + 0.22*smoothstep(0.0, 0.28, v);
+          }
+        }
+        float soot = smoothstep(0.1, 0.9, dmg) * (0.35 + 0.65*nz.g);
+        base = mix(base, vec3(0.025,0.022,0.02), clamp(soot*1.1, 0.0, 0.9));
+        float crack = step(1.0 - dmg*0.55, nz.b) * step(0.25, dmg);
+        base = mix(base, vec3(0.04,0.03,0.03), crack*0.8);
+        gEmit += vec3(1.0,0.32,0.06) * smoothstep(0.55, 1.0, dmg) * step(0.7, nz.r) * (0.6 + 0.4*sin(vWP.x*3.0 + vWP.z*2.0));
+        diffuseColor.rgb = base;
+      }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor * (0.82 + 0.3*texture2D(uNoise, vWP.xz*0.31 + vWP.y*0.4).g), 0.1, gGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEmit * 1.6;');
+  };
+  return m;
+}
+
+export function roofMaterial(noise: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.0, vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNoise = { value: noise };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTeam; attribute vec4 aRoof; attribute float aIn; attribute vec3 aPc; varying vec4 vTeam; varying vec4 vRoof; varying vec3 vL; varying vec3 vWP; varying vec3 vSc;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        transformed.xz -= sign(transformed.xz) * aIn * 0.34 / sc.xz;
+        vTeam = aTeam; vRoof = aRoof; vSc = sc; vL = transformed * sc; vWP = (modelMatrix * instanceMatrix * vec4(transformed,1.0)).xyz;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uNoise; varying vec4 vTeam; varying vec4 vRoof; varying vec3 vL; varying vec3 vWP; varying vec3 vSc;\n${HASH}\nvec3 gEm = vec3(0.0);`)
+      .replace('#include <color_fragment>', `
+      {
+        float style = floor(vRoof.a), dmg = fract(vRoof.a) * 1.0101;
+        vec3 nz = texture2D(uNoise, vWP.xz*0.11).rgb, nf = texture2D(uNoise, vWP.xz*0.8).rgb;
+        float wm = vColor.r; vec3 col;
+        if (wm > 0.99) { col = vTeam.rgb * (0.92 + 0.14*nf.r); }
+        else if (wm > 0.4 && wm < 0.6 && style < 1.5) { col = vRoof.rgb * 0.6 * (0.9 + 0.2*nf.g); }
+        else if (style < 0.5) {
+          float s = abs(vL.z) + vL.y; float row = floor(s/0.5), rf = fract(s/0.5);
+          vec2 tc = vec2(vL.x/0.55 + 0.5*mod(row,2.0), row); float th = h21(floor(vec2(tc.x, row)) + vTeam.a*30.0);
+          col = vRoof.rgb * (0.78 + 0.4*th) * (0.78 + 0.22*smoothstep(0.0, 0.35, rf));
+          col *= 1.0 - 0.3*step(0.94, fract(tc.x));
+          col = mix(col, vec3(0.2,0.3,0.14), smoothstep(0.62, 0.9, nz.g)*0.35);
+        } else if (style < 1.5) {
+          float rib = 0.78 + 0.22*sin(vL.x*7.0); col = vRoof.rgb * rib * (0.86 + 0.2*nf.r);
+          col = mix(col, vec3(0.36,0.2,0.1), smoothstep(0.66, 0.95, nz.b)*0.5);
+        } else if (style < 2.5) {
+          vec2 e = 0.5*vSc.xz - abs(vL.xz); float edge = min(e.x, e.y);
+          col = mix(vec3(0.13,0.13,0.14), vec3(0.28,0.27,0.26), nf.g) * (0.85 + 0.3*nz.r);
+          col = mix(col, vec3(0.6,0.6,0.58)*(0.85+0.2*nf.r), step(edge, 0.55) * step(0.0, 1.0));
+          col = mix(col, vec3(0.46,0.45,0.43), step(0.34, edge)*step(edge, 0.48)*0.0);
+        } else {
+          vec2 q = vL.xz / min(vSc.x, vSc.z); vec2 e = 0.5*vSc.xz - abs(vL.xz);
+          col = vec3(0.34,0.34,0.33) * (0.85 + 0.3*nf.r);
+          float rr = length(q); col = mix(col, vec3(0.9,0.9,0.88), step(abs(rr-0.36),0.025));
+          float H = step(abs(q.x+0.1), 0.03)*step(abs(q.y), 0.17) + step(abs(q.x-0.1), 0.03)*step(abs(q.y), 0.17) + step(abs(q.x), 0.1)*step(abs(q.y), 0.025);
+          col = mix(col, vec3(0.93,0.93,0.9), clamp(H,0.0,1.0));
+          col = mix(col, vTeam.rgb*0.0 + vRoof.rgb, step(min(e.x,e.y), 0.5));
+        }
+        col = mix(col, vec3(0.03,0.025,0.02), smoothstep(0.15, 0.95, dmg)*(0.4 + 0.6*nz.g));
+        diffuseColor.rgb = col;
+      }`);
+  };
+  return m;
+}
+
+// Sway is quantised ("on twos") so the cel ink on foliage changes in steps instead of boiling every frame; the shadow pass shares it so casters match.
+const VEG_SWAY = /* glsl */ `
+uniform float uTime;
+vec3 vegSway(vec3 p, mat4 inst){ float ph = inst[3].x*0.21 + inst[3].z*0.17, h = max(0.0, p.y - 1.0), t = floor(uTime*6.0)/6.0;
+  p.x += sin(t*1.4 + ph)*h*0.035; p.z += cos(t*1.1 + ph*1.3)*h*0.025; return p; }`;
+export function vegMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true });
+  (m as any).userData.uTime = { value: 0 };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = (m as any).userData.uTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
+  };
+  return m;
+}
+export function vegDepthMaterial(uTime: { value: number }) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = uTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
+  };
+  return m;
+}
+
+export const PROP_TIME = { value: 0 };
+export function propMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.18 });
+  m.customProgramCacheKey = () => 'prop';
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNight = SHARED.uNight; s.uniforms.uTime = PROP_TIME;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTeam; attribute float aMask; varying vec4 vTeam; varying float vMask; varying vec3 vPW;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvTeam = aTeam; vMask = aMask; vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight, uTime; varying vec4 vTeam; varying float vMask; varying vec3 vPW; vec3 gPEm = vec3(0.0);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float mk = vMask;
+          if (mk <= 1.001) diffuseColor.rgb = mix(diffuseColor.rgb, vTeam.rgb, mk) * vTeam.a;
+          else if (mk < 2.5) gPEm = diffuseColor.rgb * (0.2 + 1.4*uNight);
+          else if (mk < 3.5) gPEm = diffuseColor.rgb * smoothstep(0.35, 0.5, abs(fract(uTime*0.55 + (vPW.x + vPW.z)*0.137) - 0.5)*2.0) * (1.2 + 2.5*uNight);
+          else if (mk < 4.5) { float lit = step(0.35, fract(sin(dot(floor(vPW.xz*1.1 + vPW.y*1.7), vec2(12.9898,78.233)))*43758.5453)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04,0.06,0.08), 0.5); gPEm = vec3(1.0,0.74,0.42) * lit * uNight * 0.6; }
+          else { diffuseColor.rgb = vTeam.rgb; gPEm = vTeam.rgb * (0.2 + 1.5*uNight) * (0.7 + 0.3*sin(uTime*2.2 + vPW.x)); }
+        }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gPEm;');
+  };
+  return m;
+}
+
+export function ghostify<T extends THREE.Material>(m: T, uGhost: { value: THREE.Vector4 }): T {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.transparent = true; m.depthWrite = false;
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r); s.uniforms.uGhost = uGhost;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uGhost;')
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor = vec4(mix(gl_FragColor.rgb, uGhost.rgb, 0.4) + uGhost.rgb*0.06, uGhost.a);\n#include <tonemapping_fragment>');
+  };
+  m.customProgramCacheKey = () => key + '|ghost';
+  return m;
+}

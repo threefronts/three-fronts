@@ -1,0 +1,42 @@
+import { chromium } from '/Users/stevengiesel/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core/index.mjs';
+const b = await chromium.launch({ headless: false, executablePath: process.env.HOME + '/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', args: ['--use-angle=metal', '--enable-gpu-rasterization', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--window-size=1600,1000', '--window-position=0,0'] });
+const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
+p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto('http://localhost:5173/?auto=1&map=city&allies=1&enemies=2&ai=hard&ally=hard&seed=7&q=high');
+await p.waitForFunction(() => window.__game);
+console.log(await p.evaluate(() => { const g = window.__game; const gl = g.stage.renderer.getContext(); const e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e.UNMASKED_RENDERER_WEBGL) + ' dpr=' + devicePixelRatio; }));
+for (;;) { const t = await p.evaluate(() => { const g = window.__game; if (!g) return -1; g.stage.autoScale = false; if (g.client.speed !== 8 && g.client.time < 400) g.client.send({ c: 'speed', v: 8 }); return g.client.time; }).catch(() => -1); if (t > 400) break; await p.waitForTimeout(1500); }
+await p.evaluate(() => {
+  const g = window.__game, c = g.client, T = g.stage.target, x = T.x, z = T.z;
+  const sp = (pid, kind, n, dx) => c.send({ c: 'debug', op: 'spawn', pid, kind, n, x: x + dx, z: z + 4 });
+  sp(0, 'tank', 12, -14); sp(0, 'squad', 10, -18); sp(2, 'rpg', 6, -16); sp(0, 'heli', 3, -10); sp(1, 'tank', 12, 10); sp(1, 'squad', 10, 14); sp(3, 'rpg', 6, 12); sp(3, 'howitzer', 4, 24); sp(1, 'heli', 3, 8);
+  c.send({ c: 'speed', v: 1 });
+  setTimeout(() => { c.send({ c: 'move', ids: c.units.filter((u) => u.owner === 0 || u.owner === 2).map((u) => u.id), x: x + 10, z: z + 4, attack: true }); c.send({ c: 'move', ids: c.units.filter((u) => u.owner === 1 || u.owner === 3).map((u) => u.id), x: x - 10, z: z + 4, attack: true }); }, 1500);
+});
+await p.waitForTimeout(12000);
+await p.screenshot({ path: '/private/tmp/claude-501/s/849082627367/scratchpad/battle1.png' });
+const res = await p.evaluate(async () => {
+  const g = window.__game, { stage, client, fx, view } = g, P = {};
+  const wrap = (o, n, k) => { const f = o[n].bind(o); o[n] = (...a) => { const t = performance.now(); const r = f(...a); (P[k] ??= []).push(performance.now() - t); return r; }; };
+  wrap(client, 'interpolate', 'interp'); wrap(view, 'update', 'view'); wrap(fx, 'update', 'fx'); wrap(stage, 'render', 'renderCPU'); wrap(view, 'rebuildBuildings', 'rebuild');
+  const hud = g.ctx; 
+  const meas = (label) => new Promise((res) => { const fr = []; let last = performance.now(); const t0 = last; const f = (t) => { fr.push(t - last); last = t; if (t - t0 > 2500) { fr.shift(); fr.sort((a, b) => a - b); res({ label, fps: +(1000 / (fr.reduce((a, b) => a + b, 0) / fr.length)).toFixed(1), med: +fr[fr.length >> 1].toFixed(1), p95: +fr[Math.floor(fr.length * 0.95)].toFixed(1) }); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  const out = []; const setR = (r) => { stage.ratio = r; stage.resize(); };
+  const info = () => ({ units: client.units.length, wr: client.wrecks.length, fx: fx.particleCount, calls: stage.renderer.info.render.calls, tris: stage.renderer.info.render.triangles });
+  out.push({ info: info() });
+  setR(2.0); out.push(await meas('r2 all'));
+  stage.bloom.enabled = false; out.push(await meas('r2 nobloom')); stage.bloom.enabled = true;
+  fx.smoke.mesh.visible = false; fx.glow.mesh.visible = false; out.push(await meas('r2 noparticles')); fx.smoke.mesh.visible = true; fx.glow.mesh.visible = true;
+  stage.sun.castShadow = false; out.push(await meas('r2 noshadow')); stage.sun.castShadow = true;
+  stage.renderer.shadowMap.autoUpdate = false; out.push(await meas('r2 shadow frozen')); stage.renderer.shadowMap.autoUpdate = true;
+  stage.grade.uniforms.uTilt.value = 0; out.push(await meas('r2 notilt')); stage.grade.uniforms.uTilt.value = 1.8;
+  view.terrain.visible = false; view.water.visible = false; out.push(await meas('r2 noterrain+water')); view.terrain.visible = true; view.water.visible = true;
+  view.bMesh.visible = false; view.pMesh.visible = false; out.push(await meas('r2 nobuildblocks')); view.bMesh.visible = true; view.pMesh.visible = true;
+  stage.bloom.enabled = false; stage.grade.enabled = false; out.push(await meas('r2 nobloom+grade')); stage.bloom.enabled = true; stage.grade.enabled = true;
+  setR(1.5); out.push(await meas('r1.5 all')); setR(1.0);
+  stage.composer.passes.forEach((q) => (q.__e = q.enabled));
+  const s = (k) => { const a = P[k] || []; return a.length ? { avg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), max: +Math.max(...a).toFixed(1), n: a.length } : null; };
+  return { out, interp: s('interp'), view: s('view'), fx: s('fx'), renderCPU: s('renderCPU'), rebuild: s('rebuild'), simMs: client.stepMs, tps: client.stepsPerSec, snap: client.snapRate, mem: stage.renderer.info.memory };
+});
+console.log(JSON.stringify(res, null, 1));
+await b.close();

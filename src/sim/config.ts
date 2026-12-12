@@ -1,0 +1,106 @@
+export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper';
+export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper';
+export type BuildingType = 'hq' | 'barracks' | 'factory' | 'helipad' | 'supplycenter' | 'techlab' | 'house' | 'hall' | 'apartment' | 'tower' | 'shop' | 'warehouse' | 'turret' | 'bunker' | 'rocketpit' | 'tunnel' | 'radar' | 'dropzone' | 'flak' | 'emplacement';
+export const DEFENSES: BuildingType[] = ['turret', 'bunker', 'rocketpit'];
+export const BUILDABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
+export const FACTION_ONLY: Partial<Record<BuildingType, string>> = { tunnel: 'militia' };
+export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
+  tunnel: ['barracks'], factory: ['supplycenter'], helipad: ['factory'], techlab: ['factory'], radar: ['supplycenter'], dropzone: ['radar'], flak: ['barracks'], emplacement: ['techlab'],
+  turret: ['barracks'], bunker: ['barracks'], rocketpit: ['barracks'],
+};
+export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab' };
+export const POWER_REQUIRES: Record<'barrage' | 'carpet', BuildingType> = { barrage: 'techlab', carpet: 'helipad' };
+export const sellValue = (cfg: Balance, t: BuildingType) => Math.round((cfg.buildings[t].cost || cfg.economy.hqValue) * cfg.economy.sellRefund);
+export type Armor = 'inf' | 'veh' | 'air';
+export type Weapon = 'rifle' | 'cannon' | 'rocket' | 'shell' | 'bomb' | 'flak';
+export type PointKind = 'rig' | 'supply' | 'plant';
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export interface UnitDef {
+  cost: number; buildTime: number; hp: number; speed: number; turn: number;
+  range: number; minRange: number; dmg: number; cooldown: number; weapon: Weapon;
+  splash: number; projSpeed: number; accuracy: number; vision: number; armor: Armor;
+  producedBy: BuildingType[]; slopeMax: number; eye: number; size: number;
+}
+export interface Gun { weapon: Weapon; dmg: number; range: number; minRange?: number; cooldown: number; splash: number; projSpeed: number; accuracy: number }
+export interface BuildingDef { w: number; d: number; floors: number; blockHp: number; capacity: number; cost: number; buildTime: number; vision?: number; income?: number; gun?: Gun }
+export interface AiDef {
+  think: number; attackRatio: number; minStrike: number; garrison: boolean; powers: boolean;
+  coordinates: boolean; markers: boolean; counterBuild: boolean; retreat: boolean; heightPlay: boolean;
+  captureSquads: number; reserve: number; sloppy: number; push: number; income: number; build: number;
+}
+
+export const DEFAULT_BALANCE = {
+  tickRate: 30,
+  cycle: { enabled: true, dayLength: 420, start: 0.1, nightVision: 0.5 },
+  supply: { stock: 10000, baseStock: 9000, capacity: 75, loadTime: 2.5, startTrucks: 0, dropRange: 6 },
+  economy: { startMoney: 2500, hqIncome: 2, sellRefund: 0.5, hqValue: 800, repairRate: 0.04, repairRadius: 16 },
+  build: { startSquads: 2, startBuilders: 1, gap: 2, workRange: 5, crewBonus: 0.6, repairRate: 30, repairCost: 0.1 },
+  vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
+  terrain: { waterLevel: 2.4, heightRangeBonus: 0.3, craterScale: 0.4 },
+  garrison: { rangeBonus: 1.35, blockCasualty: 6, collapseDamage: 0.8 },
+  combat: { friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1 },
+  dmgMult: {
+    rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
+    cannon: { inf: 1.35, veh: 1, air: 0.25, bld: 1 },
+    rocket: { inf: 0.6, veh: 1.25, air: 0.5, bld: 0.9 },
+    shell: { inf: 1.1, veh: 0.8, air: 0, bld: 1.6 },
+    bomb: { inf: 1.2, veh: 1, air: 0, bld: 2 },
+    flak: { inf: 0.25, veh: 0.3, air: 2, bld: 0.15 },
+  } as Record<Weapon, Record<Armor | 'bld', number>>,
+  units: {
+    squad: { cost: 100, buildTime: 6, hp: 100, speed: 5.5, turn: 8, range: 28, minRange: 0, dmg: 10, cooldown: 0.7, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.8, vision: 40, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
+    rpg: { cost: 175, buildTime: 8, hp: 80, speed: 5, turn: 7, range: 28, minRange: 0, dmg: 50, cooldown: 3.2, weapon: 'rocket', splash: 1.5, projSpeed: 40, accuracy: 0.8, vision: 38, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
+    tank: { cost: 450, buildTime: 14, hp: 450, speed: 4.2, turn: 2.2, range: 36, minRange: 0, dmg: 60, cooldown: 2.6, weapon: 'cannon', splash: 3, projSpeed: 55, accuracy: 0.9, vision: 45, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
+    howitzer: { cost: 400, buildTime: 16, hp: 160, speed: 3.2, turn: 1.6, range: 95, minRange: 28, dmg: 110, cooldown: 6, weapon: 'shell', splash: 7, projSpeed: 32, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.5, eye: 2, size: 2.4 },
+    builder: { cost: 150, buildTime: 9, hp: 120, speed: 4.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 35, armor: 'veh', producedBy: ['hq', 'factory'], slopeMax: 0.6, eye: 1.5, size: 1.8 },
+    truck: { cost: 200, buildTime: 10, hp: 140, speed: 5.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 30, armor: 'veh', producedBy: ['supplycenter'], slopeMax: 0.6, eye: 1.5, size: 2 },
+    jeep: { cost: 260, buildTime: 9, hp: 170, speed: 8.5, turn: 5, range: 30, minRange: 0, dmg: 14, cooldown: 0.45, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.75, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.7, eye: 1.5, size: 1.9 },
+    aa: { cost: 420, buildTime: 13, hp: 300, speed: 3.8, turn: 2, range: 46, minRange: 0, dmg: 45, cooldown: 1.6, weapon: 'flak', splash: 2, projSpeed: 90, accuracy: 0.9, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
+    sniper: { cost: 240, buildTime: 10, hp: 70, speed: 4.6, turn: 7, range: 58, minRange: 0, dmg: 45, cooldown: 2.4, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.9, vision: 62, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
+    heli: { cost: 650, buildTime: 18, hp: 240, speed: 13, turn: 2.5, range: 30, minRange: 0, dmg: 28, cooldown: 1.1, weapon: 'rocket', splash: 2.5, projSpeed: 45, accuracy: 0.9, vision: 55, armor: 'air', producedBy: ['helipad'], slopeMax: 9, eye: 0, size: 2.4 },
+  } as Record<UnitKind, UnitDef>,
+  buildings: {
+    hq: { w: 4, d: 4, floors: 3, blockHp: 260, capacity: 0, cost: 0, buildTime: 0, vision: 62 },
+    barracks: { w: 4, d: 3, floors: 2, blockHp: 170, capacity: 0, cost: 250, buildTime: 18 },
+    factory: { w: 5, d: 4, floors: 2, blockHp: 170, capacity: 0, cost: 450, buildTime: 28 },
+    supplycenter: { w: 5, d: 4, floors: 2, blockHp: 170, capacity: 0, cost: 300, buildTime: 20 },
+    techlab: { w: 4, d: 4, floors: 2, blockHp: 170, capacity: 0, cost: 600, buildTime: 30 },
+    helipad: { w: 4, d: 4, floors: 1, blockHp: 180, capacity: 0, cost: 500, buildTime: 24 },
+    house: { w: 3, d: 2, floors: 2, blockHp: 240, capacity: 1, cost: 0, buildTime: 0 },
+    hall: { w: 4, d: 3, floors: 3, blockHp: 200, capacity: 2, cost: 0, buildTime: 0 },
+    apartment: { w: 4, d: 3, floors: 4, blockHp: 190, capacity: 2, cost: 0, buildTime: 0 },
+    tower: { w: 3, d: 3, floors: 6, blockHp: 170, capacity: 3, cost: 0, buildTime: 0 },
+    shop: { w: 4, d: 2, floors: 1, blockHp: 150, capacity: 1, cost: 0, buildTime: 0 },
+    warehouse: { w: 4, d: 3, floors: 2, blockHp: 170, capacity: 2, cost: 0, buildTime: 0 },
+    tunnel: { w: 3, d: 3, floors: 1, blockHp: 350, capacity: 10, cost: 400, buildTime: 20 },
+    turret: { w: 2, d: 2, floors: 2, blockHp: 600, capacity: 0, cost: 330, buildTime: 20, gun: { weapon: 'cannon', dmg: 70, range: 40, cooldown: 1.8, splash: 2.5, projSpeed: 60, accuracy: 0.9 } },
+    bunker: { w: 3, d: 3, floors: 1, blockHp: 500, capacity: 2, cost: 400, buildTime: 18, gun: { weapon: 'rifle', dmg: 12, range: 32, cooldown: 0.3, splash: 0, projSpeed: 0, accuracy: 0.6 } },
+    rocketpit: { w: 3, d: 2, floors: 1, blockHp: 420, capacity: 0, cost: 320, buildTime: 16, gun: { weapon: 'rocket', dmg: 55, range: 36, cooldown: 1.4, splash: 2.5, projSpeed: 45, accuracy: 0.85 } },
+    radar: { w: 3, d: 3, floors: 2, blockHp: 190, capacity: 0, cost: 350, buildTime: 16, vision: 110 },
+    dropzone: { w: 3, d: 3, floors: 1, blockHp: 220, capacity: 0, cost: 600, buildTime: 22, income: 4 },
+    flak: { w: 2, d: 2, floors: 2, blockHp: 420, capacity: 0, cost: 380, buildTime: 18, gun: { weapon: 'flak', dmg: 75, range: 52, cooldown: 1.1, splash: 2, projSpeed: 90, accuracy: 0.9 } },
+    emplacement: { w: 3, d: 3, floors: 2, blockHp: 380, capacity: 0, cost: 650, buildTime: 26, gun: { weapon: 'shell', dmg: 120, range: 110, minRange: 26, cooldown: 6, splash: 6, projSpeed: 40, accuracy: 0.85 } },
+  } as Record<BuildingType, BuildingDef>,
+  points: {
+    rig: { income: 5, radius: 9, captureTime: 20 },
+    supply: { income: 0, radius: 8, captureTime: 1e9 },
+    plant: { income: 4, radius: 9, captureTime: 12 },
+  } as Record<PointKind, { income: number; radius: number; captureTime: number }>,
+  powers: {
+    barrage: { cost: 500, cooldown: 70, shells: 14, duration: 9, radius: 16, dmg: 90, splash: 6, delay: 3.5 },
+    carpet: { cost: 550, cooldown: 100, length: 90, bombs: 22, speed: 38, dmg: 160, splash: 8, delay: 4 },
+  },
+  ai: {
+    easy: { think: 5, attackRatio: 2.2, minStrike: 8, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, reserve: 0, sloppy: 0.45, push: 900, income: 0.8, build: 1.25 },
+    medium: { think: 2, attackRatio: 1.6, minStrike: 12, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, reserve: 60, sloppy: 0.12, push: 420, income: 0.9, build: 1.1 },
+    hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, reserve: 100, sloppy: 0, push: 300, income: 1, build: 1 },
+  } as Record<Difficulty, AiDef>,
+};
+
+export type Balance = typeof DEFAULT_BALANCE;
+export const cloneBalance = (): Balance => structuredClone(DEFAULT_BALANCE);
+
+export const B = 2;
+export const FH = 2.2;
+export const GRAV = 20;

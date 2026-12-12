@@ -1,0 +1,128 @@
+import { B, FH } from './config';
+import { Building } from './entities';
+import { CELL } from './nav';
+import type { World } from './world';
+
+const colorOf: Record<string, number> = { hq: 0x8a8f95, barracks: 0x7d8a6a, factory: 0x8d8478, helipad: 0x9a9a9a, house: 0xb59a7e, hall: 0xa8a090 };
+
+export function registerBuilding(w: World, b: Building) {
+  const NC = w.nav.nc; let sum = 0, n = 0;
+  for (let j = 0; j <= b.d; j += b.d / 2) for (let i = 0; i <= b.w; i += b.w / 2) { sum += w.terrain.heightAt(b.gx + i * B, b.gz + j * B); n++; }
+  b.baseY = sum / n;
+  w.terrain.flatten(b.cx, b.cz, b.w * B / 2, b.d * B / 2, b.baseY, 3);
+  w.bById.set(b.id, b);
+  for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
+    const c = ((b.gz / CELL) + j) * NC + (b.gx / CELL) + i;
+    w.nav.bld[c] = b.id;
+  }
+  for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) refreshColumn(w, b, i, j);
+}
+
+export function refreshColumn(w: World, b: Building, i: number, j: number) {
+  const NC = w.nav.nc;
+  const c = ((b.gz / CELL) + j) * NC + (b.gx / CELL) + i;
+  let top = -1e9;
+  for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * FH; break; }
+  w.nav.top[c] = top;
+  if (top < 0 && b.collapsed) w.nav.bld[c] = -1;
+}
+
+export function blockAt(w: World, x: number, y: number, z: number): [Building, number] | null {
+  const NC = w.nav.nc;
+  if (x < 0 || z < 0) return null;
+  const ci = (x / CELL) | 0, cj = (z / CELL) | 0;
+  if (ci >= NC || cj >= NC) return null;
+  const id = w.nav.bld[cj * NC + ci]; if (id < 0) return null;
+  const b = w.bById.get(id); if (!b) return null;
+  const i = ci - b.gx / CELL, j = cj - b.gz / CELL, k = Math.floor((y - b.baseY) / FH);
+  if (k < 0 || k >= b.floors || i < 0 || j < 0 || i >= b.w || j >= b.d) return null;
+  const idx = b.idx(i, j, k);
+  return b.alive[idx] ? [b, idx] : null;
+}
+
+function decode(b: Building, idx: number): [number, number, number] {
+  const k = idx % b.floors, ij = (idx / b.floors) | 0; return [ij % b.w, (ij / b.w) | 0, k];
+}
+
+export function killBlock(w: World, b: Building, idx: number, silent = false) {
+  if (!b.alive[idx]) return;
+  b.alive[idx] = 0; b.hp[idx] = 0; b.aliveCount--; b.dirty = true; b.lastHit = w.time;
+  const [i, j, k] = decode(b, idx); const [x, y, z] = b.blockPos(i, j, k);
+  if (w.emitFx) w.emit({ t: 'debris', x, y, z, n: silent ? 3 : 2, color: colorOf[b.type] ?? 0x999999, b: b.type });
+  if (k === 0) w.terrain.raise(x, z, 2.2, 0.18);
+  refreshColumn(w, b, i, j);
+  if (!silent) for (const u of [...b.garrison]) w.damageUnit(u, w.cfg.garrison.blockCasualty, -1);
+}
+
+function supported(b: Building, i: number, j: number, k: number): boolean {
+  if (k === 0 || b.alive[b.idx(i, j, k - 1)]) return true;
+  let n = 0;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x = i + dx, z = j + dz;
+    if (x < 0 || z < 0 || x >= b.w || z >= b.d) continue;
+    if (b.alive[b.idx(x, z, k)] && (k === 0 || b.alive[b.idx(x, z, k - 1)])) n++;
+  }
+  return n >= 2;
+}
+
+export function settle(w: World, b: Building) {
+  for (let pass = 0; pass < b.floors; pass++) {
+    let changed = false;
+    for (let k = 1; k < b.floors; k++) for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
+      const idx = b.idx(i, j, k);
+      if (b.alive[idx] && !supported(b, i, j, k)) { killBlock(w, b, idx, true); changed = true; }
+    }
+    if (!changed) break;
+  }
+}
+
+export function damageBlocks(w: World, b: Building, x: number, y: number, z: number, r: number, dmg: number) {
+  if (b.dead) return;
+  dmg *= w.cfg.combat.buildingDamageScale;
+  const reach = r + 1.4; let hit = false;
+  for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) for (let k = 0; k < b.floors; k++) {
+    const idx = b.idx(i, j, k); if (!b.alive[idx]) continue;
+    const [bx, by, bz] = b.blockPos(i, j, k);
+    const d = Math.hypot(bx - x, (by - y) * 0.8, bz - z); if (d > reach) continue;
+    b.hp[idx] -= dmg * (1 - d / reach * 0.8); hit = true; b.dirty = true;
+    if (b.hp[idx] <= 0) killBlock(w, b, idx);
+  }
+  if (!hit) return;
+  b.lastHit = w.time;
+  settle(w, b);
+  if (b.frac < w.cfg.combat.collapseFraction && b.collapseT < 0) b.collapseT = 0;
+}
+
+export const damaged = (b: Building) => { if (b.aliveCount < b.total) return true; for (let i = 0; i < b.total; i++) if (b.hp[i] < b.maxBlockHp) return true; return false; };
+
+export function repairBlocks(w: World, b: Building, amount: number) {
+  for (let k = 0; k < b.floors; k++) for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
+    const idx = b.idx(i, j, k);
+    if (b.alive[idx]) { if (b.hp[idx] >= b.maxBlockHp) continue; b.hp[idx] = Math.min(b.maxBlockHp, b.hp[idx] + amount); b.dirty = true; return; }
+    if (k > 0 && !b.alive[b.idx(i, j, k - 1)]) continue;
+    b.alive[idx] = 1; b.hp[idx] = amount; b.aliveCount++; b.dirty = true; refreshColumn(w, b, i, j); w.navDirty = true; return;
+  }
+}
+
+export function stepCollapse(w: World, b: Building, dt: number) {
+  b.collapseT += dt;
+  const lvl = b.floors - 1 - Math.floor(b.collapseT / 0.45);
+  for (let k = Math.max(lvl, 0); k < b.floors; k++)
+    for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const idx = b.idx(i, j, k); if (b.alive[idx]) killBlock(w, b, idx, true); }
+  if (lvl <= 0 && b.aliveCount === 0 || b.collapseT > b.floors * 0.45 + 0.5) finalize(w, b);
+}
+
+function finalize(w: World, b: Building) {
+  for (let idx = 0; idx < b.total; idx++) if (b.alive[idx]) killBlock(w, b, idx, true);
+  b.collapsed = true; b.dirty = true;
+  for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) refreshColumn(w, b, i, j);
+  w.terrain.raise(b.cx, b.cz, Math.max(b.w, b.d) * B * 0.55, 0.55);
+  const dmg = w.cfg.garrison.collapseDamage;
+  for (const u of [...b.garrison]) {
+    w.ejectUnit(u, b);
+    w.damageUnit(u, u.maxHp * dmg, -1);
+  }
+  w.navDirty = true;
+  if (w.emitFx) w.emit({ t: 'collapse', x: b.cx, y: b.baseY, z: b.cz, r: b.radius, b: b.type });
+  if (b.type === 'hq') w.checkVictory();
+}

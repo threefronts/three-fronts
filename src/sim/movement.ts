@@ -1,0 +1,158 @@
+import { Building, Unit } from './entities';
+import { isInf } from './config';
+import { damaged, repairBlocks } from './buildings';
+import { angDiff, clamp } from './rng';
+import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
+import type { NavClass } from './nav';
+import type { World } from './world';
+
+const tmp = { x: 0, z: 0 };
+const clsOf = (u: Unit): NavClass => (isInf(u.kind) ? 1 : 0);
+
+export function canEnter(u: Unit, b: Building, w?: World) {
+  if (b.type === 'tunnel') return !!w && !b.dead && b.done && b.owner === u.owner && u.kind !== 'heli' && (u.garrison?.type === 'tunnel' || w.tunnelUnits(u.owner).length < b.capacity);
+  if (b.dead || b.capacity <= 0 || b.garrison.length >= b.capacity || !isInf(u.kind)) return false;
+  return b.team === u.team || (b.team < 0 && (b.garrison.length === 0 || b.gTeam === u.team));
+}
+
+function stepHarvest(w: World, u: Unit, dt: number): [number, number] | null {
+  const S = w.cfg.supply, hq = nearestDrop(w, u);
+  if (u.cargo > 0 && (u.phase === 2 || !u.depot || u.depot.stock <= 0)) {
+    if (!hq) return null;
+    if (rectDist(hq, u.x, u.z) < S.dropRange) { const p = w.players[u.owner]; p.money += u.cargo; p.gathered += u.cargo; w.emit({ t: 'cash', x: hq.cx, z: hq.cz, v: Math.round(u.cargo), owner: u.owner }); u.cargo = 0; u.phase = 0; return null; }
+    return [hq.cx, hq.cz];
+  }
+  if (!u.depot || u.depot.stock <= 0) {
+    let best = 1e9; u.depot = null;
+    for (const p of w.points) if (p.kind === 'supply' && p.stock > 0) { const d = Math.hypot(p.x - u.x, p.z - u.z); if (d < best) { best = d; u.depot = p; } }
+    if (!u.depot) return null;
+  }
+  const dp = u.depot, d = Math.hypot(dp.x - u.x, dp.z - u.z);
+  if (d < 7) {
+    if (u.phase !== 1) { u.phase = 1; u.cd = S.loadTime; }
+    if (u.cd <= 0) { const take = Math.min(S.capacity - u.cargo, dp.stock); dp.stock -= take; u.cargo += take; u.phase = 2; }
+    return null;
+  }
+  u.phase = 0; return [dp.x, dp.z];
+}
+
+function nearestDrop(w: World, u: Unit): Building | null {
+  let best: Building | null = null, bd = 1e9;
+  for (const b of w.buildings) if (b.owner === u.owner && b.type === 'supplycenter' && b.done && !b.dead) { const d = Math.hypot(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+
+function rectDist(b: Building, x: number, z: number) {
+  const dx = Math.max(b.gx - x, 0, x - (b.gx + b.w * 2)), dz = Math.max(b.gz - z, 0, z - (b.gz + b.d * 2));
+  return Math.hypot(dx, dz);
+}
+
+export function stepUnit(w: World, u: Unit, dt: number) {
+  const d = w.def(u.owner, u.kind), o = u.order;
+  u.px = u.x; u.pz = u.z; u.py = u.y; u.ph = u.heading; u.pt = u.turret;
+  if (u.cd > 0) u.cd -= dt; if (u.flash > 0) u.flash -= dt;
+  if (u.garrison?.type === 'tunnel') { u.target = null; return; }
+  if (u.target && !validTarget(w, u, u.target)) u.target = null;
+
+  let dest: [number, number] | null = null, useField = false, chasing = false;
+  if (!u.garrison) {
+    switch (o.type) {
+      case 'move': dest = [o.fx, o.fz]; useField = true; break;
+      case 'attackMove': if (!u.target) { dest = [o.fx, o.fz]; useField = true; } break;
+      case 'attack': {
+        const t = o.target;
+        if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
+        u.target = t;
+        const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+        const seen = d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null);
+        if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
+        break;
+      }
+      case 'build': {
+        const b = o.building;
+        if (!b || b.dead || b.done && !damaged(b)) { o.type = 'idle'; o.building = null; break; }
+        if (rectDist(b, u.x, u.z) < w.cfg.build.workRange) { if (b.done) {
+          const p = w.players[b.owner], hp = w.cfg.build.repairRate * dt, cost = hp * (w.cfg.buildings[b.type].cost || w.cfg.economy.hqValue) * w.cfg.build.repairCost / (b.total * b.maxBlockHp);
+          if (p.money >= cost) { p.money -= cost; repairBlocks(w, b, hp); }
+        } else b.crew++; u.heading += clamp(angDiff(u.heading, Math.atan2(b.cz - u.z, b.cx - u.x)), -d.turn * dt, d.turn * dt); break; }
+        dest = [b.cx, b.cz]; useField = true; break;
+      }
+      case 'harvest': dest = stepHarvest(w, u, dt); useField = dest !== null; break;
+      case 'garrison': {
+        const b = o.building!;
+        if (!b || !canEnter(u, b, w)) { o.type = 'idle'; break; }
+        if (rectDist(b, u.x, u.z) < 3.2) { w.enterGarrison(u, b); break; }
+        dest = [b.cx, b.cz]; useField = true; break;
+      }
+    }
+  }
+
+  const moving = dest !== null;
+  u.scan -= dt;
+  if (o.type !== 'attack' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving)) {
+    u.scan = 0.35 + w.rng.next() * 0.3; u.target = findTarget(w, u);
+  }
+  const t = u.target;
+  if (t) {
+    const tx = t.x, tz = t.z, ty = targetY(t);
+    const dist = targetDist(u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
+    const aim = Math.atan2(tz - u.z, tx - u.x);
+    let aligned = true;
+    if (u.kind === 'tank' || u.kind === 'howitzer') {
+      const diff = angDiff(u.turret, aim), m = d.turn * 1.6 * dt;
+      u.turret += clamp(diff, -m, m); aligned = Math.abs(angDiff(u.turret, aim)) < 0.12;
+    } else if (!u.garrison && (!moving || chasing === false)) {
+      if (isInf(u.kind) && !moving) u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt);
+      u.turret = u.heading;
+    }
+    if (inRange && aligned && u.cd <= 0 && (!moving || u.kind !== 'howitzer')) fire(w, u, t);
+  } else if (u.kind === 'tank' || u.kind === 'howitzer') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
+  else u.turret = u.heading;
+
+  if (!dest || u.garrison) { u.stuck = 0; return; }
+  move(w, u, dest, useField, dt, d.speed, d.turn);
+}
+
+function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: number, speed: number, turn: number) {
+  const o = u.order, ground = u.kind !== 'heli', cls = clsOf(u);
+  let gx = dest[0], gz = dest[1];
+  const dd = Math.hypot(gx - u.x, gz - u.z);
+  if (o.type !== 'attack' && dd < 1.1) { if (o.type !== 'attackMove' || !u.target) o.type = 'idle'; return; }
+  if (ground && useField && dd > 5) {
+    let f = o.field;
+    if (!f || f.version !== w.nav.version || ((o.type === 'attack' || o.type === 'harvest') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 10)) f = o.field = w.nav.field(cls, gx, gz);
+    if (f && w.nav.step(f, u.x, u.z, tmp)) { gx = tmp.x; gz = tmp.z; }
+  }
+  const dx = gx - u.x, dz = gz - u.z, want = Math.atan2(dz, dx), diff = angDiff(u.heading, want);
+  u.heading += clamp(diff, -turn * dt, turn * dt);
+  let spd = speed * Math.max(0, Math.cos(diff) * 0.9 + 0.1);
+  const c = Math.cos(u.heading), s = Math.sin(u.heading);
+  if (ground) {
+    const slope = (w.terrain.heightAt(u.x + c * 2, u.z + s * 2) - u.y) / 2;
+    spd *= clamp(1 - slope * 0.9, 0.45, 1.3);
+  }
+  let sx = 0, sz = 0;
+  if (ground) w.hash.each<Unit>(u.x, u.z, 2.6, (e) => {
+    if (e === u || e.kind === 'heli' || !e.alive) return;
+    const ex = u.x - e.x, ez = u.z - e.z, ed = Math.hypot(ex, ez);
+    if (ed < 2.6 && ed > 0.01) { const k = (2.6 - ed) / 2.6 / ed; sx += ex * k; sz += ez * k; }
+  });
+  let nx = u.x + c * spd * dt + sx * dt * 3, nz = u.z + s * spd * dt + sz * dt * 3;
+  const S = w.terrain.size; nx = clamp(nx, 3, S - 3); nz = clamp(nz, 3, S - 3);
+  if (ground) {
+    const inside = w.nav.isBlocked(cls, u.x, u.z);
+    if (!inside && w.nav.isBlocked(cls, nx, nz)) {
+      if (!w.nav.isBlocked(cls, nx, u.z)) nz = u.z; else if (!w.nav.isBlocked(cls, u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; }
+    }
+    if (Math.hypot(nx - u.x, nz - u.z) < spd * dt * 0.25) { u.stuck += dt; if (u.stuck > 4) { o.type = 'idle'; u.stuck = 0; } } else u.stuck = 0;
+  }
+  u.x = nx; u.z = nz;
+}
+
+export function placeY(w: World, u: Unit, dt: number) {
+  if (u.garrison) { u.y = u.garrison.topY - 0.8; return; }
+  if (u.kind === 'heli') {
+    let m = 0; for (let a = 0; a < 4; a++) m = Math.max(m, surfaceH(w, u.x + Math.cos(a * 1.57) * 5, u.z + Math.sin(a * 1.57) * 5));
+    u.y += (Math.max(m, w.terrain.heightAt(u.x, u.z)) + 9 - u.y) * Math.min(1, dt * 2);
+  } else u.y = w.terrain.heightAt(u.x, u.z);
+}

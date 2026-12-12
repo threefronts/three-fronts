@@ -1,0 +1,220 @@
+import type { ViewUnit } from '../client/client';
+import { nameOf, unitDef, type Ctx } from './ctx';
+import { isInf } from '../sim/config';
+
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
+
+export class Overlay {
+  g: CanvasRenderingContext2D; private pr = { x: 0, y: 0, z: 0 }; private warn: { x: number; z: number; r: number; until: number; start: number; owner: number }[] = [];
+  private rangeKey = ''; private rangePoly: [number, number][] = []; private rangeAt = 0; private dpr = 1;
+  constructor(private ctx: Ctx, private canvas: HTMLCanvasElement) { this.g = canvas.getContext('2d')!; }
+
+  resize() { this.dpr = Math.min(1.5, devicePixelRatio); this.canvas.width = innerWidth * this.dpr; this.canvas.height = innerHeight * this.dpr; this.canvas.style.width = innerWidth + 'px'; this.canvas.style.height = innerHeight + 'px'; }
+  private P(x: number, y: number, z: number) { return this.ctx.stage.project(x, y, z, this.pr); }
+
+  private ring(x: number, y: number, z: number, r: number, fill: string | null, stroke: string, lw = 2, n = 28) {
+    const g = this.g; g.beginPath();
+    for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, wx = x + Math.cos(a) * r, wz = z + Math.sin(a) * r; const p = this.P(wx, this.ctx.client.terrain.heightAt(wx, wz) + 0.3, wz); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }
+    if (fill) { g.fillStyle = fill; g.fill(); } g.strokeStyle = stroke; g.lineWidth = lw; g.stroke();
+  }
+  private bar(x: number, y: number, w: number, f: number, col: string) {
+    const g = this.g, x0 = x - w / 2;
+    g.beginPath(); g.rect(x0 - 2, y - 2, w + 4, 8); g.fillStyle = '#05070a'; g.fill();
+    const fw = w * Math.max(0, Math.min(1, f)); if (fw > 0.5) { g.fillStyle = col; g.fillRect(x0, y, fw, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0, y, fw, 1); }
+  }
+  private text(s: string, x: number, y: number, col = '#fff', size = 11, bold = true) {
+    const g = this.g; g.font = `${bold ? '600 ' : ''}${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y);
+  }
+  private chevrons(x: number, y: number, n: number) {
+    const g = this.g; g.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+      const yy = y - i * 3.6; g.beginPath(); g.moveTo(x - 3.5, yy - 2.5); g.lineTo(x, yy); g.lineTo(x + 3.5, yy - 2.5);
+      g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = '#ffd34d'; g.lineWidth = 1.6; g.stroke();
+    }
+  }
+  private textW(s: string) { this.g.font = '600 11px system-ui, sans-serif'; return this.g.measureText(s).width; }
+  private pill(s: string, x: number, y: number, col = '#fff', size = 10) {
+    const g = this.g; g.font = `600 ${size}px system-ui, sans-serif`; g.textAlign = 'center';
+    const w = g.measureText(s).width + 12, h = size + 7;
+    g.beginPath(); g.roundRect(x - w / 2, y - size - 3, w, h, h / 2); g.fillStyle = 'rgba(8,11,15,.8)'; g.fill(); g.strokeStyle = col + '88'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = col; g.fillText(s, x, y);
+  }
+
+  draw(now: number) {
+    const c = this.ctx, g = this.g, cl = c.client, W = innerWidth, H = innerHeight;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const myTeam = cl.players[c.me]?.team ?? 0;
+    for (const e of cl.events) if (e.t === 'incoming') this.warn.push({ x: e.x, z: e.z, r: e.r, until: now + e.d * 1000, start: now, owner: e.owner });
+    this.warn = this.warn.filter((w) => w.until > now);
+
+    for (const p of cl.points) {
+      if (!cl.explored(p.x, p.z)) continue;
+      const y = cl.terrain.heightAt(p.x, p.z), col = p.owner >= 0 ? hex(cl.players[p.ownerPlayer]?.color ?? 0x999999) : '#aaaaaa', r = c.cfg.points[p.kind as 'rig'].radius;
+      this.ring(p.x, y, p.z, r, null, col + 'cc', 2);
+      const s = this.P(p.x, y + 11, p.z);
+      if (p.prog > 0.01 && p.capTeam >= 0) { const tc = hex(cl.players.find((q) => q.team === p.capTeam)?.color ?? 0xffffff); this.bar(s.x, s.y, 46, p.prog, tc); }
+      this.pill(p.kind === 'supply' ? `SUPPLY $${Math.round(p.stock)}` : `${{ rig: 'OIL', plant: 'POWER' }[p.kind as 'rig']} +${c.cfg.points[p.kind as 'rig'].income}/s`, s.x, s.y - 6, p.kind === 'supply' ? '#ffd072' : col, 10);
+      if (p.kind === 'supply' && p.maxStock) this.bar(s.x, s.y + 6, 40, p.stock / p.maxStock, '#ffd072');
+    }
+    for (const w of this.warn) {
+      const k = (now - w.start) / 1000, pulse = 0.5 + 0.5 * Math.sin(now / 120), mine = cl.players[w.owner]?.team === myTeam;
+      this.ring(w.x, cl.terrain.heightAt(w.x, w.z), w.z, w.r, mine ? 'rgba(90,200,255,0.04)' : `rgba(255,60,40,${0.06 + pulse * 0.08})`, mine ? 'rgba(90,200,255,.6)' : `rgba(255,70,50,${0.5 + pulse * 0.4})`, 2, 40); void k;
+    }
+    for (const m of cl.markers) {
+      const y = cl.terrain.heightAt(m.x, m.z), a = this.P(m.x, y, m.z), b = this.P(m.x, y + 14, m.z), col = m.kind === 'attack' ? '#ff5a45' : '#4fb4ff';
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + 22, b.y + 6); g.lineTo(b.x, b.y + 13); g.fill();
+      this.pill(`${m.kind === 'attack' ? 'ATTACK' : 'DEFEND'} · ${cl.players[m.owner]?.name ?? ''}`, b.x + 30, b.y - 1, col, 10);
+      this.ring(m.x, y, m.z, 6 + Math.sin(now / 250) * 0.8, null, col + '99', 1.5, 20);
+    }
+    c.pings = c.pings.filter((p) => now - p.t < 700);
+    for (const p of c.pings) { const k = (now - p.t) / 700; this.ring(p.x, cl.terrain.heightAt(p.x, p.z), p.z, 0.8 + k * 3.5, null, p.c + Math.round((1 - k) * 255).toString(16).padStart(2, '0'), 2, 18); }
+
+    if (c.debug.showRange) this.drawRange();
+
+    for (const b of cl.buildings) {
+      if (b.state === 2) continue;
+      const mine = b.owner === c.me, hurt = b.frac < 0.999, hov = c.hover.bld === b || c.selB === b.id, building = b.construct < 1;
+      if (!hurt && !hov && !building && !(mine && b.queue.length) && b.garrison === 0) continue;
+      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 1.5, b.cz); if (p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) continue;
+      let y = p.y; if (building) { this.bar(p.x, y, 54, b.construct, '#f2b33d'); this.pill(`BUILDING ${(b.construct * 100) | 0}%`, p.x, y - 7, '#f2b33d', 10); y -= 18; }
+      if (hurt || hov) { this.bar(p.x, y, 54, b.frac, hpCol(b.frac)); y -= 8; }
+      if (b.queue.length && mine) { const q = b.queue[0], tot = unitDef(c, q.kind, b.owner).buildTime; this.bar(p.x, y, 54, 1 - q.t / tot, '#6cb8ff'); y -= 8; }
+      if (b.capacity > 0 && (b.garrison > 0 || hov)) this.text(`⌂ ${b.garrison}/${b.capacity}`, p.x, y, b.gTeam >= 0 ? hex(cl.players.find((q) => q.team === b.gTeam)?.color ?? 0xffffff) : '#ddd', 11);
+      if (hov && c.selB === b.id) this.text(`${nameOf(c, b.type, b.owner).toUpperCase()} ${(b.frac * 100) | 0}%`, p.x, y - 10, '#fff', 11);
+    }
+
+    const rb = c.selB !== null ? cl.bById.get(c.selB) : undefined;
+    if (rb?.rally && rb.owner === c.me) {
+      const { x, z } = rb.rally, y = cl.terrain.heightAt(x, z), a = this.P(rb.cx, rb.baseY + 1, rb.cz), f = this.P(x, y, z), top = this.P(x, y + 7, z);
+      g.setLineDash([5, 6]); g.lineDashOffset = -now / 40; g.strokeStyle = 'rgba(125,211,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(f.x, f.y); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = '#dff4ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(top.x, top.y); g.stroke();
+      const wv = Math.sin(now / 180) * 2; g.fillStyle = '#7dd3ff'; g.beginPath(); g.moveTo(top.x, top.y); g.lineTo(top.x + 16, top.y + 4 + wv); g.lineTo(top.x, top.y + 10); g.fill();
+      this.ring(x, y, z, 2.5 + Math.sin(now / 250) * 0.4, null, 'rgba(125,211,255,.8)', 1.5, 20);
+    }
+    const sel = c.sel;
+    for (const u of cl.units) {
+      if (u.garrison) continue;
+      const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
+      if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
+      if (!selected && !hurt && !hov) continue;
+      const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
+      const col = hex(cl.players[u.owner]?.color ?? 0xffffff);
+      if (selected || hov) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), rx = isInf(u.kind) ? 13 : 20, ry = isInf(u.kind) ? 6 : 9; g.beginPath(); g.ellipse(base.x, base.y + 2, rx, ry, 0, 0, 6.283); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = selected ? '#9ff0b4' : col; g.lineWidth = selected ? 2 : 1.5; g.stroke(); }
+      this.bar(p.x, p.y, isInf(u.kind) ? 26 : 34, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
+    }
+
+    if (c.cursor) this.pill(c.cursor.text, c.cursor.x + 18 + this.textW(c.cursor.text) / 2, c.cursor.y + 28, c.cursor.col, 11);
+    if (c.mode === 'build' && c.ghost && c.buildType) this.drawGhost(c.ghost, c.buildRot ? { w: c.cfg.buildings[c.buildType].d, d: c.cfg.buildings[c.buildType].w } : c.cfg.buildings[c.buildType]);
+    if (c.mode === 'barrage' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.barrage.radius, 'rgba(255,90,60,.08)', 'rgba(255,90,60,.9)', 2, 48);
+    if (c.mode === 'carpet' && c.hover.ok) {
+      const s = c.carpet ?? { x: c.hover.x, z: c.hover.z };
+      if (c.carpet) { const a = this.P(s.x, cl.terrain.heightAt(s.x, s.z) + 1, s.z), b = this.P(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z) + 1, c.hover.z); g.strokeStyle = '#ff5a3c'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]); }
+      else this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, 8, null, '#ff5a3c', 2);
+    }
+    if (c.box) { const { x0, y0, x1, y1 } = c.box; g.fillStyle = 'rgba(120,200,255,.12)'; g.strokeStyle = 'rgba(160,220,255,.9)'; g.lineWidth = 1; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeRect(x0, y0, x1 - x0, y1 - y0); }
+
+    if (c.debug.showAI) for (const a of cl.ai) {
+      const pl = cl.players[a.pid]; const hq = cl.buildings.find((b) => b.type === 'hq' && b.owner === a.pid); if (!hq) continue;
+      const p = this.P(hq.cx, hq.baseY + 12, hq.cz); this.text(`${pl.name} [${a.diff}] ${a.phase} → ${a.target} · tasks ${a.tasks}`, p.x, p.y, hex(pl.color), 11);
+    }
+    if (c.debug.showHeight && c.hover.ok) { const p = this.P(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z); this.text(`h=${cl.terrain.heightAt(c.hover.x, c.hover.z).toFixed(1)}  (${c.hover.x.toFixed(0)}, ${c.hover.z.toFixed(0)})`, p.x, p.y - 12, '#ffe08a', 11); }
+  }
+
+  private drawGhost(r: { ok: boolean; gx: number; gz: number; reason: string }, d: { w: number; d: number }) {
+    const c = this.ctx, g = this.g, t = c.client.terrain, x1 = r.gx + d.w * 2, z1 = r.gz + d.d * 2;
+    const q = [[r.gx, r.gz], [x1, r.gz], [x1, z1], [r.gx, z1]].map(([x, z]) => this.P(x, t.heightAt(x, z) + 0.4, z));
+    g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+    g.fillStyle = r.ok ? 'rgba(90,230,130,.3)' : 'rgba(255,80,60,.34)'; g.fill(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 4; g.stroke(); g.strokeStyle = r.ok ? '#7dffa6' : '#ff6b5a'; g.lineWidth = 2; g.setLineDash(r.ok ? [] : [6, 4]); g.stroke(); g.setLineDash([]);
+    const cx = (r.gx + x1) / 2, cz = (r.gz + z1) / 2;
+    if (!r.ok) { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
+  }
+
+  private drawRange() {
+    const c = this.ctx, cl = c.client, u = cl.units.find((v) => c.sel.has(v.id) && v.kind !== 'squad' || c.sel.has(v.id)); if (!u || u.garrison && false) return;
+    const def = unitDef(c, u.kind, u.owner), key = `${u.id}|${(u.x / 1.5) | 0}|${(u.z / 1.5) | 0}|${cl.terrainVersion}`, now = performance.now();
+    if (key !== this.rangeKey && now - this.rangeAt > 120) {
+      this.rangeKey = key; this.rangeAt = now; this.rangePoly = [];
+      const gar = u.garrison ? cl.bById.get(u.garrison) : null, ay = gar ? gar.baseY + gar.floors * 2.2 - 0.6 : u.y + def.eye, mult = gar ? c.cfg.garrison.rangeBonus : 1;
+      const direct = def.weapon !== 'shell' && u.kind !== 'heli', hb = c.cfg.terrain.heightRangeBonus;
+      for (let a = 0; a < 56; a++) {
+        const ang = a / 56 * 6.2832, dx = Math.cos(ang), dz = Math.sin(ang); let best = def.minRange, horizon = -1e9;
+        for (let r = 3; r < def.range * mult * (1 + hb) + 2; r += 2) {
+          const x = u.x + dx * r, z = u.z + dz * r; if (x < 0 || z < 0 || x > cl.size || z > cl.size) break;
+          const ty = cl.surface(x, z), eff = def.range * mult * (u.kind === 'heli' ? 1 : 1 + hb * Math.max(-1, Math.min(1, (ay - ty) / 8)));
+          if (r > eff) break;
+          const slope = (ty + 1 - ay) / r;
+          if (direct) { if (slope < horizon) { horizon = Math.max(horizon, (ty - ay) / r); continue; } horizon = Math.max(horizon, (ty - ay) / r); }
+          best = r;
+        }
+        this.rangePoly.push([u.x + dx * best, u.z + dz * best]);
+      }
+    }
+    if (!this.rangePoly.length) return;
+    const g = this.g; g.beginPath();
+    this.rangePoly.forEach(([x, z], i) => { const p = this.P(x, cl.terrain.heightAt(x, z) + 0.4, z); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); });
+    g.closePath(); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; g.stroke();
+  }
+}
+
+export class Minimap {
+  g: CanvasRenderingContext2D; base: HTMLCanvasElement; private baseVer = -1; private baseAt = 0; S = 236;
+  constructor(private ctx: Ctx, public canvas: HTMLCanvasElement) {
+    this.g = canvas.getContext('2d')!; canvas.width = canvas.height = this.S; this.base = document.createElement('canvas');
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.jump(e); else if (e.button === 2) this.order(e); });
+    canvas.addEventListener('mousemove', (e) => { if (e.buttons & 1) this.jump(e); }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  private scale() { return this.S / (this.ctx.client.size * 1.25); }
+  private toWorld(e: MouseEvent): [number, number] {
+    const r = this.canvas.getBoundingClientRect(), s = this.scale(), yaw = this.ctx.stage.yaw, h = this.ctx.client.size / 2;
+    const cx = e.clientX - r.left - this.S / 2, cy = e.clientY - r.top - this.S / 2;
+    return [h + (Math.cos(yaw) * cx + Math.sin(yaw) * cy) / s, h + (-Math.sin(yaw) * cx + Math.cos(yaw) * cy) / s];
+  }
+  private jump(e: MouseEvent) { const [x, z] = this.toWorld(e), S = this.ctx.client.size, t = this.ctx.stage.target; t.x = Math.max(0, Math.min(S, x)); t.z = Math.max(0, Math.min(S, z)); }
+  private order(e: MouseEvent) { const [x, z] = this.toWorld(e), c = this.ctx; if (c.sel.size) c.client.send({ c: 'move', ids: [...c.sel], x, z, attack: e.shiftKey }); }
+
+  private fogCv = document.createElement('canvas'); private fogVer = -1;
+  private bakeFog() {
+    const cl = this.ctx.client, n = cl.fogN, cv = this.fogCv; cv.width = cv.height = n; this.fogVer = cl.fogVersion;
+    const g = cv.getContext('2d')!, img = g.createImageData(n, n);
+    for (let i = 0; i < n * n; i++) { img.data[i * 4 + 3] = [236, 120, 0][cl.fog[i]]; img.data[i * 4] = 4; img.data[i * 4 + 1] = 7; img.data[i * 4 + 2] = 12; }
+    g.putImageData(img, 0, 0);
+  }
+
+  private bake() {
+    const cl = this.ctx.client, t = cl.terrain, S = cl.size, n = t.n, urban = cl.biome === 'urban', desert = cl.biome === 'desert';
+    this.base.width = this.base.height = S;
+    const g = this.base.getContext('2d')!, img = g.createImageData(S, S);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const k = j * n + i, h = t.h[k], l = (t.h[k + 1] - t.h[k + n]) * 0.5 + 0.8, o = (j * S + i) * 4, pv = t.paved[k];
+      let r, gg, b;
+      if (h < t.waterLevel) { r = 20; gg = 60 + h * 6; b = 90; }
+      else if (pv > 0.55) { r = 70; gg = 72; b = 78; }
+      else if (pv > 0.3) { r = 110; gg = 108; b = 100; }
+      else if (desert) { r = 150 + h * 2; gg = 120 + h * 1.5; b = 80; }
+      else if (urban) { r = 70 + h; gg = 88 + h; b = 60; }
+      else { r = 60 + h * 2; gg = 85 + h * 1.5; b = 45 + h; }
+      const k2 = l * (1 - t.scorch[k] * 0.7);
+      img.data[o] = r * k2; img.data[o + 1] = gg * k2; img.data[o + 2] = b * k2; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
+
+  draw(now: number) {
+    const c = this.ctx, g = this.g, cl = c.client, S = this.S;
+    if (cl.terrainVersion !== this.baseVer && now - this.baseAt > 2500) { this.baseVer = cl.terrainVersion; this.baseAt = now; this.bake(); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a0f14'; g.fillRect(0, 0, S, S);
+    const yaw = c.stage.yaw, s = this.scale(), cs = Math.cos(yaw), sn = Math.sin(yaw), h = cl.size / 2;
+    g.setTransform(cs * s, sn * s, -sn * s, cs * s, S / 2 - (cs * h - sn * h) * s, S / 2 - (sn * h + cs * h) * s);
+    g.imageSmoothingEnabled = true; if (this.base.width > 1) g.drawImage(this.base, 0, 0);
+    if (cl.fogN) { if (this.fogVer !== cl.fogVersion) this.bakeFog(); g.drawImage(this.fogCv, 0, 0, cl.size, cl.size); }
+    const u = 1 / s * 0.7;
+    for (const p of cl.points) { if (!cl.explored(p.x, p.z)) continue; g.fillStyle = p.owner >= 0 ? hex(cl.players[p.ownerPlayer]?.color ?? 0x999999) : '#cfcfcf'; g.fillRect(p.x - 0.03 * u * 60, p.z - 0.03 * u * 60, 0.06 * u * 60, 0.06 * u * 60); }
+    for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { g.fillStyle = hex(cl.players[b.owner]?.color ?? 0xffffff); g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
+    for (const un of cl.units) { if (un.garrison) continue; g.fillStyle = hex(cl.players[un.owner]?.color ?? 0xffffff); g.fillRect(un.x - 1.5, un.z - 1.5, 3, 3); }
+    for (const m of cl.markers) { g.strokeStyle = m.kind === 'attack' ? '#ff5a45' : '#4fb4ff'; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.z, 7, 0, 6.28); g.stroke(); }
+    const t = c.stage.target, vh = c.stage.zoom / 2, vw = vh * innerWidth / innerHeight;
+    g.save(); g.translate(t.x, t.z); g.rotate(-yaw + Math.PI); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-vw, -vh * 1.4, vw * 2, vh * 2.8); g.restore();
+  }
+}

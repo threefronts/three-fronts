@@ -1,0 +1,231 @@
+import * as THREE from 'three';
+import type { ViewBuilding, ViewPoint, ViewUnit } from '../client/client';
+import { isInf, type UnitKind } from '../sim/config';
+import type { Ctx } from './ctx';
+import { KEYS, BUILD_KEYS, UNIT_NAMES, unitDef } from './ctx';
+import { checkPlacement } from '../sim/placement';
+
+export class Controls {
+  keys = new Set<string>(); private mx = -1; private my = -1; private down = -1; private sx = 0; private sy = 0; private mmb = false; private lastClick = 0; private pressT = 0; private rotated = false; private focused = true;
+  private ray = { o: new THREE.Vector3(), d: new THREE.Vector3() }; private pr = { x: 0, y: 0, z: 0 };
+
+  constructor(private ctx: Ctx, private canvas: HTMLElement) {
+    window.addEventListener('keydown', (e: KeyboardEvent) => this.onKey(e, true)); window.addEventListener('keyup', (e: KeyboardEvent) => this.onKey(e, false));
+    canvas.addEventListener('mousedown', (e) => this.onDown(e)); window.addEventListener('mousemove', (e: MouseEvent) => this.onMove(e)); window.addEventListener('mouseup', (e: MouseEvent) => this.onUp(e));
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); const s = ctx.stage; s.zoomGoal = Math.min(170, Math.max(26, s.zoomGoal * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => { this.keys.clear(); this.focused = false; }); window.addEventListener('focus', () => (this.focused = true));
+    document.addEventListener('mouseleave', () => { this.mx = this.my = -1; });
+  }
+
+  private mine(): ViewUnit[] { const c = this.ctx; return c.client.units.filter((u) => c.sel.has(u.id)); }
+
+  ground(sx: number, sy: number) {
+    const c = this.ctx, r = c.stage.ray(sx, sy, this.ray);
+    const hit = c.client.terrain.rayHit(r.o.x, r.o.y, r.o.z, r.d.x, r.d.y, r.d.z, (x, z) => c.client.surface(x, z));
+    return hit;
+  }
+
+  pickUnit(sx: number, sy: number, filter?: (u: ViewUnit) => boolean): ViewUnit | null {
+    const c = this.ctx; let best: ViewUnit | null = null, bd = 18 * 18;
+    for (const u of c.client.units) {
+      if (filter && !filter(u)) continue;
+      if (u.garrison) continue;
+      const p = c.stage.project(u.x, u.y + (u.kind === 'heli' ? 0 : 1), u.z, this.pr), d = (p.x - sx) ** 2 + (p.y - sy) ** 2;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
+
+  updateHover() {
+    const c = this.ctx, h = c.hover; if (this.mx < 0) return;
+    const g = this.ground(this.mx, this.my);
+    h.ok = !!g; h.unit = this.pickUnit(this.mx, this.my); h.bld = null; h.pt = null;
+    if (g) {
+      h.x = g[0]; h.z = g[2]; h.pt = this.pointAt(g[0], g[2]);
+      const b = c.client.buildingAt(g[0], g[2]); if (b && g[1] > c.client.terrain.heightAt(g[0], g[2]) + 0.3) h.bld = b;
+    }
+  }
+
+  private pointAt(x: number, z: number): ViewPoint | null {
+    const c = this.ctx; let best: ViewPoint | null = null, bd = 1e9;
+    for (const p of c.client.points) { if (!c.client.explored(p.x, p.z)) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < c.cfg.points[p.kind as 'rig'].radius + 2 && d < bd) { bd = d; best = p; } }
+    return best;
+  }
+
+  private trainTarget() { const c = this.ctx, b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; return b && b.owner === c.me && b.state === 0 && b.construct >= 1 ? b.id : undefined; }
+
+  private rallyTarget() { const id = this.trainTarget(), b = id !== undefined ? this.ctx.client.bById.get(id) : undefined; return b && Object.values(this.ctx.cfg.units).some((u) => u.producedBy.includes(b.type as 'hq')) ? id : undefined; }
+
+  private hurt(b: ViewBuilding) { return b.state === 0 && (b.frac < 1 || b.dmg.some((d) => d > 0)); }
+
+  private myTeam() { return this.ctx.client.players[this.ctx.me]?.team ?? 0; }
+  private isEnemyB(b: ViewBuilding) { return b.team >= 0 ? b.team !== this.myTeam() : b.gTeam >= 0 && b.gTeam !== this.myTeam(); }
+
+  private onKey(e: KeyboardEvent, down: boolean) {
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase(), c = this.ctx;
+    if (down) this.keys.add(k); else this.keys.delete(k);
+    if (!down) return;
+    if (c.menuOpen) { if (k === 'escape') c.menu(false); return; }
+    if (c.spectate) { if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2; if (k === 'escape') c.menu(true); return; }
+    if (e.ctrlKey && k === 'a') { e.preventDefault(); c.sel = new Set(c.client.units.filter((u) => u.owner === c.me).map((u) => u.id)); c.selB = null; return; }
+    if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2;
+    if (k === 'escape') { if (c.mode) { c.mode = null; c.carpet = null; c.ghost = null; } else c.menu(true); }
+    if (BUILD_KEYS[k]) c.startBuild(BUILD_KEYS[k]);
+    if (k === 'a') c.mode = 'attackMove'; if (k === 'r') c.mode = 'barrage'; if (k === 't') c.mode = 'carpet'; if (k === 'z') c.mode = 'markA'; if (k === 'x') c.mode = 'markD';
+    if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
+    if (k === 'u') { const b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; if (b?.type === 'tunnel' && b.owner === c.me) c.client.send({ c: 'unload', pid: c.me, bid: b.id }); }
+    if (k === ' ' || k === 'h') { e.preventDefault(); this.centerBase(); }
+    if (k === 'i') this.nextIdle();
+    if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
+    for (const kind of Object.keys(KEYS) as UnitKind[]) if (k === KEYS[kind]) c.client.send({ c: 'queue', pid: c.me, kind, bid: this.trainTarget() });
+  }
+
+  private idleIdx = 0;
+  idleBuilders() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && u.kind === 'builder' && u.idle); }
+  nextIdle() {
+    const c = this.ctx, l = this.idleBuilders(); if (!l.length) return;
+    const u = l[this.idleIdx++ % l.length]; c.sel = new Set([u.id]); c.selB = null; c.stage.target.x = u.x; c.stage.target.z = u.z; this.ack('select');
+  }
+  selectArmy() {
+    const c = this.ctx, a = c.client.units.filter((u) => u.owner === c.me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck');
+    c.sel = new Set(a.map((u) => u.id)); c.selB = null; if (a.length) this.ack('select');
+  }
+  centerBase() { const c = this.ctx, hq = c.client.buildings.find((b) => b.type === 'hq' && b.owner === c.me); if (hq) { c.stage.target.x = hq.cx; c.stage.target.z = hq.cz; } }
+
+  private onDown(e: MouseEvent) {
+    this.mx = e.clientX; this.my = e.clientY; this.down = e.button; this.sx = e.clientX; this.sy = e.clientY;
+    const c = this.ctx;
+    if (e.button === 1) { this.mmb = true; e.preventDefault(); return; }
+    this.updateHover();
+    if (e.button === 0 && c.mode === 'carpet' && c.hover.ok) c.carpet = { x: c.hover.x, z: c.hover.z };
+    this.rotated = false; clearTimeout(this.pressT);
+    if (e.button === 0 && c.mode === 'build') this.pressT = window.setTimeout(() => { c.buildRot = !c.buildRot; this.rotated = true; }, 420);
+    if (e.button === 2) { if (c.spectate) return; if (c.mode) { c.mode = null; c.carpet = null; c.ghost = null; return; } this.command(e.shiftKey); }
+  }
+
+  private onMove(e: MouseEvent) {
+    const dx = e.clientX - this.mx, dy = e.clientY - this.my; this.mx = e.clientX; this.my = e.clientY;
+    const c = this.ctx;
+    if (this.mmb) { const u = c.stage.zoom / innerHeight; this.pan(-dx * u, dy * u * 1.55); }
+    if (this.down === 0 && !c.mode && Math.hypot(e.clientX - this.sx, e.clientY - this.sy) > 6) c.box = { x0: this.sx, y0: this.sy, x1: e.clientX, y1: e.clientY };
+  }
+
+  private onUp(e: MouseEvent) {
+    const c = this.ctx; const b = e.button, fromMap = this.down === b; this.down = -1; clearTimeout(this.pressT); if (b === 1) { this.mmb = false; return; }
+    if (b !== 0 || !fromMap) { c.box = null; return; }
+    this.mx = e.clientX; this.my = e.clientY; this.updateHover();
+    const h = c.hover;
+    if (c.spectate) { const u = this.pickUnit(e.clientX, e.clientY); c.sel = new Set(u ? [u.id] : []); c.selB = !u && h.bld ? h.bld.id : null; c.box = null; return; }
+    if (c.mode === 'build' && c.buildType) {
+      if (this.rotated) { this.rotated = false; return; }
+      if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, rot: c.buildRot, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
+      return;
+    }
+    if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
+    if (c.mode === 'barrage' && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: 'barrage', x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
+    if (c.mode === 'carpet' && c.carpet) {
+      const s = c.carpet; let dx = h.x - s.x, dz = h.z - s.z; const l = Math.hypot(dx, dz);
+      if (l < 8) { const hq = c.client.buildings.find((x) => x.type === 'hq' && x.owner === c.me); dx = s.x - (hq?.cx ?? 0); dz = s.z - (hq?.cz ?? 0); }
+      const n = Math.hypot(dx, dz) || 1;
+      c.client.send({ c: 'power', pid: c.me, kind: 'carpet', x: s.x - dx / n * 45, z: s.z - dz / n * 45, x2: s.x + dx / n * 45, z2: s.z + dz / n * 45 }); c.mode = null; c.carpet = null; return;
+    }
+    if ((c.mode === 'markA' || c.mode === 'markD') && h.ok) { c.client.send({ c: 'marker', pid: c.me, kind: c.mode === 'markA' ? 'attack' : 'defend', x: h.x, z: h.z }); c.mode = null; return; }
+    if (c.debug.clickSpawn && h.ok) { c.client.send({ c: 'debug', op: 'spawn', pid: c.debug.spawnOwner, kind: c.debug.spawnKind, n: c.debug.spawnN, x: h.x, z: h.z }); return; }
+    const now = performance.now();
+    if (c.box) {
+      const { x0, y0, x1, y1 } = c.box, xa = Math.min(x0, x1), xb = Math.max(x0, x1), ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+      const picked = c.client.units.filter((u) => { if (u.owner !== c.me) return false; const p = c.stage.project(u.x, u.y, u.z, this.pr); return p.x >= xa && p.x <= xb && p.y >= ya && p.y <= yb; });
+      if (!e.shiftKey) c.sel.clear(); picked.forEach((u) => c.sel.add(u.id)); c.selB = null; c.box = null; if (picked.length) this.ack('select'); return;
+    }
+    const u = this.pickUnit(e.clientX, e.clientY);
+    if (u && u.owner === c.me) {
+      if (now - this.lastClick < 320) {
+        const same = c.client.units.filter((v) => v.owner === c.me && v.kind === u.kind && !v.garrison && this.onScreen(v));
+        c.sel = new Set(same.map((v) => v.id));
+      } else if (e.shiftKey) { c.sel.has(u.id) ? c.sel.delete(u.id) : c.sel.add(u.id); } else c.sel = new Set([u.id]);
+      c.selB = null; this.lastClick = now; this.ack('select'); return;
+    }
+    if (h.pt && c.sel.size && !h.bld && !(u && u.owner === c.me) && this.mine().length) { this.command(e.shiftKey); return; }
+    if (h.bld) {
+      const tun = h.bld.type === 'tunnel', gu = c.client.units.filter((v) => v.owner === c.me && (tun ? c.client.bById.get(v.garrison)?.type === 'tunnel' : v.garrison === h.bld!.id));
+      if (gu.length) c.sel = new Set(gu.map((v) => v.id)); else if (!e.shiftKey) c.sel.clear();
+      c.selB = h.bld.id; return;
+    }
+    if (!e.shiftKey) c.sel.clear(); c.selB = null;
+  }
+
+  private onScreen(u: ViewUnit) { const p = this.ctx.stage.project(u.x, u.y, u.z, this.pr); return p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight; }
+  // UI click/confirm when at least one of my units is selected.
+  private ack(what: 'select' | 'move' | 'attack') {
+    const c = this.ctx;
+    if ([...c.sel].some((id) => c.client.unitById.get(id)?.owner === c.me)) c.sfx.ack(what);
+  }
+  private ping(x: number, z: number, c: string) { this.ctx.pings.push({ x, z, t: performance.now(), c }); }
+
+  private command(shift: boolean) {
+    const c = this.ctx, ids = [...c.sel].filter((id) => c.client.unitById.get(id)?.owner === c.me), h = c.hover; if (!h.ok) return;
+    if (!ids.length) { const bid = this.rallyTarget(); if (bid !== undefined) { this.ping(h.x, h.z, '#7dd3ff'); c.client.send({ c: 'rally', pid: c.me, bid, x: h.x, z: h.z }); } return; }
+    const kind = (id: number) => c.client.unitById.get(id)?.kind;
+    const squads = ids.filter((id) => isInf(kind(id) ?? 'tank')), builders = ids.filter((id) => kind(id) === 'builder');
+    if (h.unit && h.unit.team !== this.myTeam()) { this.ping(h.unit.x, h.unit.z, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'u', tid: h.unit.id }); this.ack('attack'); return; }
+    if (h.bld) {
+      if (this.isEnemyB(h.bld)) { this.ping(h.bld.cx, h.bld.cz, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'b', tid: h.bld.id }); this.ack('attack'); return; }
+      if (h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: shift }); return; }
+      if (h.bld.type === 'tunnel' && h.bld.owner === c.me && h.bld.construct >= 1) { this.ping(h.bld.cx, h.bld.cz, '#d9b46a'); c.client.send({ c: 'garrison', ids, bid: h.bld.id }); return; }
+      if (h.bld.capacity > 0 && squads.length) { this.ping(h.bld.cx, h.bld.cz, '#5ad1ff'); c.client.send({ c: 'garrison', ids: squads, bid: h.bld.id }); return; }
+    }
+    const tx = h.pt ? h.pt.x : h.x, tz = h.pt ? h.pt.z : h.z;
+    this.ping(tx, tz, '#7dff9a'); c.client.send({ c: 'move', ids, x: tx, z: tz, attack: shift }); this.ack(shift ? 'attack' : 'move');
+  }
+
+  private cursorHint(): { text: string; col: string } | null {
+    const c = this.ctx, h = c.hover, units = this.mine(); if (!h.ok || c.mode || c.spectate) return null;
+    if (h.unit && h.unit.team !== this.myTeam()) return units.length ? { text: this.rangeNote(units, h.unit.x, h.unit.z, 'Attack'), col: '#ff6b5a' } : null;
+    if (h.bld && this.isEnemyB(h.bld)) return units.length ? { text: this.rangeNote(units, h.bld.cx, h.bld.cz, 'Attack building'), col: '#ff6b5a' } : null;
+    if (!units.length) return this.rallyTarget() !== undefined ? { text: 'Set rally point', col: '#7dd3ff' } : h.pt ? this.pointLabel(h.pt) : null;
+    if (h.bld && h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && units.some((u) => u.kind === 'builder')) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
+    if (h.bld?.type === 'tunnel' && h.bld.owner === c.me) return { text: `Enter tunnels ${h.bld.garrison}/${h.bld.capacity}`, col: '#d9b46a' };
+    if (h.bld && h.bld.capacity > 0 && units.some((u) => isInf(u.kind))) return { text: `Garrison ${h.bld.garrison}/${h.bld.capacity} · +range, cover`, col: '#5ad1ff' };
+    if (h.pt) return this.pointLabel(h.pt);
+    return { text: 'Move', col: '#7dff9a' };
+  }
+
+  private pointLabel(p: ViewPoint) {
+    const c = this.ctx, mine = p.owner >= 0 && c.client.players[p.ownerPlayer]?.id === c.me;
+    if (p.kind === 'supply') return { text: `Resource depot · $${Math.round(p.stock)} left`, col: '#ffd072' };
+    return { text: mine ? `${p.kind} · yours (+$${c.cfg.points[p.kind as 'rig'].income}/s)` : `Capture ${p.kind} (+$${c.cfg.points[p.kind as 'rig'].income}/s)`, col: mine ? '#7dff9a' : '#ffd072' };
+  }
+
+  private rangeNote(units: ViewUnit[], x: number, z: number, verb: string) {
+    const c = this.ctx, armed = units.filter((u) => unitDef(c, u.kind, u.owner).dmg > 0); if (!armed.length) return verb;
+    const inR = armed.filter((u) => Math.hypot(u.x - x, u.z - z) <= unitDef(c, u.kind, u.owner).range).length;
+    return inR === armed.length ? `${verb} · in range` : inR ? `${verb} · ${inR}/${armed.length} in range` : `${verb} · move closer`;
+  }
+
+  private pan(rx: number, fz: number) {
+    const s = this.ctx.stage, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+    s.target.x = Math.min(this.ctx.client.size, Math.max(0, s.target.x + cs * rx - sn * fz)); s.target.z = Math.min(this.ctx.client.size, Math.max(0, s.target.z - sn * rx - cs * fz));
+  }
+
+  update(dt: number) {
+    const s = this.ctx.stage, k = this.keys; let rx = 0, fz = 0;
+    if (k.has('arrowleft')) rx -= 1; if (k.has('arrowright')) rx += 1; if (k.has('arrowup')) fz += 1; if (k.has('arrowdown')) fz -= 1;
+    if (k.has('w')) fz += 1; if (k.has('d')) rx += 1; if (k.has('s') && !this.ctx.sel.size) fz -= 1;
+    if (k.has('a') && this.ctx.mode !== 'attackMove' && this.ctx.sel.size === 0) rx -= 1;
+    if (this.focused && this.mx >= 0) {
+      const m = 5; if (this.mx <= m) rx -= 1; if (this.mx >= innerWidth - m) rx += 1; if (this.my <= m) fz += 1; if (this.my >= innerHeight - m) fz -= 1;
+    }
+    if (rx || fz) {
+      const sp = s.zoom * 0.9 * dt * (k.has('shift') ? 2 : 1), sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+      s.target.x += (cs * rx - sn * fz) * sp; s.target.z += (-sn * rx - cs * fz) * sp;
+      s.target.x = Math.min(this.ctx.client.size, Math.max(0, s.target.x)); s.target.z = Math.min(this.ctx.client.size, Math.max(0, s.target.z));
+    }
+    this.updateHover();
+    const c = this.ctx; const ch = this.cursorHint(); c.cursor = ch && { ...ch, x: this.mx, y: this.my };
+    if (c.mode === 'build' && c.buildType && c.hover.ok) { const d = c.cfg.buildings[c.buildType]; c.ghost = checkPlacement(c.client.placeEnv(c.cfg), c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.hover.x, c.hover.z); }
+    c.hint = c.mode === 'build' ? (c.ghost && !c.ghost.ok ? c.ghost.reason : 'Place building: click · hold to rotate · Shift keeps placing · Esc cancel') :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+      c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : '';
+  }
+}
