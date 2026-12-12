@@ -277,7 +277,7 @@ export class World {
 
   // ---- step ----
   step(dt: number) {
-    this.time += dt; this.tickN++;
+    this.time += dt; this.tickN++; this.nav.budget = 2;
     this.hash.clear();
     for (const u of this.units) if (u.alive && !u.garrison) this.hash.add(u);
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].at <= this.time) { const f = this.pending[i].fn; this.pending.splice(i, 1); f(); }
@@ -293,6 +293,7 @@ export class World {
     for (let i = this.units.length - 1; i >= 0; i--) if (!this.units[i].alive) { this.units[i] = this.units[this.units.length - 1]; this.units.pop(); }
     for (const u of this.wrecks) u.wreckT += dt;
     if (this.navDirty && this.time - this.navAt > 1.5) { this.navDirty = false; this.navAt = this.time; this.nav.rebuild(); }
+    this.nav.budget = Infinity;
     if ((this.victT -= dt) <= 0) { this.victT = 1; this.checkVictory(); }
   }
 

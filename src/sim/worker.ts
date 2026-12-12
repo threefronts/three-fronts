@@ -124,11 +124,11 @@ function loop() {
   if (w && !paused) {
     acc += Math.min(250, now - last) * speed;
     let n = 0;
-    while (acc >= DT * 1000 && n < 10) {
+    while (acc >= DT * 1000 && performance.now() - now < 24) {
       const t0 = performance.now(); w.step(DT); const ms = performance.now() - t0;
       stepMsAvg += (ms - stepMsAvg) * 0.05; acc -= DT * 1000; n++; steps++;
     }
-    if (n === 10) acc = 0;
+    acc = Math.min(acc, 400);
     if (n > 0 && now - lastPost >= 30) {
       lastPost = now;
       if (now - stepsT > 1000) { sps = steps * 1000 / (now - stepsT); steps = 0; stepsT = now; }

@@ -2,6 +2,7 @@ import type { Terrain } from './terrain';
 
 export const CELL = 2;
 export type NavClass = 0 | 1;
+export const STALE = 5;
 
 export interface Field { dist: Float32Array; version: number; cls: NavClass; tx: number; tz: number }
 
@@ -31,6 +32,7 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 export class NavGrid {
   nc: number; blocked: [Uint8Array, Uint8Array]; slope: Float32Array; bld: Int32Array; top: Float32Array;
   version = 1;
+  budget = Infinity;
   cache = new Map<string, Field>(); private heap = new Heap();
   constructor(private terrain: Terrain, private maxSlope: [number, number]) {
     const nc = this.nc = terrain.size / CELL;
@@ -48,7 +50,7 @@ export class NavGrid {
       const b = this.bld[k] >= 0;
       for (let c = 0; c < 2; c++) this.blocked[c][k] = wet || edge || b || s > this.maxSlope[c] ? 1 : 0;
     }
-    this.version++; this.cache.clear();
+    this.version++;
   }
 
   cellOf(x: number) { return Math.max(0, Math.min(this.nc - 1, (x / CELL) | 0)); }
@@ -66,11 +68,13 @@ export class NavGrid {
     return null;
   }
 
-  field(cls: NavClass, wx: number, wz: number): Field | null {
-    const key = `${cls}:${this.cellOf(wx)},${this.cellOf(wz)}`;
+  field(cls: NavClass, wx: number, wz: number, share = false): Field | null {
+    const cx = this.cellOf(wx), cz = this.cellOf(wz), key = share ? `s${cls}:${cx >> 2},${cz >> 2}` : `${cls}:${cx},${cz}`;
     const hit = this.cache.get(key);
-    if (hit) return hit;
-    const goal = this.nearestOpen(cls, this.cellOf(wx), this.cellOf(wz));
+    if (hit && this.version - hit.version <= STALE) return hit;
+    if (this.budget <= 0) return hit ?? null;
+    this.budget--;
+    const goal = this.nearestOpen(cls, cx, cz);
     if (!goal) return null;
     const NC = this.nc, dist = new Float32Array(NC * NC).fill(Infinity), bl = this.blocked[cls], heap = this.heap; heap.size = 0;
     const g = goal[1] * NC + goal[0]; dist[g] = 0; heap.push(0, g);
@@ -87,7 +91,7 @@ export class NavGrid {
       }
     }
     const f: Field = { dist, version: this.version, cls, tx: goal[0], tz: goal[1] };
-    if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value!);
+    if (this.cache.size > 96) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, f);
     return f;
   }

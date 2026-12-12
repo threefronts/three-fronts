@@ -3,7 +3,7 @@ import { isInf } from './config';
 import { damaged, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
-import type { NavClass } from './nav';
+import { STALE, type NavClass } from './nav';
 import type { World } from './world';
 
 const tmp = { x: 0, z: 0 };
@@ -120,7 +120,7 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
   if (o.type !== 'attack' && dd < 1.1) { if (o.type !== 'attackMove' || !u.target) o.type = 'idle'; return; }
   if (ground && useField && dd > 5) {
     let f = o.field;
-    if (!f || w.nav.version - f.version > 2 || ((o.type === 'attack' || o.type === 'harvest') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 10)) f = o.field = w.nav.field(cls, gx, gz);
+    if (!f || w.nav.version - f.version > STALE || ((o.type === 'attack' || o.type === 'harvest') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 14)) f = o.field = w.nav.field(cls, gx, gz, dd > 40);
     if (f && w.nav.step(f, u.x, u.z, tmp)) { gx = tmp.x; gz = tmp.z; }
   }
   const dx = gx - u.x, dz = gz - u.z, want = Math.atan2(dz, dx), diff = angDiff(u.heading, want);
