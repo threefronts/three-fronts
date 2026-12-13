@@ -71,7 +71,7 @@ export class Controls {
     if (!down) return;
     if (c.menuOpen) { if (k === 'escape') c.menu(false); return; }
     if (c.spectate) { if (k === 'q') c.stage.yawGoal += Math.PI / 2; if (k === 'e') c.stage.yawGoal -= Math.PI / 2; if (k === 'escape') c.menu(true); return; }
-    if (e.ctrlKey && k === 'a') { e.preventDefault(); c.sel = new Set(c.client.units.filter((u) => u.owner === c.me).map((u) => u.id)); c.selB = null; return; }
+    if (e.ctrlKey && k === 'a') { e.preventDefault(); c.sel = new Set(c.client.units.filter((u) => u.owner === c.me && !u.garrison).map((u) => u.id)); c.selB = null; return; }
     const gn = /^Digit(\d)$/.exec(e.code)?.[1];
     if (gn !== undefined && !e.metaKey && (e.ctrlKey || e.altKey)) { e.preventDefault(); this.group(+gn, e.ctrlKey); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -155,7 +155,7 @@ export class Controls {
     const now = performance.now();
     if (c.box) {
       const { x0, y0, x1, y1 } = c.box, xa = Math.min(x0, x1), xb = Math.max(x0, x1), ya = Math.min(y0, y1), yb = Math.max(y0, y1);
-      const picked = c.client.units.filter((u) => { if (u.owner !== c.me) return false; const p = c.stage.project(u.x, u.y, u.z, this.pr); return p.x >= xa && p.x <= xb && p.y >= ya && p.y <= yb; });
+      const picked = c.client.units.filter((u) => { if (u.owner !== c.me || u.garrison) return false; const p = c.stage.project(u.x, u.y, u.z, this.pr); return p.x >= xa && p.x <= xb && p.y >= ya && p.y <= yb; });
       if (!e.shiftKey) c.sel.clear(); picked.forEach((u) => c.sel.add(u.id)); c.selB = null; c.box = null; if (picked.length) this.ack('select'); return;
     }
     const u = this.pickUnit(e.clientX, e.clientY);
@@ -168,8 +168,7 @@ export class Controls {
     }
     if (h.pt && c.sel.size && !h.bld && !(u && u.owner === c.me) && this.mine().length) { this.command(e.shiftKey); return; }
     if (h.bld) {
-      const tun = h.bld.type === 'tunnel', gu = c.client.units.filter((v) => v.owner === c.me && (tun ? c.client.bById.get(v.garrison)?.type === 'tunnel' : v.garrison === h.bld!.id));
-      if (gu.length) c.sel = new Set(gu.map((v) => v.id)); else if (!e.shiftKey) c.sel.clear();
+      if (!e.shiftKey) c.sel.clear();
       c.selB = h.bld.id; return;
     }
     if (!e.shiftKey) c.sel.clear(); c.selB = null;

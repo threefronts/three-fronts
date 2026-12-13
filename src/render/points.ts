@@ -132,7 +132,7 @@ export class Puffs {
 type Mk = { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; n: number };
 export class PointView {
   private M: Record<string, Mk> = {}; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private s = new THREE.Vector3(1, 1, 1);
-  private emit: number[] = []; private sig = '';
+  private emit: number[] = []; private sig = ''; private own = new Map<number, { k: string; at: number }>();
   constructor(scene: THREE.Scene) {
     const mat = withFog(propMaterial());
     const mk = (name: string, g: THREE.BufferGeometry, cap: number) => {
@@ -149,12 +149,23 @@ export class PointView {
     const t = M.team.array as Float32Array, o = M.n * 4; t[o] = r; t[o + 1] = g; t[o + 2] = b; t[o + 3] = a; M.n++;
   }
   emitters() { return this.emit; }
-  update(now: number, points: ViewPoint[], color: (p: ViewPoint) => [number, number, number]): boolean {
+  // color: owner's colour; capColor: colour of the team currently capturing (shown blinking while the capture is in progress).
+  update(now: number, points: ViewPoint[], color: (p: ViewPoint) => [number, number, number], capColor: (p: ViewPoint) => [number, number, number]): boolean {
     for (const k in this.M) this.M[k].n = 0;
     const t = now / 1000; let sig = '';
     for (const p of points) {
-      const [r, g, b] = color(p), x = p.x, y = p.baseY, z = p.z, h = (p.id * 0.37) % 1;
+      let [r, g, b] = color(p); const x = p.x, y = p.baseY, z = p.z, h = (p.id * 0.37) % 1;
       sig += p.kind[0];
+      if (p.kind !== 'supply') {
+        const k = `${p.owner}:${p.ownerPlayer}`, o = this.own.get(p.id);
+        if (!o) this.own.set(p.id, { k, at: -1e9 }); else if (o.k !== k) { o.k = k; o.at = now; }
+        const age = (now - (o?.at ?? -1e9)) / 1000;
+        if (age < 3) { const f = 1 - age / 3, k2 = 1 + 2.6 * f * (0.5 + 0.5 * Math.sin(age * 18)); r *= k2; g *= k2; b *= k2; }
+        else if (p.prog > 0.02 && p.capTeam >= 0) {
+          const [cr, cg, cb] = capColor(p), w = 0.5 + 0.5 * Math.sin(t * (6 + 14 * p.prog)), k2 = 1 + 1.2 * w;
+          r = (r + (cr - r) * w) * k2; g = (g + (cg - g) * w) * k2; b = (b + (cb - b) * w) * k2;
+        }
+      }
       if (p.kind === 'rig') {
         this.put('rig', x, y, z, 0, 0, r, g, b);
         const ph = t * Math.PI + h * 6.28;

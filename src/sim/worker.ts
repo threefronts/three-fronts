@@ -113,6 +113,9 @@ function fogGrid(world: World) {
 
 function ids(world: World, list: number[]) { const set = new Set(list); return world.units.filter((u) => set.has(u.id) && u.alive); }
 
+// Garrisoned and carried units leave only through an explicit unload, never as a side effect of a group order.
+const free = (world: World, list: number[]) => ids(world, list).filter((u) => !u.garrison && !u.ride);
+
 function handle(c: Cmd) {
   if (c.c === 'init') return init(c);
   if (c.c === 'load') return load(c.data);
@@ -122,8 +125,8 @@ function handle(c: Cmd) {
     case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot); break;
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && b.owner === us[0].owner) w.orderBuild(us, b); break; }
-    case 'move': w.orderMove(ids(w, c.ids), c.x, c.z, c.attack); break;
-    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(ids(w, c.ids), t); break; }
+    case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack); break;
+    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(free(w, c.ids), t); break; }
     case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
     case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;

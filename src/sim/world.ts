@@ -461,6 +461,8 @@ export class World {
         if (p.capTeam !== team) { p.prog -= r; if (p.prog <= 0) { p.prog = 0; p.capTeam = team; } }
         else { p.prog += r; if (p.prog >= 1) {
           p.owner = team; p.prog = 0; p.ownerPlayer = this.units.find((u) => u.team === team && u.owner >= 0 && Math.hypot(u.x - p.x, u.z - p.z) < def.radius)?.owner ?? first;
+          const pl = this.players[p.ownerPlayer], bonus = p.claimed || !pl ? 0 : def.bonus; p.claimed = true;
+          if (bonus) { pl.money += bonus; if (pl.human) this.say(pl.id, `+$${bonus} first-capture bonus`); }
           this.emit({ t: 'captured', x: p.x, z: p.z, team });
         } }
       } else if (present.size === 0 && p.prog > 0) p.prog = Math.max(0, p.prog - rate * 0.3);

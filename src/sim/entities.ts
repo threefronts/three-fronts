@@ -53,7 +53,7 @@ export class Building {
 }
 
 export class CapturePoint {
-  id = uid++; owner = -1; ownerPlayer = -1; capTeam = -1; prog = 0; baseY = 0; stock = 0; maxStock = 0;
+  id = uid++; owner = -1; ownerPlayer = -1; capTeam = -1; prog = 0; baseY = 0; stock = 0; maxStock = 0; claimed = false;
   constructor(public kind: PointKind, public x: number, public z: number) {}
 }
 

@@ -35,7 +35,7 @@ export const KEYBINDS: [string, string, string?][] = [
   ['LMB', 'select · drag to box · double-click same type'], ['Shift+LMB', 'add / remove from selection'], ['RMB', 'move · attack · garrison · board · capture'], ['Shift+RMB', 'attack-move there'], ['RMB', 'rally point (building selected)'],
   ['A', 'attack-move'], ['S', 'stop'], ['D', 'deploy / pack up howitzers'], ['Ctrl+A', 'select all units'], ['H / Space', 'jump to HQ'], ['I', 'next idle builder'],
   ['W A S D / Arrows', 'pan camera (Shift: fast)'], ['Wheel · MMB', 'zoom · drag to pan'], ['Q / E', 'rotate camera'],
-  ['1-4 · G J K O · B V', 'train units'], ['Shift+H', 'train hero (HQ)'], ['5-0', 'construct base buildings'], ['C M F L Y', 'radar · drop · AA · artillery · market'], ['N · U', 'tunnel · unload tunnels', 'militia'], ['Shift+J · Shift+M', 'troop carrier (factory) · medic (barracks)'], ['U', 'unload carrier / garrison (moving carrier: on arrival)'],
+  ['1-4 · G J K O · B V', 'train units'], ['Shift+H', 'train hero (HQ)'], ['5-0', 'construct base buildings'], ['C M F L Y', 'radar · drop · AA · artillery · market'], ['N · U', 'tunnel · unload tunnels', 'militia'], ['Shift+J · Shift+M', 'troop carrier (factory) · medic (barracks)'], ['U', 'evacuate garrison / carrier (moving carrier: on arrival)'],
   ['R · T', 'barrage · carpet bomb'], ['Z / X', 'ping attack / defend'], ['Ctrl+1-9', 'set control group'], ['Alt+1-9', 'recall group (twice: center)'],
   ['P', 'pause'], ['F5 / F9', 'quicksave / quickload'], ['Esc', 'cancel · pause menu'], ['F2', 'debug panel'],
 ];

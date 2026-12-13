@@ -148,11 +148,14 @@ export function showLobby(): Promise<LobbyResult | null> {
   render();
 
   return new Promise((res) => {
-    $('back').onclick = () => res(null);
+    const back = (e: KeyboardEvent) => { if (e.key === 'Escape' && !modal.classList.contains('on') && !document.getElementById('slots')) done(null); };
+    const done = (r: LobbyResult | null) => { removeEventListener('keydown', back); res(r); };
+    addEventListener('keydown', back);
+    $('back').onclick = () => done(null);
     $('go').onclick = () => {
       if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { $('go').textContent = 'NEED AT LEAST TWO TEAMS'; setTimeout(() => ($('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
-      res({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
+      done({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
     };
   });
 }

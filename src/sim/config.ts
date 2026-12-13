@@ -127,10 +127,10 @@ export const DEFAULT_BALANCE = {
   transport: { capacity: 5, port: 0.15, ejectDmg: 0.5 },
   hero: { respawn: 60, rebuildCost: 0.75, xp: 2 },
   points: {
-    rig: { income: 5, radius: 9, captureTime: 20 },
-    supply: { income: 0, radius: 8, captureTime: 1e9 },
-    plant: { income: 4, radius: 9, captureTime: 12 },
-  } as Record<PointKind, { income: number; radius: number; captureTime: number }>,
+    rig: { income: 5, radius: 9, captureTime: 20, bonus: 300 },
+    supply: { income: 0, radius: 8, captureTime: 1e9, bonus: 0 },
+    plant: { income: 4, radius: 9, captureTime: 12, bonus: 150 },
+  } as Record<PointKind, { income: number; radius: number; captureTime: number; bonus: number }>,
   powers: {
     barrage: { cost: 500, cooldown: 70, shells: 14, duration: 9, radius: 16, dmg: 90, splash: 6, delay: 3.5 },
     carpet: { cost: 550, cooldown: 100, length: 90, bombs: 22, speed: 38, dmg: 160, splash: 8, delay: 4 },

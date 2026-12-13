@@ -215,12 +215,12 @@ export class Fx {
         this.puffs(this.smoke, 10, ev.x, ev.y + 2, ev.z, { sp: 2, up: 5, life: [4, 9], s0: r * 0.6, s1: r * 2.0, c0: [0.09, 0.09, 0.09, 0.5], c1: [0.25, 0.24, 0.23, 0], jit: r });
         const d = Math.hypot(ev.x - cam.x, ev.z - cam.z); this.stage.shake = Math.max(this.stage.shake, 0.9 / (1 + d / 40)); break;
       }
-      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); break;
+      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.bulletImpact(ev.x1, ev.y1, ev.z1); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); break;
       case 'muzzle': {
         if (ev.w === 'cannon' || ev.w === 'shell') FLASH.push(ev.x, ev.y, ev.z, ev.w === 'shell' ? 9 : 7, [1, 0.75, 0.4], 1.1);
         const w = ev.w, ch = Math.cos(ev.h), sh = Math.sin(ev.h), L = w === 'shell' ? 4.6 : w === 'cannon' ? 4.2 : w === 'rocket' ? 1.4 : 0.9;
         const x = ev.x + ch * L, z = ev.z + sh * L, y = ev.y;
-        if (w === 'rifle') { this.glow.spawn(x, y, z, ch * 2, 0, sh * 2, 0.06, 0.7, 0.15, [1, 0.85, 0.5, 1], [1, 0.4, 0.1, 0]); break; }
+        if (w === 'rifle') { this.rifleFlash(ev.x, ev.y, ev.z, x, y, z, ch, sh); break; }
         const k = w === 'shell' ? 1.5 : w === 'cannon' ? 1 : 0.6;
         this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 2.8 * k, 1.2 * k, [1, 0.95, 0.75, 1], [1, 0.5, 0.15, 0]);
         for (let i = 1; i <= 3; i++) this.glow.spawn(x + ch * i * 0.5 * k, y, z + sh * i * 0.5 * k, ch * 6 * k, 0, sh * 6 * k, 0.1, (1.6 - i * 0.3) * k, 0.3, [1, 0.7, 0.3, 0.9], [1, 0.3, 0.05, 0]);
@@ -280,6 +280,13 @@ export class Fx {
           this.addRing(ev.x, gy + 0.1, ev.z, R / 3.6, col, 0.9, 0.22);
         }
         if (ev.t !== 'reveal') for (let i = 0; i < 40; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * R, x = ev.x + Math.cos(a) * d, z = ev.z + Math.sin(a) * d; this.glow.spawn(x, this.client.terrain.heightAt(x, z) + 0.5, z, 0, 2.5 + Math.random() * 3, 0, 0.8 + Math.random() * 0.8, 0.5, 0.15, c0, c1, 0.98); }
+        break;
+      }
+      case 'captured': {
+        const pl = this.client.players.find((q) => q.team === ev.team), col = pl ? pl.color : 0xffffff, cr = (col >> 16 & 255) / 255, cg = (col >> 8 & 255) / 255, cb = (col & 255) / 255, y = this.client.terrain.heightAt(ev.x, ev.z);
+        this.glow.spawn(ev.x, y + 1.5, ev.z, 0, 0, 0, 1.1, 4, 26, [cr, cg, cb, 0.75], [cr, cg, cb, 0]);
+        this.glow.spawn(ev.x, y + 0.4, ev.z, 0, 0, 0, 0.7, 2, 14, [1, 1, 1, 0.6], [cr, cg, cb, 0]);
+        for (let k = 0, a0 = Math.random(); k < 14; k++) { const a = (k + a0) / 14 * 6.283; this.glow.spawn(ev.x, y + 1, ev.z, Math.cos(a) * 9, 7 + (k % 3) * 2, Math.sin(a) * 9, 0.9, 1.1, 0.3, [cr, cg, cb, 1], [cr, cg, cb, 0]); }
         break;
       }
       case 'tunnel': this.puffs(this.smoke, 10, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.4, ev.z, { sp: 5, up: 1, life: [1, 2.2], s0: 1.4, s1: 4, c0: [0.55, 0.46, 0.32, 0.5], c1: [0.55, 0.46, 0.32, 0], flat: true }); break;
@@ -414,12 +421,27 @@ export class Fx {
     if (dirty) { const a = this.debris.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(lo * 16, (hi - lo + 1) * 16); a.needsUpdate = true; }
   }
 
+  private heat = new Map<number, { n: number; t: number }>();
+  private rifleFlash(ox: number, oy: number, oz: number, x: number, y: number, z: number, ch: number, sh: number) {
+    this.glow.spawn(x, y, z, 0, 0, 0, 0.08, 1.5, 0.4, [1, 0.95, 0.7, 1], [1, 0.5, 0.12, 0]);
+    this.glow.spawn(x + ch * 0.5, y, z + sh * 0.5, ch * 5, 0, sh * 5, 0.07, 0.9, 0.2, [1, 0.8, 0.4, 0.9], [1, 0.35, 0.05, 0]);
+    if (Math.random() < 0.35) FLASH.push(x, y, z, 3.5, [1, 0.8, 0.45], 0.7);
+    const now = performance.now() / 1000, key = Math.floor(ox / 1.5) * 4096 + Math.floor(oz / 1.5), e = this.heat.get(key) ?? { n: 0, t: now };
+    e.n = Math.min(12, Math.max(0, e.n - (now - e.t) * 1.2) + 1); e.t = now; this.heat.set(key, e);
+    if (this.heat.size > 400) for (const [k, v] of this.heat) if (now - v.t > 6) this.heat.delete(k);
+    if (e.n > 3 && Math.random() < 0.4 + e.n * 0.04) this.smoke.spawn(x, y + 0.1, z, ch * 0.4 + (Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.4, sh * 0.4 + (Math.random() - 0.5) * 0.4, 1.6 + e.n * 0.15, 0.35, 1.1 + e.n * 0.08, [0.62, 0.6, 0.57, 0.38], [0.65, 0.63, 0.6, 0], 0.95);
+  }
+  private bulletImpact(x: number, y: number, z: number) {
+    this.glow.spawn(x, y, z, 0, 0, 0, 0.09, 0.9, 0.2, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
+    if (Math.random() < 0.5) { const dc = this.dustC; this.puffs(this.smoke, 1, x, y + 0.1, z, { sp: 1, up: 0.8, life: [0.4, 0.8], s0: 0.3, s1: 1.0, c0: [dc[0], dc[1], dc[2], 0.4], c1: [dc[0], dc[1], dc[2], 0] }); }
+  }
+
   private updateTracers(dt: number) {
     const A = this.trA, B = this.trB; let n = 0;
     for (let i = this.tr.length - 1; i >= 0; i--) {
       const t = this.tr[i]; t.t += dt; const k = t.t / 0.11; if (k >= 1.15) { this.tr.splice(i, 1); continue; }
       if (n >= TR_CAP) continue;
-      const h = Math.min(1, k), tail = Math.max(0, h - Math.min(0.5, 2.6 / Math.max(1, Math.hypot(t.x1 - t.x0, t.y1 - t.y0, t.z1 - t.z0)))), fade = 1 - Math.max(0, (k - 0.8) / 0.35), hx = t.x0 + (t.x1 - t.x0) * h, hy = t.y0 + (t.y1 - t.y0) * h, hz = t.z0 + (t.z1 - t.z0) * h;
+      const h = Math.min(1, k), tail = Math.max(0, h - Math.min(0.5, 4.2 / Math.max(1, Math.hypot(t.x1 - t.x0, t.y1 - t.y0, t.z1 - t.z0)))), fade = 1 - Math.max(0, (k - 0.8) / 0.35), hx = t.x0 + (t.x1 - t.x0) * h, hy = t.y0 + (t.y1 - t.y0) * h, hz = t.z0 + (t.z1 - t.z0) * h;
       A[n * 4] = t.x0 + (t.x1 - t.x0) * tail; A[n * 4 + 1] = t.y0 + (t.y1 - t.y0) * tail; A[n * 4 + 2] = t.z0 + (t.z1 - t.z0) * tail; A[n * 4 + 3] = fade;
       B[n * 3] = hx; B[n * 3 + 1] = hy; B[n * 3 + 2] = hz;
       if (k < 0.9) this.glow.spawn(hx, hy, hz, 0, 0, 0, 0.07, 0.6, 0.2, HEAD0, HEAD1);

@@ -62,10 +62,21 @@ export function baseSupply(def: MapDef, i: number): [number, number] {
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
 }
 export const getMap = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[1];
-export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden);
+export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden).sort((a, b) => a.maxPlayers - b.maxPlayers);
 export const BACKDROP = 'ford';
 
 const BASE_FLAT = [46, 80];
+// Thermal erosion: material slides down any neighbour step steeper than the talus slope, so hills round off the way real slopes do.
+function relax(t: Terrain, talus: number, iters: number) {
+  const N = t.n, h = t.h;
+  for (let it = 0; it < iters; it++) for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+    const k = j * N + i;
+    for (const n of [k + 1, k + N]) {
+      const d = h[k] - h[n], ex = Math.abs(d) - talus;
+      if (ex > 0) { const m = ex * 0.4 * Math.sign(d); h[k] -= m; h[n] += m; }
+    }
+  }
+}
 export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water = 2.4): Terrain {
   const t = new Terrain(def.size, water), S = def.size, N = t.n;
   const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm, can = makeNoise(seed + 5).fbm;
@@ -80,11 +91,11 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = i, z = j, keep = dry(x, z); let h: number;
     if (def.biome === 'temperate') {
-      h = 11 + fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 45 + 9, z / 45 + 3, 3)) * 6;
+      h = 11 + fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 60 + 9, z / 60 + 3, 3)) * 4;
       const l = lake(x / 60 + 31, z / 60 + 17, 3); if (l > 0.12) h -= (l - 0.12) * 40 * (1 - keep);
     } else if (def.biome === 'desert') {
-      const m = fbm(x / 80 + 11, z / 80 + 5, 3), mesa = smooth(0.04, 0.17, m);
-      h = 8 + fbm(x / 130, z / 130, 4) * 7 + mesa * 11 * (1 - keep * 0.9) + Math.sin(x * 0.45 + z * 0.3 + fbm(x / 20, z / 20, 2) * 9) * 0.3;
+      const m = fbm(x / 80 + 11, z / 80 + 5, 3), mesa = smooth(-0.02, 0.3, m);
+      h = 8 + fbm(x / 130, z / 130, 4) * 7 + mesa * 9 * (1 - keep * 0.9) + Math.sin(x * 0.45 + z * 0.3 + fbm(x / 20, z / 20, 2) * 9) * 0.3;
       h -= (1 - smooth(0, 0.07, Math.abs(can(x / 100 + 40, z / 100 + 2, 3)))) * 5 * (1 - keep);
       const l = lake(x / 38 + 31, z / 38 + 17, 3); if (l > 0.3) h -= (l - 0.3) * 60 * (1 - keep);
     } else { h = 7 + fbm(x / 90, z / 90, 3) * 2.2; if (plan) h = carveRiver(plan, x, z, h); }
@@ -93,6 +104,11 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     h += (1 - smooth(0, 10, edge)) * (def.biome === 'urban' ? 3 : 7);
     for (const [bx, bz] of bases) h += (7 - h) * (1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.hypot(x - bx, z - bz)));
     t.h[j * N + i] = h;
+  }
+  if (def.biome !== 'urban') {
+    relax(t, def.plateaus ? 0.6 : def.biome === 'desert' ? 0.55 : 0.32, 50);
+    const micro = makeNoise(seed + 303).fbm;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t.h[j * N + i] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dry(i, j));
   }
   for (const [, px, pz] of flats) {
     const base = Math.max(t.heightAt(px, pz), t.waterLevel + 0.6);

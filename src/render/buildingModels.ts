@@ -319,3 +319,18 @@ export const propDropPad = () => {
   parts.push({ g: box(0.5, 0.2, 0.5, 3.0, 0.1, -3.0), color: DARK }, { g: cyl(0.06, 1.8, 3.0, 1.0, -3.0, 'y', 8), color: DARK }, { g: new THREE.SphereGeometry(0.18, 10, 8).translate(3.0, 1.95, -3.0), color: 0xffb02a, mask: 3 });
   return finish(parts);
 };
+
+export const propTent = () => finish([
+  { g: X([[-1.15, 0], [1.15, 0], [0, 1.55]], 2.6), color: 0x6b7050 }, { g: X([[-0.2, 0.05], [0.2, 0.05], [0, 0.9]], 2.64, 0, 0, 0), color: 0x24261c },
+  { g: box(0.08, 0.06, 2.7, 0, 1.55, 0), color: 0xffffff, mask: 1 }, { g: cyl(0.03, 1.9, 0, 0.95, 1.4, 'y', 5), color: DARK }, { g: cyl(0.03, 1.9, 0, 0.95, -1.4, 'y', 5), color: DARK },
+]);
+export const propBarrels = () => finish([
+  { g: cyl(0.32, 0.9, 0, 0.45, 0, 'y', 10), color: 0x3a5a7a }, { g: cyl(0.34, 0.08, 0, 0.7, 0, 'y', 10), color: 0x2a4258 },
+  { g: cyl(0.32, 0.9, 0.7, 0.45, 0.15, 'y', 10), color: 0x7a3a2a }, { g: cyl(0.34, 0.08, 0.7, 0.7, 0.15, 'y', 10), color: 0x582a1e },
+  { g: cyl(0.32, 0.9, 0.3, 0.45, -0.7, 'y', 10), color: 0x5a6a3a }, { g: cyl(0.32, 0.9, 0.55, 0.32, 0.8, 'y', 10).rotateX(0), color: 0x6a6a64 },
+]);
+export const propCrates = () => finish([
+  { g: box(1.1, 0.9, 1.1, 0, 0.45, 0), color: 0x8a6a3e }, { g: box(1.14, 0.1, 1.14, 0, 0.9, 0), color: 0x6a4e2a },
+  { g: box(0.9, 0.8, 0.9, 1.05, 0.4, 0.2, 0), color: 0x6a7a4a }, { g: box(0.84, 0.7, 0.84, 0.25, 1.25, 0.1), color: 0x7a5a30 },
+  { g: box(0.08, 0.5, 0.92, 1.05, 0.5, 0.66), color: 0xffffff, mask: 1 },
+]);

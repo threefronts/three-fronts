@@ -74,11 +74,11 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 .hp { display:block; height:5px; background:rgba(0,0,0,.5); border:1px solid var(--line); } .hp i { display:block; height:100%; background:linear-gradient(90deg,#3fcf6a,#9df0b0); }
 #sel .sell { margin-top:8px; width:100%; padding:6px 8px; border:1px solid rgba(255,120,100,.45); background:rgba(255,90,70,.1); color:#ffb0a2; font:inherit; font-weight:700; letter-spacing:.1em; text-transform:uppercase; font-size:11px; cursor:pointer; pointer-events:auto; } #sel .sell:hover { background:rgba(255,90,70,.25); }
 #sel .slots { display:flex; flex-wrap:wrap; gap:3px; margin:5px 0 2px; }
-#sel .slots i { position:relative; width:25px; height:27px; border:1px solid var(--line2); background:rgba(0,0,0,.4); pointer-events:auto; cursor:pointer; }
+#sel .slots i { position:relative; width:38px; height:40px; border:1px solid var(--line2); background:rgba(0,0,0,.4); pointer-events:auto; cursor:pointer; }
 #sel .slots i:hover { border-color:var(--acc); background:rgba(255,255,255,.06); } #sel .slots i > * { pointer-events:none; }
-#sel .slots svg { display:block; width:19px; height:19px; margin:1px auto 0; color:var(--acc2); }
-#sel .slots b { position:absolute; left:1px; bottom:1px; height:3px; background:linear-gradient(90deg,#3fcf6a,#9df0b0); }
-#sel .slots em { position:absolute; top:-2px; right:1px; font:900 8px/1 var(--font); color:#ffd34d; font-style:normal; }
+#sel .slots svg { display:block; width:28px; height:28px; margin:3px auto 0; color:var(--acc2); }
+#sel .slots b { position:absolute; left:1px; bottom:1px; max-width:calc(100% - 2px); height:3px; background:linear-gradient(90deg,#3fcf6a,#9df0b0); }
+#sel .slots em { position:absolute; top:1px; right:3px; font:900 11px/1 var(--font); color:#fff; font-style:normal; text-shadow:0 0 3px #000,0 0 3px #000; }
 #sel .slots i.e { border-style:dashed; background:none; opacity:.45; cursor:default; } #sel .slots i.fresh { opacity:1; border-color:var(--ok); box-shadow:0 0 6px var(--ok); }
 #sel .unload { border-color:rgba(125,211,255,.45); background:rgba(90,170,255,.1); color:#bfe4ff; } #sel .unload:hover { background:rgba(90,170,255,.25); }
 
@@ -212,7 +212,6 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .fc { display:flex; align-items:center; gap:7px; padding:5px 10px 5px 5px; background:rgba(0,0,0,.45); border:1px solid var(--line); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink); box-shadow:3px 3px 0 #000; }
 .title .fc b { padding:2px 6px; color:#fff; font-size:11px; letter-spacing:.14em; } .fc-aegis b { background:#2f6fc0; } .fc-dominion b { background:#b8281a; } .fc-militia b { background:#9a7a2c; }
 .title nav { display:flex; flex-direction:column; gap:10px; } .title nav .cta { margin-top:0; font-size:19px; padding:17px; box-shadow:6px 6px 0 #000; } .title nav .ghost { margin-top:0; text-align:left; padding:13px 18px; font-size:13px; background:rgba(0,0,0,.5); box-shadow:4px 4px 0 #000; }
-.title nav .skirm { text-align:center; padding:14px; font-size:15px; letter-spacing:.3em; color:var(--acc2); border-color:var(--line2); background:rgba(0,0,0,.6); }
 .title .tpanel { position:absolute; left:calc(100% + 28px); bottom:0; width:min(640px,calc(92vw - 100% - 48px)); padding:14px; background:var(--brackets), rgba(8,11,15,.92); border:1px solid var(--line); box-shadow:5px 5px 0 #000; }
 .title .keys { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:11.5px; color:var(--mute); }
 .title .tver { position:absolute; z-index:2; right:18px; bottom:14px; color:var(--dim); font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
@@ -293,3 +292,6 @@ body.campaign #goals { display:none !important; }
 @keyframes mblink { 50% { opacity:.45; } }
 #mend .cgoals li small { margin-left:auto; padding-left:10px; color:var(--dim); font-size:9.5px; letter-spacing:.16em; text-transform:uppercase; } #mend .unseen { color:var(--dim); font-style:italic; }
 .mnew { margin:-6px 0 16px; padding:9px 12px; border:1px dashed var(--line2); text-align:left; font-size:12px; color:var(--mute); } .mnew b { color:var(--acc2); margin-right:4px; } .mnew span { display:inline-block; margin:2px 4px 2px 0; padding:2px 8px; background:color-mix(in srgb,var(--acc) 14%,transparent); color:var(--ink); }
+
+.adv { margin-top:12px; border:1px solid var(--line); background:rgba(0,0,0,.25); } .adv summary { cursor:pointer; padding:9px 12px; font:700 11px var(--font); letter-spacing:.2em; color:var(--mute); } .adv[open] summary { color:var(--acc2); }
+.advg { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; align-items:center; padding:4px 12px 12px; } .advg label { margin:0; white-space:nowrap; }

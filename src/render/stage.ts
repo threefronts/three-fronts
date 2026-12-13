@@ -4,6 +4,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SHARED } from './materials';
 import { cloneBalance, type Balance } from '../sim/config';
 import { daylight } from '../sim/daycycle';
+import { gfx } from '../ui/settings';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -13,24 +14,38 @@ const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction 
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\(([^;]*?)\) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? smoothstep( 0.35, 0.65, getShadow($1) ) : 1.0;');
 for (const k of ['lights_physical_pars_fragment', 'lights_lambert_pars_fragment'] as const)
   (THREE.ShaderChunk as Record<string, string>)[k] = CEL + THREE.ShaderChunk[k].replace(DOT, 'float dotNL = celBand( saturate( dot( geometryNormal, directLight.direction ) ) );');
-export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: number; maxRatio: number }> = {
+export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: number; maxRatio: number; fxaa?: boolean }> = {
   low: { shadow: 0, bloom: false, msaa: 0, maxRatio: 1 },
-  medium: { shadow: 1024, bloom: true, msaa: 0, maxRatio: 1.5 },
+  medium: { shadow: 1024, bloom: true, msaa: 0, maxRatio: 1.5, fxaa: true },
   high: { shadow: 2048, bloom: true, msaa: 2, maxRatio: 1.5 },
   ultra: { shadow: 4096, bloom: true, msaa: 4, maxRatio: 2 },
 };
 
 // Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom; uniform vec2 uRes; varying vec2 vUv;
-    vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return c; }
-    void main(){ vec4 c = vec4(S(vUv), 1.0);
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa; uniform vec2 uRes; varying vec2 vUv;
+    vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
+    vec3 fxaa(vec2 uv){
+      vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
+      vec3 nw = S(uv + vec2(-1.0,-1.0)*px), ne = S(uv + vec2(1.0,-1.0)*px), sw = S(uv + vec2(-1.0,1.0)*px), se = S(uv + vec2(1.0,1.0)*px), m = S(uv);
+      float lnw = dot(min(nw,1.5),L), lne = dot(min(ne,1.5),L), lsw = dot(min(sw,1.5),L), lse = dot(min(se,1.5),L), lm = dot(min(m,1.5),L);
+      float lmin = min(lm, min(min(lnw,lne), min(lsw,lse))), lmax = max(lm, max(max(lnw,lne), max(lsw,lse)));
+      vec2 dir = vec2(-((lnw+lne)-(lsw+lse)), (lnw+lsw)-(lne+lse));
+      float red = max((lnw+lne+lsw+lse)*0.03125, 1.0/128.0), rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+      dir = clamp(dir*rcp, vec2(-8.0), vec2(8.0)) * px;
+      vec3 a = 0.5*(S(uv + dir*(1.0/3.0-0.5)) + S(uv + dir*(2.0/3.0-0.5)));
+      vec3 b = a*0.5 + 0.25*(S(uv + dir*-0.5) + S(uv + dir*0.5));
+      float lb = dot(min(b,1.5), L); return (lb < lmin || lb > lmax) ? a : b;
+    }
+    void main(){ vec4 c = vec4(uFxaa > 0.5 ? fxaa(vUv) : S(vUv), 1.0);
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
         c.rgb = (c.rgb + S(vUv + r*vec2(0.9,0.5)) + S(vUv + r*vec2(-0.9,-0.5)) + S(vUv + r*vec2(-0.5,0.9)) + S(vUv + r*vec2(0.5,-0.9))) / 5.0; }
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
+      { float q = min(l, 1.0) * 4.0, bq = (floor(q) + smoothstep(0.38, 0.62, fract(q))) / 4.0; c.rgb *= clamp(bq / max(l, 0.02), 0.82, 1.25) * step(l, 1.0) + (1.0 - step(l, 1.0)); l = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); }
+      { float h = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.17)); c.rgb *= 1.0 - 0.1 * h * (1.0 - smoothstep(0.03, 0.2, l)); }
       { vec2 hp = gl_FragCoord.xy * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
         c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
       c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
@@ -60,7 +75,8 @@ class ScenePass {
         if (c0 < uDepthR * 0.999) {
           float a = dz(vUv - vec2(uPx.x, 0.0)), b = dz(vUv + vec2(uPx.x, 0.0)), u = dz(vUv + vec2(0.0, uPx.y)), d = dz(vUv - vec2(0.0, uPx.y));
           float sil = max(max(abs(a - c0), abs(b - c0)), max(abs(u - c0), abs(d - c0))), crease = abs(a + b + u + d - 4.0 * c0);
-          e = max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6) * uInk; }
+          float w = 2.0, sil2 = max(max(abs(dz(vUv - vec2(uPx.x * w, 0.0)) - c0), abs(dz(vUv + vec2(uPx.x * w, 0.0)) - c0)), max(abs(dz(vUv + vec2(0.0, uPx.y * w)) - c0), abs(dz(vUv - vec2(0.0, uPx.y * w)) - c0)));
+          e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk; }
         if (e < 0.004) discard;
         gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -91,7 +107,8 @@ export class Stage {
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500);
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
   private rt: THREE.WebGLRenderTarget | null = null; private scenePass: ScenePass | null = null; bloom: UnrealBloomPass | null = null; grade: THREE.ShaderMaterial | null = null; private gradeQ: FullScreenQuad | null = null;
-  quality: Quality = 'high'; autoScale = true; ratio = 1; targetRatio = 1;
+  private tiltBase = 0;
+  quality: Quality = 'high'; autoScale = true; private cfg = { ...QUALITY.high, fxaa: false, tilt: true }; ratio = 1; targetRatio = 1;
   target = new THREE.Vector3(60, 0, 60); yaw = Math.PI / 4; yawGoal = Math.PI / 4; zoom = 70; zoomGoal = 70; pitch = 0.66;
   shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
   viewDir = new THREE.Vector3();
@@ -109,10 +126,16 @@ export class Stage {
   }
 
   setQuality(q: Quality) {
-    this.quality = q; const c = QUALITY[q];
+    this.quality = q; const p = QUALITY[q], g = gfx(), pick = <T,>(v: string, auto: T, f: (v: string) => T) => (v === 'auto' ? auto : f(v));
+    const c = {
+      shadow: pick(g.shadow, p.shadow, Number), bloom: pick(g.bloom, p.bloom, (v) => v === 'on'), maxRatio: pick(g.scale, p.maxRatio, Number),
+      msaa: pick(g.aa, p.msaa, (v) => (v === 'off' || v === 'fxaa' ? 0 : Math.min(+v, this.renderer.capabilities.maxSamples))),
+      fxaa: pick(g.aa, !!p.fxaa, (v) => v === 'fxaa'), tilt: pick(g.tilt, true, (v) => v === 'on'),
+    };
+    this.cfg = c; this.autoScale = g.adaptive;
     this.shadowOn = c.shadow > 0; this.bloomOn = c.bloom; this.sun.castShadow = this.shadowOn; this.renderer.shadowMap.enabled = this.shadowOn;
     if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
-    this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = Math.min(this.ratio || this.targetRatio, this.targetRatio);
+    this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = g.adaptive ? Math.min(this.ratio || this.targetRatio, this.targetRatio) : this.targetRatio;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.scenePass?.dispose(); this.bloom?.dispose(); this.gradeQ?.dispose(); this.grade?.dispose();
     this.buildComposer();
     this.resize();
@@ -121,13 +144,13 @@ export class Stage {
 
   private buildComposer() {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    const c = QUALITY[this.quality];
+    const c = this.cfg;
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: c.msaa, depthTexture: new THREE.DepthTexture(4, 4) });
     this.scenePass = new ScenePass(this.scene, this.camera);
     const bloom = this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 1.0); bloom.enabled = c.bloom;
     const bq = (bloom as unknown as { _fsQuad: FullScreenQuad })._fsQuad, draw = bq.render.bind(bq); bq.render = (r) => { if (bq.material !== bloom.blendMaterial) draw(r); };
     this.grade = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader, depthTest: false, depthWrite: false });
-    this.grade.uniforms.uTilt.value = this.quality === 'ultra' ? 2.6 : 1.8; this.gradeQ = new FullScreenQuad(this.grade);
+    this.tiltBase = !c.tilt ? 0 : this.quality === 'ultra' ? 2.6 : 1.8; this.grade.uniforms.uTilt.value = this.tiltBase; this.grade.uniforms.uFxaa.value = c.fxaa ? 1 : 0; this.gradeQ = new FullScreenQuad(this.grade);
   }
 
   setTime(t: number) {
@@ -159,7 +182,7 @@ export class Stage {
   }
 
   updateCamera(dt: number, groundY: number) {
-    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10);
+    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10); if (this.grade) { const k = Math.min(1, Math.max(0, (this.zoom - 26) / 54)); this.grade.uniforms.uTilt.value = this.tiltBase * (0.2 + 0.8 * k * k * (3 - 2 * k)); }
     const w = innerWidth, h = innerHeight, asp = w / h, vh = this.zoom;
     const cam = this.camera; cam.left = -vh * asp / 2; cam.right = vh * asp / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
     const cp = Math.cos(this.pitch), d = 500, s = this.shake;

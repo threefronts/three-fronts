@@ -8,6 +8,7 @@ import { saveQuality } from './settings';
 import type { Quality } from '../render/stage';
 import { missionLock } from '../campaign/allow';
 import { openSlots } from './saves';
+import { gfxPanel } from './gfx';
 import { BUILDABLE, BUILD_REQUIRES, DEFENSES, FACTION_ONLY, UNIT_FACTION, isHero, POWERS, POWER_FACTION, POWER_REQUIRES, UNIT_REQUIRES, isInf, sellValue, upgradeLock, type BuildingType } from '../sim/config';
 
 // innerHTML rebuilds every 100 ms; skip identical writes to avoid layout/style churn.
@@ -48,8 +49,8 @@ export class Hud {
     this.sel.addEventListener('click', (e) => {
       const ul = +((e.target as HTMLElement).dataset?.unload ?? -1); if (ul >= 0) { ctx.client.send({ c: 'unload', pid: ctx.me, bid: ul }); return; }
       const s1 = (e.target as HTMLElement).closest('[data-u1]') as HTMLElement | null;
-      if (s1) { const hb = +s1.dataset.hb!, u = ctx.client.unitById.get(+s1.dataset.u1!); if (!u) return; this.freed = { h: hb, t: performance.now() };
-        for (const v of e.shiftKey ? this.occupants(hb).filter((x) => x.kind === u.kind) : [u]) { ctx.client.send({ c: 'unloadOne', pid: ctx.me, bid: hb, uid: v.id }); ctx.sel.add(v.id); } return; }
+      if (s1) { const hb = +s1.dataset.hb!, u = ctx.client.unitById.get(+s1.dataset.u1!); if (!u) return;
+        for (const v of e.shiftKey ? this.occupants(hb).filter((x) => x.kind === u.kind) : [u]) ctx.client.send({ c: 'unloadOne', pid: ctx.me, bid: hb, uid: v.id }); return; }
       const id = +((e.target as HTMLElement).dataset?.sell ?? -1); if (id < 0) return;
       const b = ctx.client.bById.get(id); if (!b) return;
       if (b.type === 'hq' && this.sellArm !== id) { this.sellArm = id; setTimeout(() => (this.sellArm = -1), 3000); return; }
@@ -74,7 +75,7 @@ export class Hud {
     sep(); this.upSep = prod.lastElementChild as HTMLElement;
     for (const [id, u] of Object.entries(ctx.cfg.upgrades)) btn('up:' + id, u.name, '', u.icon, () => ctx.client.send({ c: 'research', pid: ctx.me, id, bid: this.trainBuilding()?.id }), true);
     sep(); cur = 'unit'; btn('deploy', 'Deploy', 'D', 'howitzer', () => ctx.client.send({ c: 'deploy', ids: [...ctx.sel] }));
-    btn('unload', 'Unload', 'U', 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && u.kind === 'apc') ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } }); sep();
+    btn('unload', 'Evacuate', 'U', 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && u.kind === 'apc') ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } }); sep();
     cur = 'power'; host = document.createElement('div'); host.className = 'bgrid'; prod.appendChild(host); reg(host);
     btn('barrage', 'Barrage', 'R', 'barrage', () => (ctx.mode = 'barrage'), true); btn('carpet', 'Carpet Bomb', 'T', 'carpet', () => (ctx.mode = 'carpet'), true);
     btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
@@ -101,18 +102,20 @@ export class Hud {
     t.style.left = Math.max(t.offsetWidth / 2 + 6, Math.min(innerWidth / z - t.offsetWidth / 2 - 6, (r.left + r.width / 2) / z)) + 'px';
   }
 
-  private freed: { h: number; t: number } | null = null;
   occupants(id: number) {
     const c = this.ctx, cl = c.client, b = cl.bById.get(id);
     return cl.units.filter((u) => u.owner === c.me && u.garrison && (b?.type === 'tunnel' ? cl.bById.get(u.garrison)?.type === 'tunnel' : u.garrison === id));
   }
-  // Occupant thumbnails (click: unload one, shift: all of that type) plus dashed free slots; '' when the holder isn't usable by me.
+  // One thumbnail per unit type with a count; click evacuates one (weakest first), shift all of that type. '' when the holder isn't usable by me.
   private slotRow(id: number) {
     const c = this.ctx, cl = c.client, b = cl.bById.get(id), v = b ? null : cl.unitById.get(id), team = cl.players[c.me]?.team;
     if (b ? b.owner !== c.me && (b.owner >= 0 || b.gTeam >= 0 && b.gTeam !== team) || (b.type === 'tunnel' && b.owner !== c.me) : v?.owner !== c.me) return '';
-    const occ = this.occupants(id), cap = b ? b.capacity : c.cfg.transport.capacity, fresh = this.freed?.h === id && performance.now() - this.freed.t < 3000;
-    return '<div class="slots">' + occ.map((u) => `<i data-u1="${u.id}" data-hb="${id}" title="${nameOf(c, u.kind)} · ${Math.round(u.hp)}/${Math.round(u.maxHp)} HP${u.rank ? ` · ${['', 'Veteran', 'Elite', 'Heroic'][u.rank]}` : ''}\nClick: unload · Shift: all of this type">${ICONS[u.kind] ?? ''}<b style="width:${Math.round(u.hp / u.maxHp * 100)}%"></b>${u.rank ? `<em>${'^'.repeat(u.rank)}</em>` : ''}</i>`).join('') +
-      Array.from({ length: Math.max(0, cap - occ.length) }, (_, k) => `<i class="e${fresh && k === 0 ? ' fresh' : ''}"></i>`).join('') + '</div>' + (occ.length ? `<button class="sell unload" data-unload="${id}">Unload all${b?.type === 'tunnel' ? ' here' : ''} (U)</button>` : '');
+    const occ = this.occupants(id), by = new Map<string, typeof occ>();
+    for (const u of occ) { const l = by.get(u.kind); if (l) l.push(u); else by.set(u.kind, [u]); }
+    return '<div class="slots">' + [...by].map(([k, l]) => {
+      const first = l.reduce((a, x) => (x.hp / x.maxHp < a.hp / a.maxHp ? x : a)), hp = l.reduce((a, x) => a + x.hp, 0), mx = l.reduce((a, x) => a + x.maxHp, 0);
+      return `<i data-u1="${first.id}" data-hb="${id}" title="${nameOf(c, k)} ×${l.length} · ${Math.round(hp / mx * 100)}% HP\nClick: evacuate one · Shift: all ${l.length}">${ICONS[k] ?? ''}<b style="width:${Math.round(hp / mx * 100)}%"></b><em>${l.length}</em></i>`;
+    }).join('') + '</div>' + (occ.length ? `<button class="sell unload" data-unload="${id}">Evacuate all (U)</button>` : '');
   }
   private tipBtn: HTMLElement | null = null; private goalsOpen = true; private goalsAuto = true; private sellArm = -1;
   private goals() {
@@ -244,6 +247,7 @@ export class Hud {
     const dq = () => mq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), c.stage.quality, (v) => { c.stage.setQuality(v as Quality); saveQuality(v as Quality); dq(); }));
     const mv = el.querySelector('#mv')!, dv = () => mv.replaceChildren(cselect([['0', 'Off'], ['0.35', 'Low'], ['0.7', 'Medium'], ['1', 'High']].map(([v, l]) => ({ v, l })), String(c.sfx.volume), (v) => { c.sfx.setVolume(+v); dv(); }));
     dq(); dv();
+    el.querySelector('.pcol .opts:last-of-type')?.after(gfxPanel(() => c.stage.setQuality(c.stage.quality)));
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => (b.dataset.a === 'save' || b.dataset.a === 'load' ? openSlots(b.dataset.a) : b.dataset.a === 'quit' ? (b.classList.contains('arm') ? c.quit() : (b.classList.add('arm'), (b.textContent = 'CLICK AGAIN TO CONFIRM'))) : this.setMenu(false))));
     el.classList.add('on');
   }
