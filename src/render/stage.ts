@@ -23,9 +23,9 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 
 // Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uRain: SHARED.uRain, uDust: SHARED.uDust, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uRain, uDust, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -64,21 +64,6 @@ const GradeShader = {
       float hl = smoothstep(0.05, 0.7, l);
       c.rgb *= mix(vec3(0.88,0.92,1.13), vec3(1.06,1.0,0.9), hl);
       { float far = uHaze * smoothstep(0.5, 1.0, vUv.y) * (1.0 - 0.6 * uNight); c.rgb = mix(c.rgb, vec3(l) * vec3(0.92, 1.0, 1.1) + 0.05, far * 0.4); }
-      if (uDust > 0.001) {
-        float drift = sin(vUv.x*43.0 + vUv.y*17.0 + uTime*0.18) * 0.5 + sin(vUv.x*97.0 - vUv.y*31.0 - uTime*0.11) * 0.25;
-        vec3 sand = mix(c.rgb*vec3(1.04,0.93,0.72), vec3(0.56,0.43,0.25), 0.42);
-        c.rgb = mix(c.rgb, sand, uDust*(0.15 + 0.2*smoothstep(-0.5, 0.75, drift)));
-      }
-      if (uRain > 0.001) {
-        vec2 rp = vec2(vUv.x*uRes.x/uRes.y, vUv.y) * 72.0;
-        rp.x += rp.y*0.34 + uTime*0.9;
-        rp.y += uTime*15.0;
-        vec2 rc = floor(rp), rf = fract(rp);
-        float gate = step(0.38, fract(sin(dot(rc, vec2(12.9898,78.233)))*43758.5453));
-        float streak = (1.0 - smoothstep(0.018, 0.085, abs(rf.x - 0.5))) * (1.0 - smoothstep(0.05, 0.48, abs(rf.y - 0.2)));
-        c.rgb += vec3(0.17,0.21,0.24) * streak * gate * uRain * (0.42 + 0.58*(1.0-vUv.y));
-        c.rgb *= 1.0 - uRain*0.08;
-      }
       c.rgb *= 1.0 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.045;
       c.rgb = mix(c.rgb, c.rgb*vec3(0.97,1.0,1.04), uNight*0.3*(1.0 - hl));
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - (uVig + 0.08*uNight)*smoothstep(0.2, 0.85, dot(d,d)*2.2);
@@ -200,12 +185,6 @@ export class Stage {
   }
 
   invalidateShadows() { this.shadowDirty = true; }
-
-  setWeather(rain: number, dust: number) {
-    if (this.grade) { this.grade.uniforms.uRain.value = rain; this.grade.uniforms.uDust.value = dust; }
-    const fog = this.scene.fog as THREE.FogExp2 | null;
-    if (fog) fog.density *= 1 + rain * 0.45 + dust * 1.7;
-  }
 
   setQuality(q: Quality) {
     this.quality = q; const p = QUALITY[q], g = gfx(), pick = <T,>(v: string, auto: T, f: (v: string) => T) => (v === 'auto' ? auto : f(v));

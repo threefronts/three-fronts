@@ -90,8 +90,8 @@ export class Vegetation {
       let plants: Iterable<Plant> = this.plants;
       if (terrainDirty && Number.isFinite(terrainDirty[0]) && Number.isFinite(terrainDirty[1]) && Number.isFinite(terrainDirty[2]) && Number.isFinite(terrainDirty[3])) {
         const affected: Plant[] = [];
-        const minX = Math.floor(terrainDirty[0] / TILE), maxX = Math.floor(terrainDirty[2] / TILE);
-        const minZ = Math.floor(terrainDirty[1] / TILE), maxZ = Math.floor(terrainDirty[3] / TILE);
+        const minX = Math.floor(Math.max(0, terrainDirty[0]) / TILE), maxX = Math.floor(Math.min(t.size, terrainDirty[2]) / TILE);
+        const minZ = Math.floor(Math.max(0, terrainDirty[1]) / TILE), maxZ = Math.floor(Math.min(t.size, terrainDirty[3]) / TILE);
         for (let tx = minX; tx <= maxX; tx++) for (let tz = minZ; tz <= maxZ; tz++) {
           affected.push(...(this.plantsByTile.get(tileKey(tx * TILE, tz * TILE)) ?? []));
         }

@@ -37,7 +37,7 @@ export class World {
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || l.includes(id); }
   // Faction palettes and habits are skirmish rules; campaign missions (which always set an allow-list) keep the classic shared rules.
   get skirmish() { return !this.allowed; }
-  zones: Zone[] = []; habitT = 0;
+  zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   private gatherT = 0; private pointT = 0; private victT = 0; private markerId = 1;
 
   constructor(specs: PlayerSpec[], seed = 1, cfg: Balance = cloneBalance(), mapId = 'valley') {
@@ -55,8 +55,29 @@ export class World {
     for (const [k, x, z] of def.points) this.addPoint(k, x, z, cfg.supply.stock);
     this.players.forEach((p) => { const [x, z] = baseSupply(def, p.slot); this.addPoint('supply', x, z, cfg.supply.baseStock); });
     populate(this, def, n);
+    if (this.cfg.mutators?.nightRaid) {
+      this.cfg.cycle = { enabled: true, dayLength: 1e9, start: 0.75, nightVision: 0.5 };
+      this.cfg.powers.flare.cooldown = 16;
+      this.cfg.powers.flare.cost = 50;
+    }
+    if (this.cfg.mutators?.scrapyard) this.spawnScrapyard();
     this.nav.rebuild();
     ensureConnected(this); this.nav.rebuild();
+  }
+
+  private spawnScrapyard() {
+    const kinds: UnitKind[] = ['tank', 'apc', 'howitzer', 'jeep', 'tank', 'apc', 'jeep', 'howitzer'];
+    const cx = this.size / 2, cz = this.size / 2;
+    for (let i = 0; i < kinds.length; i++) {
+      const a = (i / kinds.length) * Math.PI * 2 + 0.35, r = 14 + (i % 3) * 11;
+      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (this.terrain.heightAt(x, z) <= this.terrain.waterLevel + 0.3) continue;
+      const k = kinds[i], d = this.cfg.units[k];
+      const u = new Unit(k, 0, -1, x, z, d.hp, d.armor);
+      u.alive = false; u.hp = 0; u.heading = a + 1.1; u.y = this.terrain.heightAt(x, z);
+      u.wreckT = 999; u.scrap = Math.round(d.cost * this.cfg.fx.scrap.wreck);
+      this.wrecks.push(u);
+    }
   }
 
   private addPoint(k: PointKind, x: number, z: number, stock: number) {
@@ -618,6 +639,19 @@ export class World {
       }
     }
     if (this.winner !== -2 || !this.autoWin) return;
+    if (this.cfg.mutators?.koth) {
+      const rigs = this.points.filter((p) => p.kind === 'rig');
+      if (rigs.length) {
+        const counts = new Map<number, number>();
+        for (const r of rigs) if (r.owner >= 0) counts.set(r.owner, (counts.get(r.owner) ?? 0) + 1);
+        let lead = -1;
+        for (const [t, c] of counts) if (c > rigs.length / 2) { lead = t; break; }
+        if (lead >= 0) {
+          if (lead !== this.kothTeam) { this.kothTeam = lead; this.kothLeft = 180; }
+          else if (--this.kothLeft <= 0) { this.winner = lead; return; }
+        } else { this.kothTeam = -1; this.kothLeft = 180; }
+      }
+    }
     const alive = new Set(this.players.filter((p) => !p.defeated).map((p) => p.team));
     if (alive.size <= 1) this.winner = alive.size ? [...alive][0] : -1;
   }

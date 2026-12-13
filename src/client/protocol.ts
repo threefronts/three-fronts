@@ -62,6 +62,7 @@ export interface Snap {
   players: PlayerInfo[]; markers: Marker[]; chat: { t: number; owner: number; team: number; text: string }[];
   fog?: Uint8Array; fogN: number; events: GameEvent[]; newB: StaticBuilding[]; terrain?: Float32Array; terrainRect?: number[]; winner: number; ai: AiInfo[]; queues: { id: number; q: { kind: UnitKind; t: number }[] }[]; research: { id: number; r: string; t: number }[]; mission?: MissionInfo; counts: { hash: number; proj: number; pending: number };
   zones: { kind: string; team: number; x: number; z: number; r: number; until: number }[];
+  koth?: { team: number; left: number };
 }
 export interface SavedReply { m: 'saved'; data: Uint8Array; time: number; mission?: string }
 export type Reply = InitReply | Snap | SavedReply | { m: 'error'; text: string };

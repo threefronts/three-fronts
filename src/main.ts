@@ -24,7 +24,6 @@ import { missionSetup } from './campaign/mission';
 import { campCtx } from './campaign/progress';
 import { mountVoice } from './campaign/voice';
 import { mountSaves, slotBytes } from './ui/saves';
-import { Weather } from './render/weather';
 
 async function boot() {
   const q = new URLSearchParams(location.search), stored = takeLaunch(), toMenu = takeMenuFlag();
@@ -54,7 +53,7 @@ async function boot() {
   const canvas = document.getElementById('gl') as HTMLCanvasElement, ovc = document.getElementById('ov') as HTMLCanvasElement;
   const stage = new Stage(canvas); stage.renderer.info.autoReset = false; stage.setQuality(menu.quality);
   await load.set(0.6, 'Building the battlefield…');
-  const view = new WorldView(stage, client), fx = new Fx(stage, client), weather = new Weather(stage, client, menu.weather ?? 'dynamic'), sfx = new Sfx();
+  const view = new WorldView(stage, client), fx = new Fx(stage, client), sfx = new Sfx();
   let pushT = 0;
   const ctx: Ctx = {
     client, stage, view, fx, sfx, me: 0, spectate: !!menu.spectate, cfg, sel: new Set(), selB: null, mode: null, hint: '', menuOpen: false,
@@ -86,7 +85,7 @@ async function boot() {
     stage.renderer.info.reset();
     client.interpolate(t); if (spec?.directed) director.update(dt, client); else controls.update(dt);
     gy += (client.terrain.heightAt(stage.target.x, stage.target.z) - gy) * Math.min(1, dt * 4);
-    stage.updateCamera(dt, gy); view.update(t, dt); weather.update(client.time, dt); if (!ctx.spectate) { sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); hud.handleEvents(client.events); } if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
+    stage.updateCamera(dt, gy); view.update(t, dt); if (!ctx.spectate) { sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); hud.handleEvents(client.events); } if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
     view.setGhost(ctx.mode === 'build' && ctx.ghost && ctx.buildType ? { type: ctx.buildType, gx: ctx.ghost.gx, gz: ctx.ghost.gz, cx: ctx.ghost.cx, cz: ctx.ghost.cz, w: cfg.buildings[ctx.buildType].w, d: cfg.buildings[ctx.buildType].d, yaw: ctx.ghost.yaw, ok: ctx.ghost.ok } : null);
     overlay.draw(t); minimap.draw(t);
     fps += (1000 / Math.max(1, raw) - fps) * 0.05; frameAvg += (raw - frameAvg) * 0.05;

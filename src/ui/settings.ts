@@ -1,5 +1,4 @@
 import type { Quality } from '../render/stage';
-import type { WeatherMode } from '../render/weather';
 import type { Balance } from '../sim/config';
 
 const KEY = 'bf.quality';
@@ -28,18 +27,17 @@ export const objectivesOn = () => localStorage.getItem(OKEY) !== '0';
 export const saveObjectives = (v: boolean) => localStorage.setItem(OKEY, v ? '1' : '0');
 
 export type DayMode ='cycle' | 'day' | 'night';
-export interface GameSettings { speed: number; daynight: DayMode; money: number; weather: WeatherMode }
+export interface GameSettings { speed: number; daynight: DayMode; money: number }
 export const SPEEDS = [0.75, 1, 1.5, 2];
 export const MONEY = [1000, 2500, 5000, 10000, 25000];
-const DAYS: DayMode[] = ['cycle', 'day', 'night'], WEATHER: WeatherMode[] = ['off', 'rain', 'dust', 'dynamic'], GKEY = 'bf.game';
+const DAYS: DayMode[] = ['cycle', 'day', 'night'], GKEY = 'bf.game';
 
 export function gameSettings(q?: URLSearchParams): GameSettings {
   let s: Partial<GameSettings> = {};
   try { s = JSON.parse(localStorage.getItem(GKEY) ?? '{}'); } catch { /* ignore corrupt */ }
   const speed = +(q?.get('speed') ?? s.speed ?? 1), day = (q?.get('daynight') ?? s.daynight) as DayMode;
-  const weather = (q?.get('weather') ?? s.weather ?? 'dynamic') as WeatherMode;
   const money = +(q?.get('money') ?? s.money ?? 2500);
-  return { speed: SPEEDS.includes(speed) ? speed : 1, daynight: DAYS.includes(day) ? day : 'cycle', money: MONEY.includes(money) ? money : 2500, weather: WEATHER.includes(weather) ? weather : 'dynamic' };
+  return { speed: SPEEDS.includes(speed) ? speed : 1, daynight: DAYS.includes(day) ? day : 'cycle', money: MONEY.includes(money) ? money : 2500 };
 }
 export function saveGameSettings(g: Partial<GameSettings>) { localStorage.setItem(GKEY, JSON.stringify({ ...gameSettings(), ...g })); }
 // Fixed day/night: the cycle is stretched so the sun stays parked at noon or midnight.

@@ -31,7 +31,7 @@ export class SimClient {
   players: PlayerInfo[] = []; markers: Marker[] = []; chat: Snap['chat'] = []; ai: AiInfo[] = [];
   projs: Float32Array = new Float32Array(0); projAt = 0; events: GameEvent[] = [];
   bTop = new Float32Array(0); bId = new Int32Array(0);
-  zones: Snap['zones'] = [];
+  zones: Snap['zones'] = []; koth: Snap['koth'];
   mission?: MissionInfo; time = 0; winner = -2; stepMs = 0; stepsPerSec = 0; speed = 1; paused = false; snapRate = 0;
   counts = { hash: 0, proj: 0, pending: 0 };
   private frames: Frame[] = []; private lastSnapAt = 0; private rateN = 0; private rateT = 0;
@@ -129,7 +129,7 @@ export class SimClient {
     this.frames.push({ at: now, map, units: s.units }); if (this.frames.length > 5) this.frames.shift();
     this.wrecks = []; for (let i = 0; i < s.wrecks.length; i += W_STRIDE) this.wrecks.push({ id: s.wrecks[i], kind: KINDS[s.wrecks[i + 1]], owner: s.wrecks[i + 2], x: s.wrecks[i + 3], z: s.wrecks[i + 4], y: s.wrecks[i + 5], heading: s.wrecks[i + 6], t: s.wrecks[i + 7], rec: s.wrecks[i + 8], scrap: s.wrecks[i + 9] });
     this.projs = s.projs; this.projAt = now;
-    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.zones = s.zones ?? []; this.winner = s.winner; this.mission = s.mission;
+    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.zones = s.zones ?? []; this.koth = s.koth; this.winner = s.winner; this.mission = s.mission;
     this.time = s.time; this.stepMs = s.stepMs; this.stepsPerSec = s.stepsPerSec; this.speed = s.speed; this.paused = s.paused; this.counts = s.counts;
     if (s.events.length) this.events.push(...s.events);
     this.lastSnapAt = now; this.onSnap?.();

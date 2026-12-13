@@ -109,6 +109,7 @@ function snapshot(world: World): Snap {
     ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
     fog, fogN: world.vn, queues, research, mission: mission?.info(), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
     zones: world.zones.map((z) => ({ kind: z.kind, team: z.team, x: z.x, z: z.z, r: z.r, until: z.until })),
+    koth: world.cfg.mutators?.koth ? { team: world.kothTeam, left: world.kothLeft } : undefined,
   };
   return s;
 }
