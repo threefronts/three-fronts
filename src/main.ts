@@ -24,9 +24,11 @@ import { missionSetup } from './campaign/mission';
 import { campCtx } from './campaign/progress';
 import { mountVoice } from './ui/campaign/voice';
 import { mountSaves, slotBytes } from './ui/saves';
+import { afterFrames, raiseCurtain } from './ui/curtain';
+import { installPendingUpdate } from './ui/updates';
 
 type Loading = ReturnType<typeof showLoading>;
-const ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236;
+const ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236, SFX_TIMEOUT_MS = 8000, WARMUP_FRAMES = 10;
 
 function matchFromUrl(q: URLSearchParams): LobbyResult {
   const map = q.get('map') ?? 'valley', def = getMap(map);
@@ -36,15 +38,18 @@ function matchFromUrl(q: URLSearchParams): LobbyResult {
   };
 }
 
-async function runMenus(): Promise<LobbyResult> {
+const menuChoice = async (): Promise<LobbyResult | null> => ((await showTitle()) === 'campaign' ? showCampaign() : showLobby());
+
+async function runMenus(): Promise<LobbyResult | null> {
   const boot = showBootLoading(), screen = document.getElementById('screen')!;
+  if (await installPendingUpdate((s) => boot.set(0.02, s))) { location.reload(); return null; }
   await Promise.race([startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s)).catch(() => {}), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
-  screen.style.opacity = '';
-  for (let toCampaign = takeCampaignFlag(); ; toCampaign = false) {
-    const r = toCampaign || (await showTitle()) === 'campaign' ? await showCampaign() : await showLobby();
-    if (r) return r;
-  }
+  const first = takeCampaignFlag() ? showCampaign() : menuChoice();
+  screen.style.opacity = ''; raiseCurtain();
+  let r = await first;
+  while (!r) r = await menuChoice();
+  return r;
 }
 
 async function chooseMatch(): Promise<LobbyResult | null> {
@@ -52,7 +57,7 @@ async function chooseMatch(): Promise<LobbyResult | null> {
   if (stored) return stored;
   if (q.has('mission') && !toMenu) return missionLobby(q.get('mission')!);
   if (q.has('auto') && !toMenu) return matchFromUrl(q);
-  launch(await runMenus());
+  const r = await runMenus(); if (r) launch(r);
   return null;
 }
 
@@ -129,7 +134,9 @@ function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, 
 
 async function boot() {
   const menu = await chooseMatch(); if (!menu) return;
-  const load = showLoading(menu); await load.set(0.08, 'Generating terrain and cities…');
+  const load = showLoading(menu);
+  if (await installPendingUpdate((s) => load.set(0.02, s))) { launch(menu); return; }
+  await load.set(0.08, 'Generating terrain and cities…');
   const sim = await startSim(menu, load); if (!sim) return;
   const { client, cfg } = sim;
 
@@ -147,10 +154,12 @@ async function boot() {
   createDebug(ctx);
   if (menu.mission) mountMission(ctx); else mountVoice(ctx, false);
   controls.centerBase();
-  await load.set(0.85, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera); await load.set(1, 'Ready'); load.done();
+  await load.set(0.8, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera);
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };
   mountSaves(ctx, menu);
   runFrameLoop(ctx, controls, hud, overlay, minimap, spec, director);
+  await load.set(0.9, 'Loading sound…'); await Promise.race([ctx.sfx.ready, new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
+  await load.set(1, 'Ready'); await afterFrames(WARMUP_FRAMES);
+  await load.finish(); raiseCurtain();
 }
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 boot();

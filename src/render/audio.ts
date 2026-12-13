@@ -38,6 +38,8 @@ export class Sfx {
   private ac: AudioContext | null = null; private bus!: GainNode; private out!: GainNode; private buf = new Map<string, AudioBuffer>();
   private live: Partial<Record<Snd, number>> = {}; private last: Record<string, number> = {};
   private cam = { x: 0, z: 0, zoom: 70, yaw: Math.PI / 4 };
+  private loaded: Promise<void> = Promise.resolve();
+  get ready() { return this.loaded; }
   volume = +(localStorage.getItem('bf.vol') ?? 0.7);
   voice: ((k: string, e?: GameEvent) => void) | null = null;
 
@@ -52,7 +54,7 @@ export class Sfx {
     comp.threshold.value = -12; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.25;
     this.out = ac.createGain(); this.out.gain.value = this.volume; this.bus = ac.createGain();
     this.bus.connect(comp).connect(this.out).connect(ac.destination);
-    void this.load();
+    this.loaded = this.load();
   }
 
   private async load() {

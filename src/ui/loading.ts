@@ -14,6 +14,8 @@ const TIPS = [
   'Middle East tunnels hold 10 units and let them pop out at any entrance.',
   'Oil rigs and depots stay hidden until you scout them.',
 ];
+const SCREEN_FADE_MS = 650;
+const fadeOut = async (el: HTMLElement) => { el.style.opacity = '0'; await new Promise((f) => setTimeout(f, SCREEN_FADE_MS)); };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 export function showBootLoading() {
@@ -23,7 +25,7 @@ export function showBootLoading() {
   const bar = el.querySelector('.lbar i') as HTMLElement, step = el.querySelector('.lstep') as HTMLElement;
   return {
     async set(p: number, text: string) { bar.style.width = `${Math.round(p * 100)}%`; step.textContent = text; await new Promise((f) => setTimeout(f, 0)); },
-    async fadeOut() { el.style.opacity = '0'; await new Promise((f) => setTimeout(f, 650)); },
+    fadeOut: () => fadeOut(el),
   };
 }
 
@@ -37,6 +39,6 @@ export function showLoading(r: LobbyResult) {
   const bar = el.querySelector('.lbar i') as HTMLElement, step = el.querySelector('.lstep') as HTMLElement;
   return {
     async set(p: number, text: string) { bar.style.width = `${Math.round(p * 100)}%`; step.textContent = text; await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); },
-    done() { el.style.display = 'none'; el.innerHTML = ''; },
+    async finish() { await fadeOut(el); el.style.display = 'none'; el.innerHTML = ''; el.style.opacity = ''; },
   };
 }
