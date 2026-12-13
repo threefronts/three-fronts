@@ -1,7 +1,7 @@
 import { AIPlayer, installAI } from '../ai/brain';
 import { getMission, Run, type RunState } from '../campaign/mission';
-import type { Balance, Difficulty } from './config';
-import { Building, CapturePoint, Unit, emptyTally, nextUid } from './entities';
+import { cloneBalance, POWERS, type Balance, type Difficulty } from './config';
+import { Building, CapturePoint, Unit, emptyTally, habitDefaults, nextUid } from './entities';
 import { getMap, buildTerrain } from './maps';
 import { CELL, type Field, type NavClass, type NavGrid } from './nav';
 import { World, type PlayerSpec } from './world';
@@ -41,6 +41,16 @@ function enc(v: unknown, c: Enc): J {
   return body(v, c);
 }
 const body = (o: object, c: Enc, skip?: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k]) => !skip?.has(k)).map(([k, x]) => [k, enc(x, c)]));
+
+// Saves written before a balance/state field existed get its default, so older saves keep loading.
+function fillMissing(target: J, defaults: J) {
+  for (const [k, v] of Object.entries(defaults)) {
+    if (target[k] === undefined) target[k] = structuredClone(v);
+    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object') fillMissing(target[k], v);
+  }
+  return target;
+}
+const fresh = <T extends object>(es: T[], proto: T) => { for (const e of es) for (const [k, v] of Object.entries(proto)) if ((e as J)[k] === undefined) (e as J)[k] = structuredClone(v); };
 
 function dec(v: J, r: Refs): J {
   if (v === null || typeof v !== 'object') return v;
@@ -106,7 +116,7 @@ export function saveWorld(w: World, mission: Run | null = null): SaveData {
 
 export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   if (d.v !== SAVE_VERSION) throw new Error(`Unsupported save version ${d.v}`);
-  const w = new World(d.specs, d.seed, structuredClone(d.cfg), d.map);
+  const w = new World(d.specs, d.seed, fillMissing(structuredClone(d.cfg), cloneBalance()), d.map);
   installAI(w, d.ais.map((a) => ({ pid: a.pid as number, diff: a.diff as Difficulty })));
   const r: Refs = { u: new Map(), b: new Map(), p: new Map(), f: [] };
   const shells = <T extends { id: number }>(list: J[], proto: object, m: Map<number, T>) => list.map((o) => { const e = Object.create(proto) as T; m.set(o.id, e); return e; });
@@ -120,7 +130,10 @@ export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   const fill = (es: object[], src: J[]) => es.forEach((e, i) => Object.assign(e, dec(src[i], r)));
   fill(units, d.units); fill(wrecks, d.wrecks); fill(buildings, d.buildings); fill(points, d.points);
   Object.assign(w, dec(d.world, r), { units, wrecks, buildings, points, bById: new Map(buildings.map((b) => [b.id, b])), events: [] });
-  for (const p of w.players) { p.made ??= 0; p.earned ??= 0; p.tally ??= emptyTally(); }
+  for (const p of w.players) { p.made ??= 0; p.earned ??= 0; p.tally ??= emptyTally(); fillMissing(p, habitDefaults(w.cfg.fx.requisition.period)); for (const k of POWERS) p.cd[k] ??= 0; }
+  const protoU = new Unit('squad', 0, 0, 0, 0, 1, 'inf'), protoB = new Building('barracks', 0, 0, 0, 0, 1, 1, 1, 1, 0);
+  fresh(units, { ...protoU, order: undefined, id: undefined } as J); fresh(wrecks, { ...protoU, order: undefined, id: undefined } as J); fresh(buildings, { ...protoB, id: undefined, hp: undefined, alive: undefined } as J);
+  w.zones ??= []; w.habitT ??= 0;
   const shared = d.shared.map((x) => dec(x, r));
   w.ais.forEach((a, i) => Object.assign(a, Object.fromEntries(Object.entries(d.ais[i]).map(([k, x]) => [k, x && typeof x === 'object' && '$sh' in x ? shared[(x as J).$sh] : dec(x, r)]))));
   let mission: Run | null = null;

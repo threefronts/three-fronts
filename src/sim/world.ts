@@ -1,9 +1,10 @@
-import { B, BUILDABLE, BUILD_REQUIRES, DEFENSES, FACTION_ONLY, HERO, UNIT_FACTION, isHero, POWERS, POWER_FACTION, POWER_REQUIRES, isInf, UNIT_REQUIRES, cloneBalance, sellValue, upgradeLock, type Balance, type BuildingType, type PointKind, type PowerKind, type UnitDef, type UnitKind } from './config';
-import { effectiveFor, effectiveUnits, getFaction, mergeMods } from './factions';
+import { B, HERO, UNIT_FACTION, isHero, POWERS, POWER_FACTION, isInf, UNIT_REQUIRES, cloneBalance, sellValue, upgradeHost, upgradeLock, type Balance, type BuildingType, type PointKind, type PowerKind, type UnitDef, type UnitKind } from './config';
+import { buildRequires, effectiveFor, effectiveUnits, mergeMods, paletteOf, powerRequires } from './factions';
+import { applyBolt, dugIn, farmIncome, fortRubble, moraleCostMult, onBuildingLost, onBuilt, onUnitKilled, orderRecover, orderUnpack, packBuilding, painted, stepHabits, stormMult, surging, type BoltKind, type Zone } from './habits';
 import { stepAbilities, toggleDeploy } from './abilities';
 import { ensureConnected } from './connect';
 import { visionMult } from './daycycle';
-import { Building, CapturePoint, Unit, armorOf, bump, emptyTally, newOrder, type Marker, type Player, type Projectile } from './entities';
+import { Building, CapturePoint, Unit, armorOf, bump, emptyTally, habitDefaults, newOrder, type Marker, type Player, type Projectile } from './entities';
 import { Hash, NavGrid, type NavClass } from './nav';
 import { Rng, clamp } from './rng';
 import type { Terrain } from './terrain';
@@ -34,6 +35,9 @@ export class World {
   // Campaign hooks: per-player tech whitelist (null = everything) and whether checkVictory may end the game on its own.
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || l.includes(id); }
+  // Faction palettes and habits are skirmish rules; campaign missions (which always set an allow-list) keep the classic shared rules.
+  get skirmish() { return !this.allowed; }
+  zones: Zone[] = []; habitT = 0;
   private gatherT = 0; private pointT = 0; private victT = 0; private markerId = 1;
 
   constructor(specs: PlayerSpec[], seed = 1, cfg: Balance = cloneBalance(), mapId = 'valley') {
@@ -45,7 +49,7 @@ export class World {
     specs.slice(0, n).forEach((s, i) => {
       const [bx, bz] = def.slots[s.slot ?? i], eff = effectiveFor(s.faction ?? 'aegis', s.sub ?? '');
       const p: Player = { id: i, team: s.team, name: s.name, human: s.human, color: PLAYER_COLORS[(s.slot ?? i) % PLAYER_COLORS.length], money: cfg.economy.startMoney * eff.startMoney, income: 0,
-        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, tally: emptyTally(), gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff) };
+        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, tally: emptyTally(), gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff), ...habitDefaults(cfg.fx.requisition.period) };
       this.players.push(p); this.buildBase(p);
     });
     for (const [k, x, z] of def.points) this.addPoint(k, x, z, cfg.supply.stock);
@@ -81,7 +85,7 @@ export class World {
     const b = this.bById.get(bid), p = this.players[pid];
     if (!b || !p || b.owner !== pid || b.dead || b.collapseT >= 0) return false;
     for (const u of b.garrison.slice()) this.ejectUnit(u, b);
-    for (const q of b.queue) p.money += this.unitCost(pid, q.kind);
+    for (const q of b.queue) p.money += q.paid ?? this.unitCost(pid, q.kind);
     this.cancelResearch(pid, bid);
     b.queue = []; p.money += sellValue(this.cfg, b.type) * (b.done ? 1 : b.construct);
     b.collapseT = 0; this.navDirty = true; return true;
@@ -89,8 +93,8 @@ export class World {
 
   placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false, dir?: number): Building | null {
     const p = this.players[pid], d0 = this.cfg.buildings[type], d = rot ? { ...d0, w: d0.d, d: d0.w } : d0, cost = Math.round(d.cost * (p?.eff.buildCost ?? 1));
-    if (!p || p.defeated || !BUILDABLE.includes(type) || !this.allows(pid, 'buildings', type) || p.money < cost || (DEFENSES.includes(type) && getFaction(p.faction).defense !== type) || (FACTION_ONLY[type] ?? p.faction) !== p.faction) return null;
-    if ((BUILD_REQUIRES[type] ?? []).some((req) => !this.has(pid, req))) return null;
+    if (!p || p.defeated || !this.canConstruct(pid, type) || p.money < cost) return null;
+    if (buildRequires(p.faction, type, !this.skirmish).some((req) => !this.has(pid, req))) return null;
     const r = checkPlacement(this.buildEnv(), d.w, d.d, x, z); if (!r.ok) return null;
     const crew = this.pickBuilders(pid, builderIds, r.cx, r.cz); if (!crew.length) return null;
     p.money -= cost; p.spent += cost;
@@ -100,6 +104,8 @@ export class World {
     this.orderBuild(crew, b, queue);
     return b;
   }
+
+  canConstruct(pid: number, type: BuildingType) { const p = this.players[pid]; return !!p && paletteOf(p.faction, !this.skirmish).includes(type) && this.allows(pid, 'buildings', type); }
 
   pickBuilders(pid: number, ids: number[], x: number, z: number): Unit[] {
     const mine = this.units.filter((u) => u.alive && u.owner === pid && u.kind === 'builder');
@@ -157,6 +163,7 @@ export class World {
 
   damageUnit(u: Unit, dmg: number, by: number, src: Unit | null = null) {
     if (!u.alive || dmg <= 0 || u.inv) return;
+    if (dugIn(this, u)) dmg *= this.cfg.fx.dig.dmg;
     u.hp -= dmg; u.lastHit = this.time;
     if (u.hp <= 0) { this.killUnit(u, by); if (src?.alive) this.addXp(src, this.def(u.owner, u.kind).cost); }
   }
@@ -174,6 +181,7 @@ export class World {
     if (u.garrison) { u.garrison.garrison.splice(u.garrison.garrison.indexOf(u), 1); u.garrison = null; }
     if (u.ride) { u.ride.riders.splice(u.ride.riders.indexOf(u), 1); u.ride = null; }
     u.riders.slice().forEach((r, k) => { this.dismount(r, k); this.damageUnit(r, r.maxHp * this.cfg.transport.ejectDmg, by); });
+    onUnitKilled(this, u, by);
     const v = this.players[u.owner]; v.lost++; bump(v.tally.lost, u.kind);
     if (by >= 0 && this.players[by]) { const p = this.players[by], kv = p.kv ??= {}; p.kills++; kv[u.owner] = (kv[u.owner] ?? 0) + 1; bump(p.tally.killed, u.kind); }
     if (!isInf(u.kind)) { u.wreckT = 0; this.wrecks.push(u); if (this.wrecks.length > 40) this.wrecks.shift(); }
@@ -191,7 +199,10 @@ export class World {
     return this.has(pid, UNIT_REQUIRES[HERO[p.faction]]!) ? '' : 'Requires techlab';
   }
   canBuildHero(pid: number) { const p = this.players[pid]; return !this.heroLock(pid) && this.allows(pid, 'units', HERO[p.faction]) && p.money >= this.unitCost(pid, HERO[p.faction]); }
-  unitCost(pid: number, kind: UnitKind) { const c = this.def(pid, kind).cost; return isHero(kind) && this.players[pid]?.heroLost ? Math.round(c * this.cfg.hero.rebuildCost) : c; }
+  unitCost(pid: number, kind: UnitKind) {
+    const p = this.players[pid], c = this.def(pid, kind).cost, m = moraleCostMult(this.cfg, p?.morale ?? 0, isInf(kind));
+    return isHero(kind) && p?.heroLost ? Math.round(c * this.cfg.hero.rebuildCost) : m !== 1 ? Math.round(c * m / 5) * 5 : c;
+  }
 
   tunnelUnits(pid: number) { return this.units.filter((u) => u.alive && u.owner === pid && u.garrison?.type === 'tunnel'); }
   private tunnels(pid: number) { return this.buildings.filter((b) => b.type === 'tunnel' && b.owner === pid && b.done && !b.dead); }
@@ -279,7 +290,11 @@ export class World {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = (i + 0.5) * C - x, dz = (j + 0.5) * C - z; if (dx * dx + dz * dz <= r2) g[j * n + i] = e[j * n + i] = 1; }
     };
     const vm = visionMult(this.cfg.cycle, this.time) * this.visionK;
-    for (const u of this.units) if (u.alive) stamp(u.team, u.x, u.z, this.def(u.owner, u.kind).vision * vm);
+    const storm = this.zones.length > 0, uplinkTeams = new Set(this.players.filter((p) => p.uplink).map((p) => p.team)), R = this.cfg.fx.paint.reveal;
+    for (const u of this.units) if (u.alive) {
+      stamp(u.team, u.x, u.z, this.def(u.owner, u.kind).vision * vm * (storm ? stormMult(this, u, 'vision') : 1));
+      if (u.paintT > this.time && uplinkTeams.has(u.paintTeam)) stamp(u.paintTeam, u.x, u.z, R);
+    }
     for (const b of this.buildings) if (b.owner >= 0 && !b.dead) stamp(b.team, b.cx, b.cz, (!b.done ? 26 : this.cfg.buildings[b.type].vision ?? 42) * vm);
     this.reveals = this.reveals.filter((r) => r.until > this.time); for (const r of this.reveals) stamp(r.team, r.x, r.z, r.r);
   }
@@ -299,6 +314,7 @@ export class World {
     us.forEach((u, i) => {
       this.release(u, x, z); u.deployT = -1;
       const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+      u.unpackAt = null;
       const o = u.order; o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null;
       o.fx = clamp(x + Math.cos(a) * r, 3, this.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, this.size - 3);
       o.field = u.kind === 'heli' ? null : this.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
@@ -330,14 +346,14 @@ export class World {
     let best: Building | null = null;
     for (const b of this.buildings) if (b.owner === pid && (bid < 0 || b.id === bid) && d.producedBy.includes(b.type) && !b.dead && b.done && b.queue.length < cap && (!best || b.queue.length < best.queue.length)) best = b;
     if (!best) return false;
-    p.money -= cost; p.spent += cost; best.queue.push({ kind, t: d.buildTime }); return true;
+    p.money -= cost; p.spent += cost; best.queue.push({ kind, t: d.buildTime, paid: cost }); return true;
   }
 
   // Cancel a queued unit: waiting slots refund in full, the one in production refunds half.
   dequeue(pid: number, bid: number, index: number) {
     const b = this.bById.get(bid), p = this.players[pid]; if (!b || !p || b.owner !== pid) return;
     const i = index < 0 ? b.queue.length - 1 : index, q = b.queue[i]; if (!q) return;
-    const cost = this.unitCost(pid, q.kind), back = i === 0 ? Math.round(cost * 0.5) : cost;
+    const cost = q.paid ?? this.unitCost(pid, q.kind), back = i === 0 ? Math.round(cost * 0.5) : cost;
     b.queue.splice(i, 1); p.money += back; p.spent -= back;
   }
 
@@ -345,7 +361,7 @@ export class World {
   researchLock(pid: number, id: string): string {
     const p = this.players[pid]; if (!p || p.defeated) return 'Unavailable';
     if (!this.allows(pid, 'upgrades', id)) return 'Not available in this mission';
-    const why = upgradeLock(this.cfg, id, p.faction, p.upgrades, (t) => this.has(pid, t)); if (why) return why;
+    const why = upgradeLock(this.cfg, id, p.faction, p.upgrades, (t) => this.has(pid, t), undefined, !this.skirmish); if (why) return why;
     if (this.researching(pid, id)) return 'Researching';
     if (!this.researchHost(pid, id)) return 'Building busy';
     return p.money < this.cfg.upgrades[id].cost ? `Need $${this.cfg.upgrades[id].cost}` : '';
@@ -353,7 +369,7 @@ export class World {
   canResearch(pid: number, id: string) { return !this.researchLock(pid, id); }
   researching(pid: number, id?: string) { return this.buildings.find((b) => b.owner === pid && b.research && (id === undefined || b.research.id === id) && !b.dead) ?? null; }
   private researchHost(pid: number, id: string, bid = -1) {
-    const t = this.cfg.upgrades[id]?.building;
+    const u = this.cfg.upgrades[id], t = u && upgradeHost(u, this.players[pid].faction, !this.skirmish);
     return this.buildings.find((b) => b.owner === pid && b.type === t && (bid < 0 || b.id === bid) && b.done && !b.dead && !b.research) ?? null;
   }
   research(pid: number, id: string, bid = -1): boolean {
@@ -382,7 +398,7 @@ export class World {
 
   canPower(pid: number, kind: PowerKind) {
     const p = this.players[pid], f = POWER_FACTION[kind];
-    return !!p && !p.defeated && this.allows(pid, 'powers', kind) && p.cd[kind] <= 0 && (!f || f === p.faction) && p.money >= this.cfg.powers[kind].cost * p.eff.powerCost && this.has(pid, POWER_REQUIRES[kind]);
+    return !!p && !p.defeated && this.allows(pid, 'powers', kind) && (kind !== 'storm' || this.skirmish) && (p.cd[kind] ?? 0) <= 0 && (!f || f === p.faction) && p.money >= this.cfg.powers[kind].cost * p.eff.powerCost && this.has(pid, powerRequires(p.faction, kind, !this.skirmish));
   }
 
   usePower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean {
@@ -395,6 +411,7 @@ export class World {
       if (kind === 'repair') for (const b of this.buildings) if (b.owner === pid && !b.dead && Math.hypot(b.cx - x, b.cz - z) <= R + b.radius) { const L = b.level; for (let i = 0; i < b.total; i++) if (b.alive[i]) b.hp[i] = Math.min(L, b.hp[i] + b.maxBlockHp * cr.heal); b.dirty = true; }
       this.emit({ t: kind, x, z, r: R, owner: pid }); return true;
     }
+    if (kind === 'storm') { const cs = this.cfg.powers.storm; this.zones.push({ kind: 'storm', team: p.team, owner: pid, x, z, r: cs.radius, until: this.time + cs.duration }); this.visT = 99; this.emit({ t: 'storm', x, z, r: cs.radius, d: cs.duration, owner: pid }); return true; }
     if (kind === 'reveal') { const cv = this.cfg.powers.reveal; this.reveals.push({ team: p.team, x, z, r: cv.radius, until: this.time + cv.duration }); this.visT = 99; this.emit({ t: 'reveal', x, z, r: cv.radius, owner: pid }); return true; }
     if (kind === 'barrage') {
       const cb = this.cfg.powers.barrage;
@@ -434,9 +451,10 @@ export class World {
     for (const u of this.units) if (u.alive && u.kind === 'truck' && u.order.type === 'idle' && !u.garrison) u.order.type = 'harvest';
     stepAbilities(this, dt);
     for (const u of this.units) if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); }
+    stepHabits(this, dt);
     this.stepVision(dt);
     stepProjectiles(this, dt);
-    for (const b of this.buildings) if (!b.collapsed) { if (b.collapseT >= 0) stepCollapse(this, b, dt); else if (!b.done) { const crew = b.crew; b.crew = 0; if (crew) { const c0 = b.construct; b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + this.cfg.build.crewBonus * (crew - 1))); growBlocks(b, b.construct - c0); b.dirty = true; } if (b.done) { this.emit({ t: 'built', x: b.cx, z: b.cz, owner: b.owner, k: b.type }); if (b.owner >= 0) bump(this.players[b.owner].tally.built, b.type); if (b.type === 'supplycenter') this.deploy(b, 'truck'); } } else { this.produce(b, dt); this.stepResearch(b, dt); const g = this.cfg.buildings[b.type].gun; if (g && b.owner >= 0) stepGun(this, b, g, dt); } }
+    for (const b of this.buildings) if (!b.collapsed) { if (b.collapseT >= 0) stepCollapse(this, b, dt); else if (!b.done) { const crew = b.crew + (b.selfBuild ? 1 : 0); b.crew = 0; if (crew) { const c0 = b.construct; b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + this.cfg.build.crewBonus * (crew - 1))); growBlocks(b, b.construct - c0); b.dirty = true; } if (b.done) { onBuilt(this, b); this.emit({ t: 'built', x: b.cx, z: b.cz, owner: b.owner, k: b.type }); if (b.owner >= 0) bump(this.players[b.owner].tally.built, b.type); if (b.type === 'supplycenter' && !b.selfBuild) this.deploy(b, 'truck'); } } else { this.produce(b, dt); this.stepResearch(b, dt); const g = this.cfg.buildings[b.type].gun; if (g && b.owner >= 0) stepGun(this, b, g, dt); } }
     this.stepPoints(dt); this.economy(dt); this.gatherT += dt; if (this.gatherT >= 5) { for (const p of this.players) { p.gatherRate = p.gatherRate * 0.5 + (p.gathered / this.gatherT) * 0.5; p.gathered = 0; } this.gatherT = 0; }
     this.markers = this.markers.filter((m) => this.time - m.t < m.ttl);
     for (let i = this.units.length - 1; i >= 0; i--) if (!this.units[i].alive) { this.units[i] = this.units[this.units.length - 1]; this.units.pop(); }
@@ -449,9 +467,10 @@ export class World {
   private produce(b: Building, dt: number) {
     const q = b.queue[0]; if (!q || b.owner < 0) return;
     if (this.players[b.owner].defeated) return;
-    q.t -= dt * (0.5 + 0.5 * b.frac);
+    q.t -= dt * (0.5 + 0.5 * b.frac) * (surging(this, b.owner) ? this.cfg.fx.morale.surgeSpeed : 1);
     if (q.t > 0) return;
     const p = this.players[b.owner]; b.queue.shift(); this.deploy(b, q.kind); p.made++; bump(p.tally.made, q.kind);
+    if (b.repeat && !b.queue.length && !isHero(q.kind)) this.queueUnit(b.owner, q.kind, b.id);
   }
 
   private deploy(b: Building, kind: UnitKind) {
@@ -503,9 +522,12 @@ export class World {
   private economy(dt: number) {
     const er = this.cfg.economy, ps = this.players, incs = ps.map(() => er.hqIncome), rep: Building[] = [];
     for (const pt of this.points) if (pt.owner >= 0 && ps[pt.ownerPlayer]) incs[pt.ownerPlayer] += this.cfg.points[pt.kind].income;
+    for (const p of ps) p.uplink = false;
     for (const b of this.buildings) {
-      if (b.type === 'hq' || b.type === 'helipad' || (b.type === 'dropzone' && b.done)) rep.push(b);
-      if (b.owner >= 0 && b.done && !b.dead) incs[b.owner] += (this.cfg.buildings[b.type].income ?? 0) + (b.type === 'market' ? ps[b.owner].eff.marketIncome : 0);
+      if (b.type === 'hq' || b.type === 'helipad' || ((b.type === 'dropzone' || b.type === 'recoverybay') && b.done)) rep.push(b);
+      if (b.owner < 0 || !b.done || b.dead) continue;
+      if (b.type === 'uplink') ps[b.owner].uplink = true;
+      incs[b.owner] += this.buildingIncome(b);
     }
     for (const p of ps) {
       if (p.defeated) { p.income = 0; continue; }
@@ -518,6 +540,20 @@ export class World {
       for (const b of rep) if (b.owner === p.id && !b.dead && Math.hypot(b.cx - u.x, b.cz - u.z) < er.repairRadius) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * er.repairRate * p.eff.repairRate * dt); break; }
     }
   }
+
+  buildingIncome(b: Building) {
+    const base = b.type === 'farm' ? farmIncome(this, b) : this.cfg.buildings[b.type].income ?? 0;
+    return base + (b.type === 'market' || b.type === 'farm' ? this.players[b.owner]?.eff.marketIncome ?? 0 : 0);
+  }
+
+  onBuildingLost(b: Building) { onBuildingLost(this, b); }
+  recover(ids: Unit[], wreckId: number) { orderRecover(this, ids, wreckId); }
+  fortRubble(pid: number, bid: number, ids: number[]) { return fortRubble(this, pid, bid, ids); }
+  bolt(pid: number, us: Unit[], k: BoltKind) { applyBolt(this, pid, us, k); }
+  pack(pid: number, bid: number) { return packBuilding(this, pid, bid); }
+  unpack(pid: number, uid: number, x: number, z: number, rot = false, dir: number | null = null) { orderUnpack(this, pid, uid, x, z, rot, dir); }
+  setRepeat(pid: number, bid: number, on: boolean) { const b = this.bById.get(bid); if (b && b.owner === pid) b.repeat = on; }
+  isPainted(t: Unit | Building, team: number) { return painted(this, t, team); }
 
   checkVictory() {
     for (const p of this.players) {

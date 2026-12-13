@@ -390,6 +390,14 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
         gEmit += vec3(1.0,0.32,0.06) * smoothstep(0.55, 1.0, dmg) * step(0.7, nz.r) * (0.6 + 0.4*sin(vWP.x*3.0 + vWP.z*2.0));
         diffuseColor.rgb = base;
       }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (gGlass < 0.5 && vSet < 0.5) {
+          float h0 = texture2D(uNoise, vWP.xz * 0.65 + vWP.y * 0.72).r;
+          vec3 dpdx = dFdx(vWP), dpdy = dFdy(vWP);
+          float dhdx = dFdx(h0), dhdy = dFdy(h0);
+          vec3 bump = (dpdx * dhdx + dpdy * dhdy) * 1.4;
+          normal = normalize(normal - bump * 0.35);
+        }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor * (0.82 + 0.3*texture2D(uNoise, vWP.xz*0.31 + vWP.y*0.4).g), 0.1, gGlass);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEmit * 1.6;');
   };

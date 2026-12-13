@@ -1,5 +1,5 @@
 import type { ViewUnit } from '../client/client';
-import { nameOf, unitDef, type Ctx } from './ctx';
+import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
 import { isHero, isInf } from '../sim/config';
 
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
@@ -45,6 +45,62 @@ export class Overlay {
     g.fillStyle = col; g.fillText(s, x, y);
   }
 
+  // Alerts for the Backspace jump and short flashes for faction-habit moments.
+  private hitSeen = new Map<number, number>();
+  private collectAlerts() {
+    const c = this.ctx, cl = c.client, myTeam = cl.players[c.me]?.team ?? 0, t = cl.time, push = (x: number, z: number, text: string, gap = 6) => {
+      if (c.alerts.some((a) => t - a.t < gap && Math.hypot(a.x - x, a.z - z) < 30)) return;
+      c.alerts.push({ x, z, t, text }); if (c.alerts.length > 20) c.alerts.shift();
+    };
+    for (const e of cl.events) {
+      const mine = e.owner === c.me, foe = e.owner !== undefined && cl.players[e.owner] && cl.players[e.owner].team !== myTeam;
+      if (e.t === 'death' && mine) push(e.x, e.z, `${nameOf(c, e.k)} lost`);
+      else if (e.t === 'incoming' && foe) push(e.x, e.z, 'Incoming strike!', 2);
+      else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung!' : 'Enemy ambush!', 2); c.controls?.flash(mine ? 'Our cache springs an ambush!' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
+      else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm!', 2);
+      else if (mine && e.t === 'recovered') c.controls?.flash(`${nameOf(c, e.k)} recovered`);
+      else if (mine && e.t === 'requisition') c.controls?.flash(`Requisition approved: +$${e.v}`);
+      else if (mine && e.t === 'surge') c.controls?.flash('Morale peaks: production surge!');
+      else if (mine && e.t === 'unpack') c.controls?.flash(`${nameOf(c, e.k)} setting up`);
+    }
+    for (const b of cl.buildings) {
+      if (b.owner !== c.me || b.state !== 0 || b.lastHit < 0) continue;
+      const seen = this.hitSeen.get(b.id); this.hitSeen.set(b.id, b.lastHit);
+      if (seen !== undefined && b.lastHit > seen && t - b.lastHit < 2) push(b.cx, b.cz, `${nameOf(c, b.type)} under attack`, 8);
+    }
+  }
+
+  private drawHabits(now: number, myTeam: number) {
+    const c = this.ctx, cl = c.client, g = this.g, W = innerWidth, H = innerHeight, on = (p: { x: number; y: number }) => p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40;
+    for (const z of cl.zones) {
+      if (z.until <= cl.time) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(now / 400), y = cl.terrain.heightAt(z.x, z.z);
+      this.ring(z.x, y, z.z, z.r, `rgba(214,170,96,${0.1 + pulse * 0.05})`, z.team === myTeam ? 'rgba(230,190,110,.55)' : 'rgba(255,150,70,.8)', 2, 40);
+      const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`SANDSTORM ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#e6be6e', 10);
+    }
+    for (const w of cl.wrecks) {
+      const mine = w.owner === c.me, rec = mine && w.rec >= 0, scrap = !classic(c) && factionOf(c)?.id === 'militia' && w.scrap > 0;
+      if (!rec && !scrap) continue;
+      const p = this.P(w.x, w.y + 3, w.z); if (!on(p)) continue;
+      if (rec) { this.pill(w.rec > 0 ? `RECOVERING ${Math.round(w.rec * 100)}%` : `RECOVER ${Math.max(0, Math.ceil(c.cfg.fx.recovery.window - w.t))}s`, p.x, p.y, '#7dff9a', 9, w.rec > 0 ? w.rec : 1 - w.t / c.cfg.fx.recovery.window, true); this.ring(w.x, w.y, w.z, 3.2, null, 'rgba(125,255,154,.55)', 1.5, 18); }
+      else this.pill(`⚙ ${Math.round(w.scrap)}`, p.x, p.y, '#ffb35a', 9, -1, true);
+    }
+    for (const u of cl.units) {
+      if (u.garrison) continue;
+      if (u.painted && u.team !== myTeam) {
+        const p = this.P(u.x, u.y + 1.2, u.z); if (!on(p)) continue;
+        const r = 9 + Math.sin(now / 150) * 1.5; g.strokeStyle = '#ff4d3a'; g.lineWidth = 1.6; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.283); g.stroke();
+        g.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(p.x + dx * (r - 4), p.y + dy * (r - 4)); g.lineTo(p.x + dx * (r + 4), p.y + dy * (r + 4)); } g.stroke();
+      }
+      if (u.dug) { const b = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z); if (!on(b)) continue; g.beginPath(); g.ellipse(b.x, b.y + 3, 11, 5, 0, 0.1, Math.PI - 0.1); g.strokeStyle = '#b8955a'; g.lineWidth = 3; g.stroke(); }
+    }
+    for (const b of cl.buildings) {
+      if (!b.painted || b.state !== 0) continue;
+      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 2.5, b.cz); if (on(p)) this.text('◎', p.x, p.y, '#ff4d3a', 16);
+    }
+    if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
+  }
+
   draw(now: number) {
     const c = this.ctx, g = this.g, cl = c.client, W = innerWidth, H = innerHeight;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); this.placed = [];
@@ -52,6 +108,8 @@ export class Overlay {
     for (const e of cl.events) if ((e.t === 'heroReady' || e.t === 'heroLost') && cl.players[e.owner]) c.controls?.flash(e.owner === c.me ? (e.t === 'heroReady' ? `${nameOf(c, e.k, e.owner)} reporting for duty` : `${nameOf(c, e.k, e.owner)} is down · rebuild in ${c.cfg.hero.respawn}s`) : e.t === 'heroReady' ? `Enemy hero deployed: ${nameOf(c, e.k, e.owner)}` : `Enemy hero destroyed: ${nameOf(c, e.k, e.owner)}`);
     for (const e of cl.events) if (e.t === 'incoming') this.warn.push({ x: e.x, z: e.z, r: e.r, until: now + e.d * 1000, start: now, owner: e.owner });
     this.warn = this.warn.filter((w) => w.until > now);
+    this.collectAlerts();
+    this.drawHabits(now, myTeam);
 
     for (const p of cl.points) {
       if (!cl.explored(p.x, p.z)) continue;

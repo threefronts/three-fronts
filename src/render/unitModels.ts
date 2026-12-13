@@ -5,22 +5,22 @@ import { E, X } from './models';
 
 // Parts: aPart 0 plain, 1/2 legs, 3/4 arms+rifle, 5 recoiling barrel, 6 track belt, 7 glass, 8 bare metal, 9 red light, 10 green light, 11 head/tail light, 13 crane arm, 14 spinning wheel (aPiv = axle x,y + radius), 15 rotary barrels (aPiv.yz axis), 16 howitzer spade (hinge xy), 17 telescoping outrigger (aPiv = side, hinge y, z)
 // aMask: 0 = vertex colour, (0,1) = camo surface tinted toward team by mask, 1 = team colour
-type P = { g: THREE.BufferGeometry; c: number; m?: number; p?: number; v?: [number, number, number] };
-const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, CANVAS = 0x5f5b40, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
+export type P = { g: THREE.BufferGeometry; c: number; m?: number; p?: number; v?: [number, number, number] };
+export const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, CANVAS = 0x5f5b40, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
 
-function B(w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+export function B(w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g;
 }
-function C(r: number, l: number, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'x', seg = 8, r2 = r) {
+export function C(r: number, l: number, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'x', seg = 8, r2 = r) {
   const g = new THREE.CylinderGeometry(r2, r, l, seg); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); g.translate(x, y, z); return g;
 }
-function wheel(o: P[], r: number, w: number, x: number, y: number, z: number, seg = 10) {
+export function wheel(o: P[], r: number, w: number, x: number, y: number, z: number, seg = 10) {
   const v: [number, number, number] = [x, y, r];
   o.push({ g: C(r, w, x, y, z, 'z', seg), c: WHEEL, p: 14, v }, { g: C(r * 0.45, w + 0.08, x, y, z, 'z', 8), c: 0x6a6d70, p: 14, v });
   for (const a of [0, Math.PI / 3, -Math.PI / 3]) o.push({ g: B(r * 1.5, r * 0.16, w + 0.12, x, y, z, 0, 0, a), c: 0x8a8d90, p: 14, v });
 }
 
-function build(parts: P[], y0: number, y1: number, aoMin = 0.55): THREE.BufferGeometry {
+export function build(parts: P[], y0: number, y1: number, aoMin = 0.55): THREE.BufferGeometry {
   const col = new THREE.Color();
   const gs = parts.map(({ g, c, m = 0, p = 0, v = [0, 0, 0] }, k) => {
     const ng = g.index ? g.toNonIndexed() : g; ng.deleteAttribute('uv');
@@ -28,7 +28,7 @@ function build(parts: P[], y0: number, y1: number, aoMin = 0.55): THREE.BufferGe
     const arr = new Float32Array(n * 3), jit = 0.94 + 0.12 * ((Math.sin(k * 91.7) * 43758.5) % 1 + 1) % 1;
     col.setHex(c);
     for (let i = 0; i < n; i++) {
-      const t = Math.min(1, Math.max(0, (pos[i * 3 + 1] - y0) / (y1 - y0))), ao = (aoMin + (1 - aoMin) * t * t * (3 - 2 * t)) * (p >= 7 && p <= 11 ? 1 : jit);
+      const t = Math.min(1, Math.max(0, (pos[i * 3 + 1] - y0) / (y1 - y0))), ao = (aoMin + (1 - aoMin) * t * t * (3 - 2 * t)) * (p >= 7 && p <= 12 ? 1 : jit);
       arr[i * 3] = col.r * ao; arr[i * 3 + 1] = col.g * ao; arr[i * 3 + 2] = col.b * ao;
     }
     ng.setAttribute('color', new THREE.BufferAttribute(arr, 3));
@@ -40,7 +40,7 @@ function build(parts: P[], y0: number, y1: number, aoMin = 0.55): THREE.BufferGe
   return mergeGeometries(gs)!;
 }
 
-function tracks(out: P[], L: number, W: number, wheels: number, skirt: boolean) {
+export function tracks(out: P[], L: number, W: number, wheels: number, skirt: boolean) {
   const tw = 0.5, zt = W / 2 - tw / 2;
   for (const s of [1, -1]) {
     const z = zt * s;
@@ -435,13 +435,22 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           float part = vPart; bool wreck = vTeam.a < 0.5;
           float shade = dot(base, vec3(0.3333)) / 0.2158;
           if (vMask > 0.01 && vMask < 0.99) {
-            vec3 c0, c1, c2; float fac = vAnim.z;
-            if (fac < 0.5) { c0 = vec3(0.1,0.11,0.05); c1 = vec3(0.035,0.048,0.024); c2 = vec3(0.1,0.07,0.036); }
-            else if (fac < 1.5) { c0 = vec3(0.36,0.27,0.15); c1 = vec3(0.22,0.15,0.075); c2 = vec3(0.46,0.38,0.24); }
-            else { c0 = vec3(0.13,0.14,0.14); c1 = vec3(0.055,0.06,0.065); c2 = vec3(0.24,0.24,0.23); }
-            float a = smoothstep(0.5, 0.54, n.r), b = smoothstep(0.56, 0.6, n.g) * (1.0 - a);
+            vec3 c0, c1, c2; float fac = vAnim.z, a, b;
+            if (fac < 0.5) {
+              c0 = vec3(0.1,0.11,0.05); c1 = vec3(0.035,0.048,0.024); c2 = vec3(0.1,0.07,0.036);
+              a = smoothstep(0.49, 0.52, n.r); b = smoothstep(0.55, 0.58, n.g) * (1.0 - a);
+            } else if (fac < 1.5) {
+              c0 = vec3(0.36,0.27,0.15); c1 = vec3(0.22,0.15,0.075); c2 = vec3(0.46,0.38,0.24);
+              vec3 ns = texture2D(uNoise, vec2(vObj.x * 0.14 + vObj.z * 0.24 + vObj.y * 0.18, vObj.z * 0.08 - vObj.x * 0.08) + 0.19).rgb;
+              a = smoothstep(0.46, 0.52, ns.r); b = smoothstep(0.58, 0.64, n.g) * (1.0 - a);
+            } else {
+              c0 = vec3(0.13,0.14,0.14); c1 = vec3(0.055,0.06,0.065); c2 = vec3(0.24,0.24,0.23);
+              vec3 dig = texture2D(uNoise, floor(vObj.xz * 3.6 + vObj.y * 2.4) * 0.073 + 0.11).rgb;
+              a = step(0.54, dig.r); b = step(0.62, dig.g) * (1.0 - a);
+            }
             vec3 camo = mix(mix(c0, c1, a), c2, b);
-            base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade;
+            float seam = 1.0 - 0.14 * (step(0.95, fract(vObj.x * 1.15)) + step(0.95, fract(vObj.z * 1.15)) + step(0.96, fract(vObj.y * 1.6))) * 0.5;
+            base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade * seam;
           } else if (vMask >= 0.99) base = vTeam.rgb * shade * 0.9;
           if (part > 5.5 && part < 6.5) {
             float sc = vObj.y > 0.45 ? -vAnim.x : vAnim.x; base *= 0.55 + 0.8*step(0.45, fract((vObj.x + sc)*4.5)); gRough = 0.9;
@@ -450,6 +459,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           if (part > 7.5 && part < 8.5) { gRough = 0.32; gMetal = 0.82; }
           if (part > 13.5 && part < 14.5) { vec2 wq = vObj.xy - vPiv.xy; float wr = length(wq) / max(vPiv.z, 0.05); base *= mix(1.0, 0.6 + 0.6*step(0.5, fract(atan(wq.y, wq.x)*1.91)), step(0.82, wr)); gRough = 0.85; }
           if (part > 8.5 && part < 11.5) gEm = base * (part > 10.5 ? 0.6 + 4.0*uNight : (1.5 + 3.0*uNight) * step(0.5, fract(uTime*0.9 + vAnim.z*0.37)));
+          if (part > 11.5 && part < 12.5) gEm = base * (2.4 + 0.8 * sin(uTime * 28.0 + vObj.z * 7.0));
           float dirt = smoothstep(uDirtY, uDirtY - 0.9, vObj.y) * (0.45 + 0.55*n.b);
           base = mix(base, vec3(0.075,0.058,0.038), dirt*0.75);
           float wear = smoothstep(0.62, 0.7, nf.g) * step(0.01, vMask);

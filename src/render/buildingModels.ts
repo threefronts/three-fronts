@@ -36,6 +36,46 @@ export function roofFlat() {
   const g = raw(pos, col, inner); return g;
 }
 
+export function roofArch() {
+  const pos: number[] = [], col: number[] = [], segs = 10, a = -0.5, b = 0.5;
+  for (let i = 0; i < segs; i++) {
+    const t0 = (i / segs) * Math.PI, t1 = ((i + 1) / segs) * Math.PI;
+    const z0 = 0.5 * Math.cos(t0), y0 = Math.sin(t0), z1 = 0.5 * Math.cos(t1), y1 = Math.sin(t1);
+    tri(pos, col, [[a, y0, z0], [b, y0, z0], [b, y1, z1], [a, y0, z0], [b, y1, z1], [a, y1, z1]], 0);
+    tri(pos, col, [[b, 0, 0], [b, y0, z0], [b, y1, z1]], 1);
+    tri(pos, col, [[a, 0, 0], [a, y1, z1], [a, y0, z0]], 1);
+  }
+  return raw(pos, col);
+}
+
+export function roofTiered() {
+  const pos: number[] = [], col: number[] = [], a = -0.5, b = 0.5;
+  const tier = (y0: number, y1: number, s0: number, s1: number, x0: number, x1: number) => {
+    tri(pos, col, [
+      [x0, y0, s0], [x1, y0, s0], [x1 * 0.92, y1, s1], [x0, y0, s0], [x1 * 0.92, y1, s1], [x0 * 0.92, y1, s1],
+      [x1, y0, -s0], [x0, y0, -s0], [x0 * 0.92, y1, -s1], [x1, y0, -s0], [x0 * 0.92, y1, -s1], [x1 * 0.92, y1, -s1],
+      [x1, y0, s0], [x1, y0, -s0], [x1 * 0.92, y1, -s1], [x1, y0, s0], [x1 * 0.92, y1, -s1], [x1 * 0.92, y1, s1],
+      [x0, y0, -s0], [x0, y0, s0], [x0 * 0.92, y1, s1], [x0, y0, -s0], [x0 * 0.92, y1, s1], [x0 * 0.92, y1, -s1],
+    ], 0);
+  };
+  tier(0, 0.45, 0.56, 0.34, a * 1.08, b * 1.08);
+  tier(0.45, 1.05, 0.38, 0.04, a * 0.88, b * 0.88);
+  tri(pos, col, [[a * 0.82, 1.05, 0.04], [b * 0.82, 1.05, 0.04], [b * 0.82, 1.05, -0.04], [a * 0.82, 1.05, 0.04], [b * 0.82, 1.05, -0.04], [a * 0.82, 1.05, -0.04]], 0.5);
+  return raw(pos, col);
+}
+
+export function roofSawtooth() {
+  const pos: number[] = [], col: number[] = [], bays = 3, a = -0.5, b = 0.5;
+  for (let i = 0; i < bays; i++) {
+    const x0 = a + (i / bays), x1 = a + ((i + 1) / bays), xPeak = x0 + 0.22 / bays;
+    tri(pos, col, [[xPeak, 1.0, 0.5], [x1, 0, 0.5], [x1, 0, -0.5], [xPeak, 1.0, 0.5], [x1, 0, -0.5], [xPeak, 1.0, -0.5]], 0);
+    tri(pos, col, [[x0, 0, 0.5], [xPeak, 1.0, 0.5], [xPeak, 1.0, -0.5], [x0, 0, 0.5], [xPeak, 1.0, -0.5], [x0, 0, -0.5]], 0.5);
+    tri(pos, col, [[x0, 0, 0.5], [x1, 0, 0.5], [xPeak, 1.0, 0.5]], 1);
+    tri(pos, col, [[x1, 0, -0.5], [x0, 0, -0.5], [xPeak, 1.0, -0.5]], 1);
+  }
+  return raw(pos, col);
+}
+
 const BRICK = 0x8a4636, CONC = 0x9a9a96, METAL = 0x55606a, DARK = 0x2a2d30;
 
 export const propChimney = () => finish([{ g: box(0.7, 1.7, 0.7, 0, 0.85, 0), color: BRICK }, { g: box(0.95, 0.18, 0.95, 0, 1.75, 0), color: CONC }, { g: box(0.45, 0.1, 0.45, 0, 1.86, 0), color: DARK }]);
@@ -257,6 +297,48 @@ const cloth = () => {
 export const propFlag = () => finish([
   { g: cyl(0.07, 6.2, 0, 3.1, 0, 'y', 8), color: 0xd0d3d6 }, { g: new THREE.SphereGeometry(0.13, 8, 6).translate(0, 6.25, 0), color: 0xe8c04a },
   { g: cloth(), color: 0xffffff, mask: 6 },
+]);
+
+export const propSolar = () => finish([
+  { g: box(0.12, 0.7, 0.12, -0.7, 0.35, 0), color: METAL }, { g: box(0.12, 0.7, 0.12, 0.7, 0.35, 0), color: METAL },
+  { g: box(2.1, 0.08, 1.35, 0, 0.78, 0, 0.38), color: 0x162c4a },
+  { g: box(2.16, 0.05, 1.4, 0, 0.75, 0, 0.38), color: 0xc8ccd0 },
+]);
+
+export const propBlastWall = () => finish([
+  { g: box(2.6, 0.35, 1.0, 0, 0.18, 0), color: CONC },
+  { g: box(2.6, 1.65, 0.32, 0, 1.0, 0), color: 0xa8a7a0 },
+  { g: box(2.62, 0.14, 0.36, 0, 1.82, 0), color: 0xffffff, mask: 1 },
+]);
+
+export const propBanner = () => finish([
+  { g: cyl(0.08, 5.2, 0, 2.6, 0, 'y', 8), color: DARK },
+  { g: box(1.2, 0.1, 0.1, 0.65, 4.95, 0), color: 0xd8a830 },
+  { g: box(0.95, 2.8, 0.06, 0.65, 3.45, 0), color: 0xffffff, mask: 1 },
+  { g: box(0.75, 0.18, 0.08, 0.65, 4.5, 0), color: 0xd8a830 },
+  { g: box(0.75, 0.18, 0.08, 0.65, 2.35, 0), color: 0xd8a830 },
+]);
+
+export const propStarArch = () => finish([
+  { g: box(0.45, 3.2, 0.45, -1.7, 1.6, 0), color: 0x98362a },
+  { g: box(0.45, 3.2, 0.45, 1.7, 1.6, 0), color: 0x98362a },
+  { g: box(4.2, 0.55, 0.65, 0, 3.35, 0), color: 0x7a2a22 },
+  { g: box(4.5, 0.18, 0.9, 0, 3.7, 0), color: 0xd8a830 },
+  { g: cyl(0.42, 0.14, 0, 4.15, 0, 'z', 5), color: 0xe8bc38 },
+]);
+
+export const propAwning = () => finish([
+  { g: cyl(0.06, 2.4, -1.3, 1.2, 0.8, 'y', 6), color: 0x6b5038 }, { g: cyl(0.06, 2.4, 1.3, 1.2, 0.8, 'y', 6), color: 0x6b5038 },
+  { g: cyl(0.06, 2.7, -1.3, 1.35, -0.8, 'y', 6), color: 0x6b5038 }, { g: cyl(0.06, 2.7, 1.3, 1.35, -0.8, 'y', 6), color: 0x6b5038 },
+  { g: box(3.0, 0.08, 2.0, 0, 2.55, 0, 0.18), color: 0xb8844c },
+  { g: box(0.9, 0.1, 2.02, 0, 2.56, 0, 0.18), color: 0xffffff, mask: 1 },
+]);
+
+export const propMudArch = () => finish([
+  { g: cyl(1.25, 0.9, 0, 0.45, 0, 'y', 12), color: 0xcab084 },
+  { g: E(1.2, 0, 0.9, 0, 1, 0.95, 1, 12, 8, true), color: 0xd6bf94 },
+  { g: cyl(0.06, 0.9, 0, 2.25, 0, 'y', 6), color: 0xd8a830 },
+  { g: new THREE.SphereGeometry(0.14, 8, 6).translate(0, 2.45, 0), color: 0xd8a830 },
 ]);
 export const propSandbags = () => {
   const parts: Part[] = [];

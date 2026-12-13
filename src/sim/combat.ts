@@ -3,6 +3,7 @@ import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
 import { rangeMult, rofMult, stealthed } from './abilities';
+import { boltDmg, hiddenCache, paint, paintMult, painted, stormMult } from './habits';
 import type { World } from './world';
 
 export type Target = Unit | Building;
@@ -34,7 +35,7 @@ export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors *
 
 export function effRange(w: World, u: Unit, tgtY: number) {
   const d = w.def(u.owner, u.kind);
-  let r = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1);
+  let r = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1) * (w.zones.length ? stormMult(w, u, 'range') : 1);
   if (u.kind !== 'heli') r *= 1 + w.cfg.terrain.heightRangeBonus * clamp((fireY(w, u) - tgtY) / 8, -1, 1);
   return r;
 }
@@ -71,7 +72,7 @@ const cands: { t: Target; s: number }[] = [];
 export function findTarget(w: World, u: Unit): Target | null {
   const d = w.def(u.owner, u.kind), mult = w.cfg.dmgMult[d.weapon];
   if (d.dmg <= 0) return null;
-  const r0 = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1), maxR = r0 * (1 + w.cfg.terrain.heightRangeBonus);
+  const r0 = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1) * (w.zones.length ? stormMult(w, u, 'range') : 1), maxR = r0 * (1 + w.cfg.terrain.heightRangeBonus);
   const air = u.kind === 'heli', fy = fireY(w, u), hb = w.cfg.terrain.heightRangeBonus, eff = (tY: number) => (air ? r0 : r0 * (1 + hb * clamp((fy - tY) / 8, -1, 1)));
   cands.length = 0;
   const needVis = u.kind === 'howitzer';
@@ -80,16 +81,16 @@ export function findTarget(w: World, u: Unit): Target | null {
     const dist = Math.hypot(e.x - u.x, e.z - u.z);
     if (dist > maxR || dist < d.minRange) return;
     if (dist > eff(targetY(e))) return;
-    if (needVis && !w.visible(u.team, e.x, e.z)) return;
+    if (needVis && !w.visible(u.team, e.x, e.z) && !painted(w, e, u.team)) return;
     const threat = w.cfg.dmgMult[w.def(e.owner, e.kind).weapon][d.armor] > 0.3 ? 14 : 0;
     cands.push({ t: e, s: 100 - dist + mult[e.armor] * 20 + threat + (1 - e.hp / e.maxHp) * 10 + (e.lastHit > w.time - 3 ? 4 : 0) });
   });
   for (const b of nearB(w, u.x, u.z, maxR + 1, nearT)) {
     const bx = b.cx - u.x, bz = b.cz - u.z, lim = maxR + (b.w + b.d) * B / 2 + 1;
-    if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b)) continue;
+    if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b) || hiddenCache(w, b, u.team)) continue;
     const dist = targetDist(u, b);
     if (dist > maxR || dist < d.minRange || dist > eff(targetY(b))) continue;
-    if (needVis && !w.visible(u.team, b.cx, b.cz)) continue;
+    if (needVis && !w.visible(u.team, b.cx, b.cz) && !painted(w, b, u.team)) continue;
     cands.push({ t: b, s: 55 - dist + (b.garrison.length ? 40 : 0) + (b.type === 'hq' ? 8 : 0) });
   }
   if (!cands.length) return null;
@@ -115,15 +116,16 @@ function aimBlock(b: Building, fx: number, fz: number): [number, number, number]
 }
 
 export function fire(w: World, u: Unit, t: Target) {
-  const d0 = w.def(u.owner, u.kind), sq = u.riders.length && u.riders.filter((r) => r.kind === 'squad').length, d = sq ? { ...d0, dmg: d0.dmg * (1 + w.cfg.transport.port * sq) } : d0;
+  const d0 = w.def(u.owner, u.kind), sq = u.riders.length && u.riders.filter((r) => r.kind === 'squad').length, k = (sq ? 1 + w.cfg.transport.port * sq : 1) * (u.bolts ? boltDmg(w, u) : 1), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);
+  paint(w, u, t);
   if (d0.suicide) w.killUnit(u, -1);
 }
 
 function shoot(w: World, x: number, ay: number, z: number, heading: number, t: Target, d0: Gun, owner: number, team: number, accBonus: number, src: Unit | null = null) {
-  const d = src?.rank ? { ...d0, dmg: d0.dmg * (1 + w.cfg.vet.dmg * src.rank) } : d0;
+  const k = (src?.rank ? 1 + w.cfg.vet.dmg * src.rank : 1) * paintMult(w, t, owner), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   const [tx, ty, tz] = isBuilding(t) ? aimBlock(t, x, z) : [t.x, targetY(t), t.z];
   const dist = Math.hypot(tx - x, tz - z);
   const mult = w.cfg.dmgMult[d.weapon];

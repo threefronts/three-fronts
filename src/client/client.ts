@@ -2,17 +2,19 @@ import { B } from '../sim/config';
 import { Terrain } from '../sim/terrain';
 import { CELL } from '../sim/nav';
 import type { Marker } from '../sim/entities';
-import { BTYPES, BI_STRIDE, KINDS, PT_STRIDE, P_STRIDE, U_STRIDE, W_STRIDE, WEAPONS, type AiInfo, type Cmd, type InitReply, type PlayerSetup, type PlayerInfo, type Reply, type Snap, type StaticBuilding } from './protocol';
+import { BTYPES, BI_STRIDE, KINDS, PT_STRIDE, P_STRIDE, U_STRIDE, UF, W_STRIDE, WEAPONS, type AiInfo, type Cmd, type InitReply, type PlayerSetup, type PlayerInfo, type Reply, type Snap, type StaticBuilding } from './protocol';
 import type { GameEvent } from '../sim/world';
 import type { MissionInfo } from '../campaign/mission';
 import type { Balance, UnitKind } from '../sim/config';
 import type { PlaceEnv } from '../sim/placement';
 
-export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: number; x: number; z: number; y: number; heading: number; turret: number; hp: number; maxHp: number; garrison: number; flash: number; target: number; seen: number; rank: number; idle: boolean; deploy: number; horde: boolean; frenzy: boolean; stealth: boolean; heal: boolean }
-export interface ViewWreck { id: number; kind: UnitKind; owner: number; x: number; z: number; y: number; heading: number; t: number }
+export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: number; x: number; z: number; y: number; heading: number; turret: number; hp: number; maxHp: number; garrison: number; flash: number; target: number; seen: number; rank: number; idle: boolean; deploy: number; horde: boolean; frenzy: boolean; stealth: boolean; heal: boolean; painted: boolean; dug: boolean; flags: number; packed: string | null }
+// rec: recovery progress 0..1 while its owner can still recover it, else -1.
+export interface ViewWreck { id: number; kind: UnitKind; owner: number; x: number; z: number; y: number; heading: number; t: number; rec: number; scrap: number }
 export interface ViewBuilding {
   id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number;
   alive: Uint8Array; dmg: Uint8Array; construct: number; frac: number; garrison: number; state: number; gTeam: number; lastHit: number; dirty: boolean; queue: { kind: UnitKind; t: number }[]; aim: number; rally: { x: number; z: number } | null; hp?: number; research?: { r: string; t: number } | null;
+  income: number; repeat: boolean; charged: boolean; painted: boolean; spent: boolean; scrap: boolean;
 }
 export interface ViewPoint { id: number; kind: string; x: number; z: number; baseY: number; owner: number; ownerPlayer: number; capTeam: number; prog: number; stock: number; maxStock: number }
 interface Frame { at: number; map: Map<number, number>; units: Float32Array }
@@ -29,6 +31,7 @@ export class SimClient {
   players: PlayerInfo[] = []; markers: Marker[] = []; chat: Snap['chat'] = []; ai: AiInfo[] = [];
   projs: Float32Array = new Float32Array(0); projAt = 0; events: GameEvent[] = [];
   bTop = new Float32Array(0); bId = new Int32Array(0);
+  zones: Snap['zones'] = [];
   mission?: MissionInfo; time = 0; winner = -2; stepMs = 0; stepsPerSec = 0; speed = 1; paused = false; snapRate = 0;
   counts = { hash: 0, proj: 0, pending: 0 };
   private frames: Frame[] = []; private lastSnapAt = 0; private rateN = 0; private rateT = 0;
@@ -76,7 +79,7 @@ export class SimClient {
   }
 
   private addBuilding(b: StaticBuilding, grid = true) {
-    const v: ViewBuilding = { ...b, alive: new Uint8Array(b.w * b.d * b.floors).fill(1), dmg: new Uint8Array(b.w * b.d * b.floors), construct: 1, frac: 1, garrison: 0, state: 0, gTeam: -1, lastHit: -99, dirty: true, queue: [], aim: 0, rally: null, hp: 1, research: null };
+    const v: ViewBuilding = { ...b, alive: new Uint8Array(b.w * b.d * b.floors).fill(1), dmg: new Uint8Array(b.w * b.d * b.floors), construct: 1, frac: 1, garrison: 0, state: 0, gTeam: -1, lastHit: -99, dirty: true, queue: [], aim: 0, rally: null, hp: 1, research: null, income: 0, repeat: false, charged: false, painted: false, spent: false, scrap: false };
     this.buildings.push(v); this.bById.set(v.id, v); this.refreshGrid(v);
   }
 
@@ -97,6 +100,7 @@ export class SimClient {
     for (let i = 0; i < s.binfo.length; i += BI_STRIDE) {
       const b = this.bById.get(s.binfo[i]); if (!b) continue; b.frac = s.binfo[i + 1]; if (b.garrison !== s.binfo[i + 2]) b.dirty = true; b.garrison = s.binfo[i + 2];
       b.aim = s.binfo[i + 7]; b.rally = s.binfo[i + 8] >= 0 ? { x: s.binfo[i + 8], z: s.binfo[i + 9] } : null; b.state = s.binfo[i + 3]; b.gTeam = s.binfo[i + 4]; b.lastHit = s.binfo[i + 5]; b.construct = s.binfo[i + 6]; b.hp = s.binfo[i + 10]; b.queue = []; b.research = null;
+      const bf = s.binfo[i + 12]; b.income = s.binfo[i + 11]; b.repeat = (bf & 1) > 0; b.charged = (bf & 2) > 0; b.painted = (bf & 4) > 0; b.spent = (bf & 8) > 0; b.scrap = (bf & 16) > 0;
     }
     for (const r of s.research) { const b = this.bById.get(r.id); if (b) b.research = { r: r.r, t: r.t }; }
     if (s.fog) { this.fog = s.fog; this.fogN = s.fogN; this.fogVersion++; }
@@ -106,9 +110,9 @@ export class SimClient {
     }
     const map = new Map<number, number>(); for (let i = 0; i < s.units.length; i += U_STRIDE) map.set(s.units[i], i);
     this.frames.push({ at: now, map, units: s.units }); if (this.frames.length > 5) this.frames.shift();
-    this.wrecks = []; for (let i = 0; i < s.wrecks.length; i += W_STRIDE) this.wrecks.push({ id: s.wrecks[i], kind: KINDS[s.wrecks[i + 1]], owner: s.wrecks[i + 2], x: s.wrecks[i + 3], z: s.wrecks[i + 4], y: s.wrecks[i + 5], heading: s.wrecks[i + 6], t: s.wrecks[i + 7] });
+    this.wrecks = []; for (let i = 0; i < s.wrecks.length; i += W_STRIDE) this.wrecks.push({ id: s.wrecks[i], kind: KINDS[s.wrecks[i + 1]], owner: s.wrecks[i + 2], x: s.wrecks[i + 3], z: s.wrecks[i + 4], y: s.wrecks[i + 5], heading: s.wrecks[i + 6], t: s.wrecks[i + 7], rec: s.wrecks[i + 8], scrap: s.wrecks[i + 9] });
     this.projs = s.projs; this.projAt = now;
-    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.winner = s.winner; this.mission = s.mission;
+    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.zones = s.zones ?? []; this.winner = s.winner; this.mission = s.mission;
     this.time = s.time; this.stepMs = s.stepMs; this.stepsPerSec = s.stepsPerSec; this.speed = s.speed; this.paused = s.paused; this.counts = s.counts;
     if (s.events.length) this.events.push(...s.events);
     this.lastSnapAt = now; this.onSnap?.();
@@ -122,12 +126,12 @@ export class SimClient {
     const seen = now, next: ViewUnit[] = [];
     for (const [id, bo] of b.map) {
       const ao = a.map.get(id), bu = b.units; let u = this.unitById.get(id);
-      if (!u) { u = { id, kind: KINDS[bu[bo + 1]], owner: bu[bo + 2], team: 0, x: 0, z: 0, y: 0, heading: 0, turret: 0, hp: 0, maxHp: 0, garrison: 0, flash: 0, target: 0, seen, rank: 0, idle: false, deploy: 0, horde: false, frenzy: false, stealth: false, heal: false }; this.unitById.set(id, u); }
+      if (!u) { u = { id, kind: KINDS[bu[bo + 1]], owner: bu[bo + 2], team: 0, x: 0, z: 0, y: 0, heading: 0, turret: 0, hp: 0, maxHp: 0, garrison: 0, flash: 0, target: 0, seen, rank: 0, idle: false, deploy: 0, horde: false, frenzy: false, stealth: false, heal: false, painted: false, dug: false, flags: 0, packed: null }; this.unitById.set(id, u); }
       const au = a.units, k = ao === undefined ? 1 : t;
       const ax = ao === undefined ? bu[bo + 3] : au[ao + 3], az = ao === undefined ? bu[bo + 4] : au[ao + 4], ay = ao === undefined ? bu[bo + 5] : au[ao + 5];
       u.x = ax + (bu[bo + 3] - ax) * k; u.z = az + (bu[bo + 4] - az) * k; u.y = ay + (bu[bo + 5] - ay) * k;
       u.heading = ao === undefined ? bu[bo + 6] : lerpAng(au[ao + 6], bu[bo + 6], k); u.turret = ao === undefined ? bu[bo + 7] : lerpAng(au[ao + 7], bu[bo + 7], k);
-      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; u.horde = (bu[bo + 16] & 1) > 0; u.frenzy = (bu[bo + 16] & 2) > 0; u.stealth = (bu[bo + 16] & 4) > 0; u.heal = (bu[bo + 16] & 8) > 0; u.seen = seen;
+      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; const f = u.flags = bu[bo + 16]; u.horde = (f & UF.horde) > 0; u.frenzy = (f & UF.frenzy) > 0; u.stealth = (f & UF.stealth) > 0; u.heal = (f & UF.heal) > 0; u.painted = (f & UF.painted) > 0; u.dug = (f & UF.dug) > 0; u.packed = bu[bo + 17] >= 0 ? BTYPES[bu[bo + 17]] : null; u.seen = seen;
       u.team = this.players[u.owner]?.team ?? 0; next.push(u);
     }
     for (const [id, u] of this.unitById) if (u.seen !== seen) this.unitById.delete(id);

@@ -1,13 +1,14 @@
 import { ABILITIES, isInf, type AbilityId } from './config';
 import type { Unit } from './entities';
 import type { World } from './world';
+import { moraleRof } from './habits';
 
 export const hasAbility = (u: Unit, id: AbilityId) => !!ABILITIES[u.kind]?.includes(id);
 export const stealthed = (w: World, u: Unit) => hasAbility(u, 'stealth') && w.time - u.firedT > w.cfg.abilities.stealth.calm && w.time - u.lastHit > w.cfg.abilities.stealth.calm;
 export const deployed = (w: World, u: Unit) => u.deployT >= w.cfg.abilities.deploy.setup;
 export const deploying = (w: World, u: Unit) => u.deployT >= 0 && !deployed(w, u);
 export const rangeMult = (w: World, u: Unit) => (deployed(w, u) ? 1 + w.cfg.abilities.deploy.range : 1);
-export const rofMult = (w: World, u: Unit) => 1 + (u.horde ? w.cfg.abilities.horde.rof * w.players[u.owner].eff.horde : 0) + (u.buffT > 0 ? w.cfg.powers.frenzy.rof : 0);
+export const rofMult = (w: World, u: Unit) => 1 + (u.horde ? w.cfg.abilities.horde.rof * w.players[u.owner].eff.horde : 0) + (u.buffT > 0 ? w.cfg.powers.frenzy.rof : 0) + moraleRof(w, u.owner);
 
 export function toggleDeploy(w: World, us: Unit[]) {
   const hs = us.filter((u) => u.alive && hasAbility(u, 'deploy') && !u.garrison), on = hs.some((u) => u.deployT < 0);

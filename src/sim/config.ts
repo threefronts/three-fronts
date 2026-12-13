@@ -1,30 +1,37 @@
-export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied';
+export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'convoy';
 export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper' || k === 'phantom' || k === 'medic';
 export const HERO: Record<string, UnitKind> = { aegis: 'titan', dominion: 'dragon', militia: 'phantom' };
 export const isHero = (k: UnitKind) => k === 'titan' || k === 'dragon' || k === 'phantom';
 export const UNIT_FACTION: Partial<Record<UnitKind, string>> = { titan: 'aegis', dragon: 'dominion', phantom: 'militia', medic: 'aegis', ironside: 'aegis', hunter: 'dominion', vbied: 'militia' };
-export type BuildingType = 'hq' | 'barracks' | 'factory' | 'helipad' | 'supplycenter' | 'techlab' | 'house' | 'hall' | 'apartment' | 'tower' | 'shop' | 'warehouse' | 'turret' | 'bunker' | 'rocketpit' | 'tunnel' | 'radar' | 'dropzone' | 'flak' | 'emplacement' | 'market';
+export type BuildingType = 'hq' | 'barracks' | 'factory' | 'helipad' | 'supplycenter' | 'techlab' | 'house' | 'hall' | 'apartment' | 'tower' | 'shop' | 'warehouse' | 'turret' | 'bunker' | 'rocketpit' | 'tunnel' | 'radar' | 'dropzone' | 'flak' | 'emplacement' | 'market' | 'uplink' | 'recoverybay' | 'farm' | 'speaker' | 'cache';
 export const DEFENSES: BuildingType[] = ['turret', 'bunker', 'rocketpit'];
-export const BUILDABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
+export const BUILDABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'uplink', 'dropzone', 'market', 'recoverybay', 'farm', 'speaker', 'cache', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
+// Classic (campaign) roster: every faction shares these, plus its own defense and tunnel rule.
+export const CLASSIC: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
 export const FACTION_ONLY: Partial<Record<BuildingType, string>> = { tunnel: 'militia' };
+export const PACKABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'market'];
 export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   tunnel: ['barracks'], factory: ['supplycenter'], helipad: ['factory'], techlab: ['factory'], radar: ['supplycenter'], dropzone: ['radar'], flak: ['barracks'], emplacement: ['techlab'],
   turret: ['barracks'], bunker: ['barracks'], rocketpit: ['barracks'], market: ['supplycenter'],
+  uplink: ['supplycenter'], recoverybay: ['factory'], farm: ['supplycenter'], speaker: ['barracks'], cache: ['barracks'],
 };
 export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
-export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal';
-export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal'];
-export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar' };
-export const POWER_FACTION: Partial<Record<PowerKind, string>> = { repair: 'aegis', frenzy: 'dominion', reveal: 'militia' };
+export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm';
+export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm'];
+export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab' };
+export const POWER_FACTION: Partial<Record<PowerKind, string>> = { repair: 'aegis', frenzy: 'dominion', reveal: 'militia', storm: 'militia' };
 export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic';
 export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'] };
 const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc', 'ironside', 'hunter', 'vbied'];
 const each = (ks: UnitKind[], m: UnitMods) => Object.fromEntries(ks.map((k) => [k, m])) as FactionMods['units'];
-export interface UpgradeDef { name: string; desc: string; cost: number; time: number; building: BuildingType; icon: string; requires?: string; faction?: string; mods: FactionMods }
-export function upgradeLock(cfg: Balance, id: string, faction: string, ups: { has(id: string): boolean }, has: (t: BuildingType) => boolean, name: (t: string) => string = (t) => t): string {
+export interface UpgradeDef { name: string; desc: string; cost: number; time: number; building: BuildingType; icon: string; requires?: string; faction?: string; mods: FactionMods; hosts?: Partial<Record<string, BuildingType>> }
+// Factions without the default research building study the upgrade elsewhere (skirmish palettes swap some buildings).
+export const upgradeHost = (u: UpgradeDef, faction: string, classic = false): BuildingType => (classic ? u.building : u.hosts?.[faction] ?? u.building);
+export function upgradeLock(cfg: Balance, id: string, faction: string, ups: { has(id: string): boolean }, has: (t: BuildingType) => boolean, name: (t: string) => string = (t) => t, classic = false): string {
   const u = cfg.upgrades[id]; if (!u || (u.faction && u.faction !== faction)) return 'Unavailable';
   if (ups.has(id)) return 'Researched';
-  if (!has(u.building)) return `Requires ${name(u.building)}`;
+  const host = upgradeHost(u, faction, classic);
+  if (!has(host)) return `Requires ${name(host)}`;
   return u.requires && !ups.has(u.requires) ? `Requires ${cfg.upgrades[u.requires]?.name ?? u.requires}` : '';
 }
 import type { FactionMods, UnitMods } from './factions';
@@ -84,6 +91,7 @@ export const DEFAULT_BALANCE = {
     ironside: { cost: 1100, buildTime: 26, hp: 1100, speed: 3.3, turn: 1.8, range: 40, minRange: 0, dmg: 110, cooldown: 3.2, weapon: 'cannon', splash: 4.5, projSpeed: 55, accuracy: 0.9, vision: 46, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2.2, size: 2.7 },
     hunter: { cost: 650, buildTime: 20, hp: 240, speed: 4.6, turn: 2.4, range: 66, minRange: 8, dmg: 170, cooldown: 4.5, weapon: 'rocket', splash: 1.5, projSpeed: 70, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.55, eye: 2, size: 2.2 },
     vbied: { cost: 500, buildTime: 14, hp: 160, speed: 5.8, turn: 3, range: 4, minRange: 0, dmg: 600, cooldown: 0.5, weapon: 'rocket', splash: 6, projSpeed: 40, accuracy: 0.95, vision: 40, armor: 'veh', producedBy: ['factory'], slopeMax: 0.65, eye: 1.8, size: 2, suicide: true },
+    convoy: { cost: 0, buildTime: 0, hp: 420, speed: 3.4, turn: 2, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 34, armor: 'veh', producedBy: [], slopeMax: 0.6, eye: 2, size: 2.6 },
     medic: { cost: 150, buildTime: 7, hp: 70, speed: 5.5, turn: 8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 36, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
   } as Record<UnitKind, UnitDef>,
   buildings: {
@@ -108,6 +116,11 @@ export const DEFAULT_BALANCE = {
     flak: { w: 2, d: 2, floors: 2, blockHp: 420, capacity: 0, cost: 380, buildTime: 18, gun: { weapon: 'flak', dmg: 75, range: 52, cooldown: 1.1, splash: 2, projSpeed: 90, accuracy: 0.9 } },
     emplacement: { w: 3, d: 3, floors: 2, blockHp: 380, capacity: 0, cost: 650, buildTime: 26, gun: { weapon: 'shell', dmg: 120, range: 110, minRange: 26, cooldown: 6, splash: 6, projSpeed: 40, accuracy: 0.85 } },
     market: { w: 3, d: 3, floors: 2, blockHp: 110, capacity: 0, cost: 500, buildTime: 20, income: 4 },
+    uplink: { w: 3, d: 3, floors: 3, blockHp: 180, capacity: 0, cost: 450, buildTime: 18, vision: 120 },
+    recoverybay: { w: 4, d: 3, floors: 1, blockHp: 220, capacity: 0, cost: 450, buildTime: 20 },
+    farm: { w: 4, d: 4, floors: 1, blockHp: 150, capacity: 0, cost: 350, buildTime: 18 },
+    speaker: { w: 2, d: 2, floors: 3, blockHp: 200, capacity: 0, cost: 300, buildTime: 14, vision: 50 },
+    cache: { w: 2, d: 2, floors: 1, blockHp: 220, capacity: 0, cost: 200, buildTime: 10, vision: 30 },
   } as Record<BuildingType, BuildingDef>,
   upgrades: {
     hardened: { name: 'Hardened Rounds', desc: 'Infantry +15% damage.', cost: 400, time: 25, building: 'barracks', icon: 'squad', mods: { units: each(INF, { dmg: 1.15 }) } },
@@ -118,11 +131,12 @@ export const DEFAULT_BALANCE = {
     supplylines: { name: 'Supply Lines', desc: 'Trucks haul 20% more per trip (75 → 90).', cost: 400, time: 20, building: 'supplycenter', icon: 'truck', mods: { truckLoad: 1.2 } },
     convoys: { name: 'Armored Convoys', desc: 'Trucks +40% HP and +15% speed.', cost: 700, time: 30, building: 'supplycenter', icon: 'truck', requires: 'supplylines', mods: { units: { truck: { hp: 1.4, speed: 1.15 } } } },
     rangefinders: { name: 'Rangefinders', desc: 'Artillery and snipers +10% range.', cost: 1000, time: 45, building: 'techlab', icon: 'howitzer', mods: { units: each(['howitzer', 'sniper'], { range: 1.1 }) } },
-    optics: { name: 'Advanced Optics', desc: 'All units +15% vision.', cost: 500, time: 25, building: 'radar', icon: 'radar', mods: { units: { all: { vision: 1.15 } } } },
+    optics: { name: 'Advanced Optics', desc: 'All units +15% vision.', cost: 500, time: 25, building: 'radar', hosts: { aegis: 'uplink', militia: 'techlab' }, icon: 'radar', mods: { units: { all: { vision: 1.15 } } } },
     composite: { name: 'Composite Armor', desc: 'Tanks and all structures +20% HP.', cost: 1500, time: 60, building: 'techlab', icon: 'turret', faction: 'aegis', mods: { buildingHp: 1.2, units: { tank: { hp: 1.2 } } } },
     nationalism: { name: 'Nationalism', desc: 'Horde bonus doubled: +30% fire rate in crowds.', cost: 1000, time: 40, building: 'barracks', icon: 'squad', faction: 'dominion', mods: { horde: 2 } },
     trade: { name: 'Trade Agreements', desc: 'Each market +$3/s.', cost: 700, time: 30, building: 'market', icon: 'market', faction: 'aegis', mods: { marketIncome: 3 } },
-    fiveyear: { name: 'Five-Year Plan', desc: 'Each market +$3/s.', cost: 700, time: 30, building: 'market', icon: 'market', faction: 'dominion', mods: { marketIncome: 3 } },
+    salvage: { name: 'Salvage Contracts', desc: 'Recovery Bays pay 50% more for wrecks; recovering a vehicle costs 10% less.', cost: 500, time: 25, building: 'recoverybay', icon: 'repair', faction: 'aegis', mods: { salvage: 1.5 } },
+    fiveyear: { name: 'Five-Year Plan', desc: 'Each market or commune farm +$3/s.', cost: 700, time: 30, building: 'market', hosts: { dominion: 'farm' }, icon: 'market', faction: 'dominion', mods: { marketIncome: 3 } },
     smuggler: { name: 'Smuggler Routes', desc: 'Each market +$3/s.', cost: 600, time: 30, building: 'market', icon: 'market', faction: 'militia', mods: { marketIncome: 3 } },
     triage: { name: 'Advanced Triage', desc: 'Medics heal 60% faster.', cost: 500, time: 25, building: 'barracks', icon: 'medic', faction: 'aegis', mods: { heal: 1.6 } },
   } as Record<string, UpgradeDef>,
@@ -140,6 +154,22 @@ export const DEFAULT_BALANCE = {
     repair: { cost: 400, cooldown: 90, radius: 18, heal: 0.5 },
     frenzy: { cost: 350, cooldown: 75, radius: 20, duration: 15, rof: 0.3 },
     reveal: { cost: 300, cooldown: 60, radius: 32, duration: 20 },
+    storm: { cost: 400, cooldown: 90, radius: 30, duration: 25, vision: 0.4, range: 0.6 },
+  },
+  fx: {
+    requisition: { period: 60, base: 400, penalty: 0.25 },
+    recovery: { window: 45, time: 5, cost: 0.3, hp: 0.5 },
+    paint: { time: 6, uplinkTime: 12, dmg: 0.2, reveal: 6 },
+    bay: { radius: 36, salvage: 0.2, interval: 3 },
+    morale: { kill: 0.02, loss: 0.01, building: 12, crowd: 0.1, crowdCap: 1, decay: 0.15, cheap: 33, cheapCost: 0.85, fervor: 66, rof: 0.15, surge: 20, surgeSpeed: 2, after: 60 },
+    dig: { time: 5, dmg: 0.7 },
+    fort: { cost: 0.5, time: 0.5 },
+    farm: { base: 1, step: 60, max: 8 },
+    speaker: { radius: 22, heal: 0.01, morale: 0.3, cap: 3 },
+    scrap: { radius: 7, rate: 1.5, wreck: 0.1, rubble: 30 },
+    bolts: { armor: 40, armorHp: 0.3, rockets: 50, rocketsDmg: 0.25, turbo: 30, turboSpeed: 0.2 },
+    pack: { unpack: 8 },
+    cache: { radius: 14, heal: 0.02, ambush: 3, trigger: 18 },
   },
   ai: {
     easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, reserve: 0, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45 },

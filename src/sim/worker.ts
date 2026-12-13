@@ -1,10 +1,11 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
 import { installMission, type Run } from '../campaign/mission';
-import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_STRIDE, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from '../client/protocol';
+import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from '../client/protocol';
 import { World } from './world';
 import { Building, Unit } from './entities';
 import { deployed, stealthed } from './abilities';
+import { BOLT, dugIn, hiddenCache, painted, recoverable } from './habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
 let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
@@ -15,7 +16,7 @@ const DT = 1 / 30;
 
 const hidden = (world: World, x: number, z: number) => viewer >= 0 && !world.visible(viewer, x, z);
 const ownView = (b: Building) => viewer < 0 || b.team === viewer || (b.owner < 0 && b.gTeam === viewer);
-const seen = (world: World, b: Building) => ownView(b) || world.visible(viewer, b.cx, b.cz) || world.visible(viewer, b.gx, b.gz) || world.visible(viewer, b.gx + b.w * 2, b.gz + b.d * 2);
+const seen = (world: World, b: Building) => ownView(b) || ((world.visible(viewer, b.cx, b.cz) || world.visible(viewer, b.gx, b.gz) || world.visible(viewer, b.gx + b.w * 2, b.gz + b.d * 2)) && !hiddenCache(world, b, viewer));
 const shown = (b: Building) => b.owner < 0 || seen(w!, b);
 
 // Packs only the changed vertex rect (drained), so a crater resends a few KB instead of the whole map.
@@ -60,7 +61,7 @@ function begin(nw: World, m: Run | null, fresh: boolean) {
 
 function playerInfo(world: World) {
   const pop = new Map<number, number>(); for (const u of world.units) pop.set(u.owner, (pop.get(u.owner) ?? 0) + 1);
-  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0, tally: p.tally }));
+  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0, tally: p.tally, reqT: p.reqT, reqLost: p.reqLost, morale: p.morale, surgeT: p.surgeT, scrap: p.scrap }));
 }
 
 function snapshot(world: World): Snap {
@@ -70,10 +71,14 @@ function snapshot(world: World): Snap {
     units[o] = u.id; units[o + 1] = KINDS.indexOf(u.kind); units[o + 2] = u.owner; units[o + 3] = u.x; units[o + 4] = u.z; units[o + 5] = u.y;
     units[o + 6] = u.heading; units[o + 7] = u.turret; units[o + 8] = u.hp; units[o + 9] = u.maxHp; units[o + 10] = u.garrison ? u.garrison.id : u.ride ? u.ride.id : 0;
     units[o + 11] = u.flash > 0 ? 1 : 0; units[o + 12] = u.target ? (u.target as any).id : 0; units[o + 13] = u.rank; units[o + 14] = u.order.type === 'idle' && !u.garrison ? 1 : 0;
-    units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1; units[o + 16] = (u.horde ? 1 : 0) | (u.buffT > 0 ? 2 : 0) | (stealthed(world, u) ? 4 : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? 8 : 0);
+    units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
+    units[o + 16] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
+      | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0)
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0);
+    units[o + 17] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
-  ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; });
+  ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; wrecks[o + 8] = recoverable(world, u) ? u.recover / world.cfg.fx.recovery.time : -1; wrecks[o + 9] = u.scrap ?? 0; });
   const ps = viewer < 0 ? world.projectiles : world.projectiles.filter((p) => !hidden(world, p.x, p.z)), projs = new Float32Array(ps.length * P_STRIDE);
   ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); });
   const newB = world.buildings.filter((b) => !sent.has(b.id) && shown(b)); newB.forEach((b) => sent.add(b.id));
@@ -83,6 +88,8 @@ function snapshot(world: World): Snap {
     binfo[o + 4] = b.garrison.length ? b.gTeam : -1; binfo[o + 5] = b.lastHit; binfo[o + 6] = b.construct;
     binfo[o + 7] = b.aim; binfo[o + 8] = b.rally && b.team === viewer ? b.rally.x : -1; binfo[o + 9] = b.rally && b.team === viewer ? b.rally.z : -1;
     binfo[o + 10] = b.health;
+    binfo[o + 11] = b.owner >= 0 && b.done ? world.buildingIncome(b) : 0;
+    binfo[o + 12] = (b.repeat && ownView(b) ? 1 : 0) | (b.charges > 0 && ownView(b) ? 2 : 0) | (viewer >= 0 && painted(world, b, viewer) ? 4 : 0) | (b.forted || b.packed ? 8 : 0) | (b.scrap > 0 ? 16 : 0);
     if (b.queue.length && ownView(b)) queues.push({ id: b.id, q: b.queue.map((q) => ({ kind: q.kind, t: q.t })) });
     if (b.research && ownView(b)) research.push({ id: b.id, r: b.research.id, t: b.research.t });
     if (b.dirty) {
@@ -101,6 +108,7 @@ function snapshot(world: World): Snap {
     players: playerInfo(world), markers: world.markers, chat: world.chat.slice(-8), events, winner: world.winner,
     ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
     fog, fogN: world.vn, queues, research, mission: mission?.info(), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
+    zones: world.zones.map((z) => ({ kind: z.kind, team: z.team, x: z.x, z: z.z, r: z.r, until: z.until })),
   };
   return s;
 }
@@ -139,6 +147,12 @@ function handle(c: Cmd) {
     case 'research': w.research(c.pid, c.id, c.bid); break;
     case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
     case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;
+    case 'recover': w.recover(free(w, c.ids), c.wid); break;
+    case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
+    case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
+    case 'pack': w.pack(c.pid, c.bid); break;
+    case 'unpack': w.unpack(c.pid, c.uid, c.x, c.z, !!c.rot, c.dir ?? null); break;
+    case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;
     case 'marker': w.addMarker(c.pid, c.kind, c.x, c.z); break;
     case 'cfg': w.cfg = c.cfg; w.refreshDefs(); w.terrain.waterLevel = c.cfg.terrain.waterLevel; break;
     case 'speed': speed = c.v; break;

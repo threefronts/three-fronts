@@ -295,7 +295,8 @@ describe('abilities', () => {
     expect(w.usePower(1, 'repair', 120, 120)).toBe(false); expect(w.usePower(0, 'repair', 120, 120)).toBe(true); expect(t.hp).toBeGreaterThan(t.maxHp * 0.5);
     const s = w.spawnUnit('squad', 2, 60, 60); w.addBuilding('barracks', 2, 2, w.players[2].baseX + 22, w.players[2].baseZ);
     expect(w.usePower(2, 'frenzy', 60, 60)).toBe(true); expect(s.buffT).toBeGreaterThan(0);
-    w.addBuilding('radar', 1, 1, w.players[1].baseX + 22, w.players[1].baseZ);
+    expect(w.canPower(1, 'reveal')).toBe(false);
+    w.addBuilding('market', 1, 1, w.players[1].baseX + 22, w.players[1].baseZ);
     const [x, z] = [w.players[0].baseX, w.players[0].baseZ]; w.step(1 / 30); w.stepVision(1);
     expect(w.visible(1, x, z)).toBe(false); expect(w.usePower(1, 'reveal', x, z)).toBe(true); w.step(1 / 30);
     expect(w.visible(1, x, z)).toBe(true);

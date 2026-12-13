@@ -4,7 +4,7 @@ import type { Effective } from './factions';
 import type { UnitDef } from './config';
 
 export interface Order {
-  type: 'idle' | 'move' | 'attackMove' | 'attack' | 'garrison' | 'build' | 'harvest' | 'board' | 'unload';
+  type: 'idle' | 'move' | 'attackMove' | 'attack' | 'garrison' | 'build' | 'harvest' | 'board' | 'unload' | 'recover';
   x: number; z: number; fx: number; fz: number;
   target: Unit | Building | null; building: Building | null; queue: Building[]; field: Field | null; fieldVer: number;
 }
@@ -18,6 +18,8 @@ export class Unit {
   heading: number; turret: number; cd = 0; scan = 0; wreckT = 0; stuck = 0; flash = 0; lastHit = -99;
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
+  paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0;
+  packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null } | null = null;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
     this.px = x; this.pz = z; this.scan = (this.id * 0.6180339887) % 1;
@@ -28,7 +30,8 @@ export class Building {
   id = uid++;
   gx: number; gz: number; baseY: number;
   hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
-  garrison: Unit[] = []; queue: { kind: UnitKind; t: number }[] = []; research: { id: string; t: number } | null = null;
+  garrison: Unit[] = []; queue: { kind: UnitKind; t: number; paid?: number }[] = []; research: { id: string; t: number } | null = null;
+  paintT = -99; paintTeam = -1; doneT = -1; selfBuild = false; repeat = false; charges = 0; scrap = 0; forted = false; packed = false; salvT = 0;
   collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; rally: { x: number; z: number } | null = null;
   constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
     public w: number, public d: number, public floors: number, blockHp: number, public capacity: number) {
@@ -73,5 +76,7 @@ export interface Player {
   id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
   baseX: number; baseZ: number; defeated: boolean; cd: Record<PowerKind, number>; upgrades: Set<string>; heroCd: number; heroLost: number;
   spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; tally: Tally; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
+  reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean;
 }
+export const habitDefaults = (period: number) => ({ reqT: period, reqLost: 0, morale: 0, surgeT: 0, scrap: 0, uplink: false });
 export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : k === 'heli' ? 'air' : 'veh');

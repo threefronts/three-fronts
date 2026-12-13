@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FX_LAYER, SOFT, type Stage } from './stage';
 import type { SimClient } from '../client/client';
 import { makePuffTexture } from './textures';
-import { bomber } from './models';
+import { bomberAegis, bomberDominion, bomberMilitia, type FactionKey } from './factionModels';
 import { SHARED } from './materials';
 import { FLASH, FOG } from './fog';
 import type { GameEvent } from '../sim/world';
@@ -90,7 +90,8 @@ export class Fx {
   private dRot = new Float32Array(this.dN * 3); private dRv = new Float32Array(this.dN * 3); private dSc = new Float32Array(this.dN * 3); private dRest = new Float32Array(this.dN);
   private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number }[] = [];
   private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; t0: number; len: number }[] = [];
-  private bomberGeo = bomber(); private bomberMat: THREE.MeshStandardMaterial;
+  private bomberGeos: Record<FactionKey, THREE.BufferGeometry> = { aegis: bomberAegis(), dominion: bomberDominion(), militia: bomberMilitia() };
+  private bomberMats = new Map<number, THREE.MeshStandardMaterial>();
   private m = new THREE.Matrix4(); private e = new THREE.Euler(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private wreckT = new Map<number, number>(); private projT = 0; private bT = 0; private siteC = new Map<number, number>(); private siteW = new Map<number, number>();
   private rings: { m: THREE.Mesh; t: number; life: number; r: number; op: number }[] = []; private ringGeo = new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
@@ -119,7 +120,30 @@ export class Fx {
           gl_FragColor = vec4((mix(vec3(1.0,0.55,0.15), vec3(1.0,0.95,0.75), core) * (1.6 - 0.5*uNight)) * a, a); }`,
     }));
     this.tracers.frustumCulled = false; this.tracers.renderOrder = 13; this.tracers.layers.set(FX_LAYER); scene.add(this.tracers);
-    this.bomberMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.1, emissive: 0x15181b });
+  }
+
+  private getBomberMat(owner: number): THREE.MeshStandardMaterial {
+    let mat = this.bomberMats.get(owner);
+    if (mat) return mat;
+    const teamColor = new THREE.Color(this.client.players[owner]?.color ?? 0x99aabb);
+    mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uTeam = { value: teamColor };
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aMask; attribute float aPart; varying float vMask; varying float vPart;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = aMask; vPart = aPart;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uTeam; varying float vMask; varying float vPart; vec3 bEm = vec3(0.0);')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vMask >= 0.99) diffuseColor.rgb = uTeam * 0.95;
+          else if (vMask > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * 0.6, vMask * 0.45);
+          if (vPart > 6.5 && vPart < 7.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.14, 0.22), 0.55);
+          if (vPart > 8.5 && vPart < 11.5) bEm = diffuseColor.rgb * 2.2;
+          if (vPart > 11.5 && vPart < 12.5) bEm = diffuseColor.rgb * 3.2;`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bEm;');
+    };
+    this.bomberMats.set(owner, mat);
+    return mat;
   }
 
   private addRing(x: number, y: number, z: number, r: number, color = 0xffd9a0, life = 0.5, op = 0.12) {
@@ -232,7 +256,9 @@ export class Fx {
       }
       case 'death': this.glow.spawn(ev.x, ev.y + 1, ev.z, 0, 1, 0, 0.5, 3, 7, [1, 0.6, 0.2, 0.9], [0.3, 0.05, 0, 0]); this.puffs(this.smoke, 8, ev.x, ev.y + 1, ev.z, { sp: 3, up: 4, life: [2, 5], s0: 1.4, s1: 4, c0: [0.05, 0.05, 0.05, 0.7], c1: [0.2, 0.2, 0.2, 0] }); break;
       case 'bomber': {
-        const m = new THREE.Mesh(this.bomberGeo, this.bomberMat); m.castShadow = true; this.stage.scene.add(m);
+        const f = this.client.setup[ev.owner]?.faction;
+        const fk: FactionKey = f === 'dominion' || f === 'militia' ? f : 'aegis';
+        const m = new THREE.Mesh(this.bomberGeos[fk], this.getBomberMat(ev.owner)); m.castShadow = true; this.stage.scene.add(m);
         const dx = ev.x1 - ev.x0, dz = ev.z1 - ev.z0, len = Math.hypot(dx, dz);
         this.bombers.push({ mesh: m, x0: ev.x0, z0: ev.z0, dx: dx / len, dz: dz / len, speed: ev.speed, t: -ev.delay, t0: this.client.time + ev.delay, len }); m.visible = false; break;
       }
@@ -298,6 +324,23 @@ export class Fx {
       }
       case 'board': case 'unload': this.puffs(this.smoke, 4, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.3, ev.z, { sp: 2.5, up: 0.3, life: [0.6, 1.2], s0: 0.8, s1: 2, c0: [0.5, 0.44, 0.34, 0.4], c1: [0.5, 0.44, 0.34, 0], flat: true }); break;
       case 'promote': { const y = this.client.terrain.heightAt(ev.x, ev.z) + 2; this.glow.spawn(ev.x, y, ev.z, 0, 2, 0, 0.6, 2.5, 5, [1, 0.85, 0.3, 0.9], [1, 0.6, 0.1, 0]); break; }
+      case 'storm': {
+        const gy = this.client.terrain.heightAt(ev.x, ev.z), R = ev.r ?? 30;
+        this.addRing(ev.x, gy, ev.z, R / 2.4, 0xd6aa60, 1.6, 0.3);
+        this.puffs(this.smoke, 40, ev.x, gy + 1, ev.z, { sp: R * 0.6, up: 2, life: [2.5, 5], s0: 3, s1: 9, c0: [0.7, 0.58, 0.38, 0.55], c1: [0.72, 0.6, 0.4, 0], drag: 0.97, jit: R * 0.8 });
+        break;
+      }
+      case 'ambush': { const gy = this.client.terrain.heightAt(ev.x, ev.z); this.puffs(this.smoke, 18, ev.x, gy + 0.5, ev.z, { sp: 7, up: 2, life: [1, 2.4], s0: 1.5, s1: 4.5, c0: [0.55, 0.46, 0.32, 0.6], c1: [0.55, 0.46, 0.32, 0], flat: true, jit: 3 }); FLASH.push(ev.x, gy + 2, ev.z, 10, [1, 0.6, 0.25], 1.2); break; }
+      case 'recovered': case 'surge': case 'salvaged': {
+        const gy = this.client.terrain.heightAt(ev.x, ev.z), c0 = ev.t === 'surge' ? [1, 0.3, 0.2, 1] : ev.t === 'recovered' ? [0.5, 1, 0.6, 1] : [1, 0.8, 0.4, 1];
+        this.addRing(ev.x, gy, ev.z, ev.t === 'surge' ? 8 : 2.5, ev.t === 'surge' ? 0xff4a30 : 0x7dff9a, 0.8, 0.3);
+        for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; this.glow.spawn(ev.x + Math.cos(a) * 2, gy + 0.6, ev.z + Math.sin(a) * 2, Math.cos(a) * 2, 3 + Math.random() * 3, Math.sin(a) * 2, 0.9, 0.6, 0.15, c0, [c0[0], c0[1], c0[2], 0], 0.97); }
+        break;
+      }
+      case 'pack': case 'unpack': case 'unpackFail': case 'bolt':
+        this.puffs(this.smoke, ev.t === 'bolt' ? 4 : 16, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.4, ev.z, { sp: ev.t === 'bolt' ? 2 : 6, up: 0.6, life: [0.8, 2], s0: 1.2, s1: 3.6, c0: [0.5, 0.44, 0.34, 0.45], c1: [0.5, 0.44, 0.34, 0], flat: true, jit: 2 });
+        if (ev.t === 'bolt') for (let i = 0; i < 8; i++) this.glow.spawn(ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 1.2, ev.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.4, 0.25, 0.05, [1, 0.85, 0.4, 1], [1, 0.4, 0.05, 0], 0.97, 14);
+        break;
       case 'spawn': this.puffs(this.smoke, 3, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.3, ev.z, { sp: 2, up: 0, life: [0.8, 1.4], s0: 1, s1: 2.5, c0: [0.4, 0.34, 0.26, 0.35], c1: [0.4, 0.34, 0.26, 0], flat: true }); break;
     }
   }
@@ -308,6 +351,13 @@ export class Fx {
     for (const e of c.events) this.handle(e); c.events.length = 0;
     this.projT += dt;
     const now = performance.now();
+    for (const z of c.zones) {
+      if (z.until <= c.time) continue;
+      for (let i = 0, n = Math.random() < dt * 20 ? 1 : 0; i < n; i++) {
+        const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * z.r, x = z.x + Math.cos(a) * d, zz = z.z + Math.sin(a) * d;
+        this.smoke.spawn(x, c.terrain.heightAt(x, zz) + 0.8 + Math.random() * 3, zz, 7 + Math.random() * 3, 0.3, 2 + Math.random() * 2, 2.4, 3, 8, [0.72, 0.6, 0.4, 0.4], [0.72, 0.6, 0.4, 0], 0.99);
+      }
+    }
     for (const b of c.buildings) {
       if (b.construct >= 1 || b.state) continue;
       const pc = this.siteC.get(b.id); this.siteC.set(b.id, b.construct); if (pc !== undefined && b.construct > pc) this.siteW.set(b.id, now);

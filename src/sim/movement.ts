@@ -5,6 +5,7 @@ import { angDiff, clamp } from './rng';
 import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
 import { deploying } from './abilities';
+import { boltSpeed, stepRecover } from './habits';
 import type { World } from './world';
 
 const tmp = { x: 0, z: 0 };
@@ -80,6 +81,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         dest = [b.cx, b.cz]; useField = true; break;
       }
       case 'harvest': dest = stepHarvest(w, u, dt); useField = dest !== null; break;
+      case 'recover': dest = stepRecover(w, u, dt); useField = dest !== null; break;
       case 'garrison': {
         const b = o.building!;
         if (!b || !canEnter(u, b, w)) { o.type = 'idle'; break; }
@@ -128,7 +130,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
     }
     return;
   }
-  move(w, u, dest, useField, dt, d.speed, d.turn);
+  move(w, u, dest, useField, dt, d.speed * (u.bolts ? boltSpeed(w, u) : 1), d.turn);
 }
 
 const hullR = (w: World, u: Unit) => (isInf(u.kind) ? 1.3 : w.def(u.owner, u.kind).size * 0.75);
