@@ -8,7 +8,7 @@ import { cloneBalance } from '../sim/config';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import * as BM from './buildingModels';
 import { Vegetation } from './vegetation';
-import { TrackMarks } from './trackMarks';
+import { footStyle, TrackMarks, treadStyle } from './trackMarks';
 import { PanelTiles } from './tiles';
 import type { ViewBuilding } from '../client/client';
 import * as M from './models';
@@ -84,7 +84,7 @@ type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 // Each flagged attribute is one bufferSubData per frame (~15 µs on ANGLE/Metal): meshes that stay empty are flagged only once.
 const flag = (m: THREE.InstancedMesh, ...a: (THREE.BufferAttribute | null | undefined)[]) => { const e = m.count === 0; if (e && m.userData.empty) return; m.userData.empty = e; m.instanceMatrix.needsUpdate = true; for (const x of a) if (x) x.needsUpdate = true; };
-type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number };
+type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number };
 const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
 
 export class WorldView {
@@ -193,7 +193,7 @@ export class WorldView {
     mkU('blob', new THREE.PlaneGeometry(1.7, 1).rotateX(-Math.PI / 2), 2400, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.I.blob.renderOrder = 1;
     this.biomeFac = client.biome === 'desert' ? 1 : client.biome === 'urban' ? 2 : 0;
-    this.marks = new TrackMarks(stage.scene);
+    this.marks = new TrackMarks(stage.scene, treadStyle()); this.steps = new TrackMarks(stage.scene, footStyle());
     this.pts = new PointView(stage.scene); this.puffs = new Puffs(stage.scene);
     for (const [n, g] of Object.entries({ radarBase: BM.propRadarBase(), radar: BM.propRadar(), dome: BM.propDome(), array: BM.propArray(), sign: BM.propSign(), bay: BM.propBay(), cargo: BM.propCargo(), gantry: BM.propGantry(), blink: BM.propBlink(), chimney: BM.propChimney(), ac: BM.propAC(), tank: BM.propTank(), bulk: BM.propBulkhead(), mast: BM.propMast(), antenna: BM.propAntenna(), stack: BM.propStack(), dish: BM.propDish(), vent: BM.propVent(), light: BM.propPadLight(), canopy: BM.propCanopy(), flag: BM.propFlag(), sandbags: BM.propSandbags(), tent: BM.propTent(), barrels: BM.propBarrels(), crates: BM.propCrates(), camo: BM.propCamoNet(), pagoda: BM.propPagoda(), watchtower: BM.propWatchtower(), gunHead: BM.propGunHead(), mgHead: BM.propMgHead(), rocketHead: BM.propRocketHead(), flakHead: BM.propFlakHead(), heavyGun: BM.propHeavyGun(), dropPad: BM.propDropPad(), craneMast: BM.propCraneMast(), jib: BM.propCraneJib(), chute: BM.propChute(), dcrate: BM.propDropCrate(), coin: BM.propCoin(), stall: BM.propStall() })) mk(n, g, 700, this.props);
     mk('scaf', BM.propScaffold(), 3000, this.props); mk('gear', BM.propGear(), 64, this.props);
@@ -225,10 +225,23 @@ export class WorldView {
   }
   private fac(owner: number): number { return FACTION_CAMO[this.client.setup[owner]?.faction ?? ''] ?? this.biomeFac; }
   private vs(owner: number, kind: string) { return FACTION_SCALE[this.client.setup[owner]?.faction ?? '']?.[kind] ?? 1; }
-  private marks: TrackMarks;
+  private marks: TrackMarks; private steps: TrackMarks;
+  private footLife(x: number, z: number) {
+    const t = this.client.terrain, h = t.heightAt(x, z);
+    if (t.scorchAt(x, z) > 0.5 || t.pavedAt(x, z) > 0.2) return 0;
+    if (h < t.waterLevel + 1.5 || this.client.biome === 'desert') return t.slopeAt(x, z) < 0.5 ? 24 : 0;
+    return t.slopeAt(x, z) < 0.3 ? 12 : 0;
+  }
+  private footsteps(u: ViewUnit, st: US, pts: [number, number][], now: number) {
+    if (u.stealth || st.mv < 0.4 || st.d - st.fd < 1.3 || this.stage.zoom > 85) return;
+    st.fd = st.d; if (Math.hypot(u.x - this.stage.target.x, u.z - this.stage.target.z) > this.stage.zoom * 1.1) return;
+    const life = this.footLife(u.x, u.z); if (!life) return;
+    st.fs ^= 1; const yaw = -u.heading, side = st.fs ? 0.12 : -0.12, cs = Math.cos(yaw), sn = Math.sin(yaw), t = this.client.terrain;
+    for (const [x, z] of pts) this.steps.print(x + sn * side, t.heightAt(x, z), z + cs * side, yaw, 0.17, 0.3, life, now);
+  }
   private ust(u: ViewUnit, dt: number) {
     let s = this.us.get(u.id);
-    if (!s) { s = { x: u.x, z: u.z, d: (u.id * 1.7) % 6, mv: 0, rec: 0, fl: 0, seen: 0, hp: u.hp, hit: 0, rp: u.id, rpm: 0.4, el: 0.06, n: -1, dp: 0, wk: 0, eg: 0, td: 0 }; this.us.set(u.id, s); }
+    if (!s) { s = { x: u.x, z: u.z, d: (u.id * 1.7) % 6, mv: 0, rec: 0, fl: 0, seen: 0, hp: u.hp, hit: 0, rp: u.id, rpm: 0.4, el: 0.06, n: -1, dp: 0, wk: 0, eg: 0, td: 0, fd: 0, fs: 0 }; this.us.set(u.id, s); }
     const dd = Math.hypot(u.x - s.x, u.z - s.z); s.x = u.x; s.z = u.z; if (dd < 5) s.d += dd;
     s.mv += (Math.min(1, dt > 0 ? dd / dt / 3 : 0) - s.mv) * Math.min(1, dt * 6);
     if (u.flash && !s.fl) s.rec = 1; s.fl = u.flash; s.rec = Math.max(0, s.rec - dt * 3); s.seen = this.frame;
@@ -246,7 +259,7 @@ export class WorldView {
       d[0] = d[1] = Infinity; d[2] = d[3] = -Infinity; tx.needsUpdate = true;
     }
     this.waterMat.uniforms.uTime.value = now / 1000; this.waterMat.uniforms.uView.value.copy(this.stage.viewDir);
-    this.marks.update(now);
+    this.marks.update(now); this.steps.update(now);
     this.veg.update(now); updateFog(c.fog, c.fogN, c.fogVersion, c.size, dt); this.main.pan.lod(this.stage.target.x, this.stage.target.z, this.stage.zoom * 0.5);
     for (const b of c.buildings) { const p = this.prevC.get(b.id); if (p !== undefined && b.construct > p) { this.workAt.set(b.id, now); if (b.construct >= 1) this.builtAt.set(b.id, now); } this.prevC.set(b.id, b.construct); }
     if (c.buildings.some((b) => b.dirty)) this.rebuildBuildings();
@@ -287,7 +300,7 @@ export class WorldView {
           const rpg = u.kind === 'rpg', snp = u.kind === 'sniper', n = snp ? 1 : Math.max(1, Math.ceil((u.hp / u.maxHp) * (rpg ? 3 : 4))), cs = Math.cos(u.heading), sn = Math.sin(u.heading), sy = st.mv > 0.3 ? yaw : -u.turret;
           const sp = (s: number) => { const h1 = hash(u.id * 7.1 + s * 3.3), h2 = hash(u.id * 3.7 + s * 9.1), ox = (s & 1 ? 0.9 : -0.2) + (h1 - 0.5) * 0.55 + Math.sin(now / 1400 + h2 * 6.3) * 0.1 * (1 - st.mv), oz = (s < 2 ? -0.7 : 0.7) + (h2 - 0.5) * 0.5; return [u.x + cs * ox - sn * oz, u.z + sn * ox + cs * oz]; };
           for (let s = n; s < st.n && this.falls.length < 200; s++) { const [x, z] = sp(s); this.falls.push({ x, y: t.heightAt(x, z), z, yaw: sy, t: now, col: tc(u.owner), fac, s: 1.12 * this.vs(u.owner, 'squad') }); }
-          st.n = n;
+          st.n = n; { const pts: [number, number][] = []; for (let s = 0; s < n; s++) { const [px, pz] = sp(s); pts.push([px, pz]); } this.footsteps(u, st, pts, now); }
           const eg0 = u.target && st.mv < 0.25 && !u.garrison ? 1 : 0; st.eg += (eg0 - st.eg) * Math.min(1, dt * (eg0 > st.eg ? 4 : 1.2));
           for (let s = 0; s < n && cnt.soldier < 1800; s++) {
             const [x, z] = sp(s), i = cnt.soldier++, hs = hash(u.id * 5.3 + s * 1.7), ys = sy + (hs - 0.5) * (st.mv > 0.3 ? 0.3 : 0.8);
@@ -308,6 +321,7 @@ export class WorldView {
         case 'medic': {
           const sy = st.mv > 0.3 ? yaw : -u.turret, gy = t.heightAt(u.x, u.z), i = cnt.medic++;
           st.dp += ((u.heal && st.mv < 0.3 ? 1 : 0) - st.dp) * Math.min(1, dt * 6);
+          this.footsteps(u, st, [[u.x, u.z]], now);
           this.put(this.I.medic, i, u.x, gy - 0.3 * st.dp, u.z, sy, -0.35 * st.dp, 0, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(this.I.medic, i, st.d * 2.4, st.mv, fac, 0);
           this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.55);
           break;
