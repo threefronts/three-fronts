@@ -152,4 +152,5 @@ async function boot() {
   mountSaves(ctx, menu);
   runFrameLoop(ctx, controls, hud, overlay, minimap, spec, director);
 }
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 boot();
