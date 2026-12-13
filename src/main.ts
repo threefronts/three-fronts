@@ -16,7 +16,7 @@ import { Minimap, Overlay } from './ui/overlay';
 import { Spectate } from './ui/spectate';
 import { Director } from './ui/director';
 import { startAttract } from './ui/attract';
-import { layout, launch, takeLaunch, takeMenuFlag, takeCampaignFlag, backToMenu } from './ui/session';
+import { layout, launch, takeLaunch, takeMenuFlag, takeCampaignFlag, backToMenu, firstVisit } from './ui/session';
 import { gameSettings, gfx, storedQuality } from './ui/settings';
 import { dayNightCycle } from './sim/daycycle';
 import { missionLobby, mountMission, showCampaign } from './ui/campaign/campaign';
@@ -43,8 +43,11 @@ const menuChoice = async (): Promise<LobbyResult | null> => ((await showTitle())
 async function runMenus(): Promise<LobbyResult | null> {
   const boot = showBootLoading(), screen = document.getElementById('screen')!;
   if (await installPendingUpdate((s) => boot.set(0.02, s))) { location.reload(); return null; }
-  await Promise.race([startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s)).catch(() => {}), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
+  const attract = startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s));
+  await Promise.race([attract.ready.catch(() => {}), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
+  attract.play();
+  if (firstVisit()) { raiseCurtain(); await attract.intro(); }
   const first = takeCampaignFlag() ? showCampaign() : menuChoice();
   screen.style.opacity = ''; raiseCurtain();
   let r = await first;

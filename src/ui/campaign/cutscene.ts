@@ -5,7 +5,7 @@ import { LINE, type Voice } from './voice';
 import './cutscene.css';
 
 const D2R = Math.PI / 180, PLAY = { zoom: 70, yaw: Math.PI / 4, pitch: 0.66 };
-const EASE: Record<Ease, (t: number) => number> = { linear: (t) => t, in: (t) => t * t * t, out: (t) => 1 - (1 - t) ** 3, inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) };
+export const EASE: Record<Ease, (t: number) => number> = { linear: (t) => t, in: (t) => t * t * t, out: (t) => 1 - (1 - t) ** 3, inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
@@ -31,7 +31,7 @@ function hook(st: Stage) {
 }
 
 export class Cutscenes {
-  active: Cutscene | null = null; private skipped = false;
+  active: Cutscene | null = null; private skipped = false; private typewriter = new Typewriter();
   constructor(private ctx: Ctx, private voice: Voice) { hook(ctx.stage); }
 
   async play(cs: Cutscene, env: ShotEnv, ok: (l: Line) => boolean, extra: string[] = []): Promise<boolean> {
@@ -76,9 +76,14 @@ export class Cutscenes {
     Object.assign(cam, shotCam(s, env, 1));
     for (let k = 0; k < 120 && !this.skipped && this.voice.has(ids); k++) await sleep(100);
   }
-  private capT = 0; private capH = 0;
-  private type(el: HTMLElement, text: string) {
-    let i = 0; el.textContent = ''; el.classList.add('on'); clearInterval(this.capT); clearTimeout(this.capH);
-    this.capT = window.setInterval(() => { el.textContent = text.slice(0, ++i); if (i >= text.length) { clearInterval(this.capT); this.capH = window.setTimeout(() => el.classList.remove('on'), 2600); } }, 34);
+  private type(el: HTMLElement, text: string) { this.typewriter.type(el, text); }
+}
+
+const TYPE_MS = 34, CAPTION_HOLD_MS = 2600;
+export class Typewriter {
+  private tick = 0; private hold = 0;
+  type(el: HTMLElement, text: string) {
+    let i = 0; el.textContent = ''; el.classList.add('on'); clearInterval(this.tick); clearTimeout(this.hold);
+    this.tick = window.setInterval(() => { el.textContent = text.slice(0, ++i); if (i >= text.length) { clearInterval(this.tick); this.hold = window.setTimeout(() => el.classList.remove('on'), CAPTION_HOLD_MS); } }, TYPE_MS);
   }
 }

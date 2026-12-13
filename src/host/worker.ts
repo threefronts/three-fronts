@@ -6,7 +6,6 @@ import { World } from '../sim/world';
 import { Building, Unit } from '../sim/entities';
 import { deployed, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
-import { stageShowcase } from './showcase';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
 let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
@@ -31,7 +30,6 @@ function packTerrain(world: World, full = true) {
 function init(c: Extract<Cmd, { c: 'init' }>) {
   const nw = new World(c.specs, c.seed, c.cfg, c.map);
   installAI(nw, c.ai);
-  if (c.showcase) stageShowcase(nw);
   begin(nw, c.mission ? installMission(nw, c.mission, c.camp) : null, true);
 }
 

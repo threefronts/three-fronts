@@ -13,6 +13,7 @@ import { featuresEnv, featuresFrame, featuresTick, livePlaces, type Env, type Fe
 import { designDefs } from './fromDesign';
 import { applyEffects, effectsTick, goalsOf, sideDefs } from './side';
 import { STORY } from './story';
+import { SHOWCASE } from './showcase';
 
 export type Tier = 'primary' | 'secondary' | 'bonus';
 export type Status = 'active' | 'done' | 'failed';
@@ -46,7 +47,7 @@ export interface RunState {
   camp: CampCtx; trig: [number, string][]; seq: number; hl: number; earned: string[];
 }
 
-export const getMission = (id: string) => MISSIONS.find((m) => m.id === id) ?? sideDefs().find((m) => m.id === id) ?? designDefs().find((m) => m.id === id);
+export const getMission = (id: string) => MISSIONS.find((m) => m.id === id) ?? sideDefs().find((m) => m.id === id) ?? designDefs().find((m) => m.id === id) ?? (id === SHOWCASE.id ? SHOWCASE : undefined);
 const spec = (m: MissionDef, camp: CampCtx) => m.forCamp?.(camp) ?? m;
 export const nextMission = (id: string) => { const n = getMission(id)?.next; return n ? getMission(n) : MISSIONS[MISSIONS.findIndex((m) => m.id === id) + 1]; };
 const KEYS: (keyof Allow)[] = ['units', 'buildings', 'upgrades', 'powers'];

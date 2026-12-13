@@ -13,13 +13,18 @@ export function usePower(w: World, pid: number, kind: PowerKind, x: number, z: n
   if (!canPower(w, pid, kind)) return false;
   const p = w.players[pid], c = w.cfg.powers[kind], cost = c.cost * p.eff.powerCost;
   p.money -= cost; p.spent += cost; p.cd[kind] = c.cooldown * p.eff.powerCooldown; bump(p.tally.powers, kind);
+  unleashPower(w, pid, kind, x, z, x2, z2);
+  return true;
+}
+
+export function unleashPower(w: World, pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z) {
+  const p = w.players[pid];
   if (kind === 'repair' || kind === 'frenzy') healOrBuff(w, pid, kind, x, z);
   else if (kind === 'storm') stormZone(w, p, pid, x, z);
   else if (kind === 'flare') flareZone(w, p, pid, x, z);
   else if (kind === 'reveal') revealArea(w, p, pid, x, z);
   else if (kind === 'barrage') barrage(w, pid, x, z);
   else carpet(w, pid, x, z, x2, z2);
-  return true;
 }
 
 function healOrBuff(w: World, pid: number, kind: 'repair' | 'frenzy', x: number, z: number) {

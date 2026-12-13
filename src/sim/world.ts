@@ -16,7 +16,7 @@ import { addMarker, orderAttack, orderForceFire, orderGuard, orderHold, orderMov
 import { canBuildHero, dequeue, heroLock, heroQueued, queueUnit, setRepeat } from './world/production';
 import { addXp, damageUnit, inCraterCover, killUnit } from './world/damage';
 import { cancelResearch, canResearch, grantUpgrade, research, researching, researchLock } from './world/research';
-import { canPower, usePower } from './world/powers';
+import { canPower, unleashPower, usePower } from './world/powers';
 import { addPoint, buildBase, spawnScrapyard } from './world/setup';
 import { tick } from './world/tick';
 import { checkVictory } from './world/victory';
@@ -144,6 +144,7 @@ export class World {
 
   canPower(pid: number, kind: PowerKind) { return canPower(this, pid, kind); }
   usePower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean { return usePower(this, pid, kind, x, z, x2, z2); }
+  unleashPower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z) { unleashPower(this, pid, kind, x, z, x2, z2); }
 
   onBuildingLost(b: Building) { onBuildingLost(this, b); }
   recover(ids: Unit[], wreckId: number) { orderRecover(this, ids, wreckId); }

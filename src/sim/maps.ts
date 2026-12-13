@@ -60,7 +60,6 @@ export function baseSupply(def: MapDef, i: number): [number, number] {
 }
 export const getMap = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[1];
 export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden).sort((a, b) => a.maxPlayers - b.maxPlayers);
-export const BACKDROP = 'ford';
 
 const BASE_FLAT = [46, 80];
 function thermalErode(t: Terrain, talusSlope: number, iterations: number) {

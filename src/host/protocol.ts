@@ -13,7 +13,7 @@ export const U_FLAGS_SLOT = 16, U_AUX_SLOT = 17;
 export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512 } as const;
 
 export type Cmd =
-  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx; showcase?: boolean }
+  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
   | { c: 'save' }
   | { c: 'load'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
