@@ -50,7 +50,7 @@ function begin(nw: World, m: Run | null, fresh: boolean) {
   if (viewer >= 0 && fresh) w.stepVision(1);
   primeSave(w);
   const r: InitReply = {
-    m: 'init', setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, seed: w.seed, terrain: packTerrain(w).data,
+    m: 'init', match: w.id, setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, seed: w.seed, terrain: packTerrain(w).data,
     buildings: w.buildings.filter(shown).map(staticB),
     points: w.points.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, baseY: p.baseY })), players: playerInfo(w),
   };
@@ -60,7 +60,7 @@ function begin(nw: World, m: Run | null, fresh: boolean) {
 
 function playerInfo(world: World) {
   const pop = new Map<number, number>(); for (const u of world.units) pop.set(u.owner, (pop.get(u.owner) ?? 0) + 1);
-  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0 }));
+  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0, tally: p.tally }));
 }
 
 function snapshot(world: World): Snap {

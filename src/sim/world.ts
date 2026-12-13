@@ -3,7 +3,7 @@ import { effectiveFor, effectiveUnits, getFaction, mergeMods } from './factions'
 import { stepAbilities, toggleDeploy } from './abilities';
 import { ensureConnected } from './connect';
 import { visionMult } from './daycycle';
-import { Building, CapturePoint, Unit, armorOf, newOrder, type Marker, type Player, type Projectile } from './entities';
+import { Building, CapturePoint, Unit, armorOf, bump, emptyTally, newOrder, type Marker, type Player, type Projectile } from './entities';
 import { Hash, NavGrid, type NavClass } from './nav';
 import { Rng, clamp } from './rng';
 import type { Terrain } from './terrain';
@@ -28,6 +28,8 @@ export class World {
   projectiles: Projectile[] = []; markers: Marker[] = []; wrecks: Unit[] = [];
   bById = new Map<number, Building>(); pending: { at: number; ev: Scheduled }[] = [];
   events: GameEvent[] = []; chat: { t: number; owner: number; team: number; text: string }[] = [];
+  // Match identity: the career merges a finished match once, even when its save is loaded again.
+  id = Math.random().toString(36).slice(2);
   emitFx = true; winner = -2; navDirty = false; navAt = 0; ais: Ticker[] = []; abilT = 0; reveals: { team: number; x: number; z: number; r: number; until: number }[] = [];
   // Campaign hooks: per-player tech whitelist (null = everything) and whether checkVictory may end the game on its own.
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
@@ -43,7 +45,7 @@ export class World {
     specs.slice(0, n).forEach((s, i) => {
       const [bx, bz] = def.slots[s.slot ?? i], eff = effectiveFor(s.faction ?? 'aegis', s.sub ?? '');
       const p: Player = { id: i, team: s.team, name: s.name, human: s.human, color: PLAYER_COLORS[(s.slot ?? i) % PLAYER_COLORS.length], money: cfg.economy.startMoney * eff.startMoney, income: 0,
-        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff) };
+        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, tally: emptyTally(), gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff) };
       this.players.push(p); this.buildBase(p);
     });
     for (const [k, x, z] of def.points) this.addPoint(k, x, z, cfg.supply.stock);
@@ -171,7 +173,8 @@ export class World {
     if (u.garrison) { u.garrison.garrison.splice(u.garrison.garrison.indexOf(u), 1); u.garrison = null; }
     if (u.ride) { u.ride.riders.splice(u.ride.riders.indexOf(u), 1); u.ride = null; }
     u.riders.slice().forEach((r, k) => { this.dismount(r, k); this.damageUnit(r, r.maxHp * this.cfg.transport.ejectDmg, by); });
-    this.players[u.owner].lost++; if (by >= 0 && this.players[by]) { const p = this.players[by], kv = p.kv ??= {}; p.kills++; kv[u.owner] = (kv[u.owner] ?? 0) + 1; }
+    const v = this.players[u.owner]; v.lost++; bump(v.tally.lost, u.kind);
+    if (by >= 0 && this.players[by]) { const p = this.players[by], kv = p.kv ??= {}; p.kills++; kv[u.owner] = (kv[u.owner] ?? 0) + 1; bump(p.tally.killed, u.kind); }
     if (!isInf(u.kind)) { u.wreckT = 0; this.wrecks.push(u); if (this.wrecks.length > 40) this.wrecks.shift(); }
     this.emit({ t: 'death', x: u.x, y: u.y, z: u.z, k: u.kind, owner: u.owner });
     if (isHero(u.kind)) { const p = this.players[u.owner]; p.heroCd = this.cfg.hero.respawn; p.heroLost++; this.emit({ t: 'heroLost', x: u.x, z: u.z, k: u.kind, owner: u.owner }); }
@@ -381,7 +384,7 @@ export class World {
   usePower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean {
     if (!this.canPower(pid, kind)) return false;
     const p = this.players[pid], c = this.cfg.powers[kind], cost = c.cost * p.eff.powerCost;
-    p.money -= cost; p.spent += cost; p.cd[kind] = c.cooldown * p.eff.powerCooldown;
+    p.money -= cost; p.spent += cost; p.cd[kind] = c.cooldown * p.eff.powerCooldown; bump(p.tally.powers, kind);
     if (kind === 'repair' || kind === 'frenzy') {
       const R = this.cfg.powers[kind].radius, cr = this.cfg.powers.repair, cf = this.cfg.powers.frenzy;
       for (const u of this.units) if (u.alive && u.owner === pid && Math.hypot(u.x - x, u.z - z) <= R) { if (kind === 'repair') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * cr.heal); else u.buffT = cf.duration; }
@@ -429,7 +432,7 @@ export class World {
     for (const u of this.units) if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); }
     this.stepVision(dt);
     stepProjectiles(this, dt);
-    for (const b of this.buildings) if (!b.collapsed) { if (b.collapseT >= 0) stepCollapse(this, b, dt); else if (!b.done) { const crew = b.crew; b.crew = 0; if (crew) { const c0 = b.construct; b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + this.cfg.build.crewBonus * (crew - 1))); growBlocks(b, b.construct - c0); b.dirty = true; } if (b.done) { this.emit({ t: 'built', x: b.cx, z: b.cz, owner: b.owner, k: b.type }); if (b.type === 'supplycenter') this.deploy(b, 'truck'); } } else { this.produce(b, dt); this.stepResearch(b, dt); const g = this.cfg.buildings[b.type].gun; if (g && b.owner >= 0) stepGun(this, b, g, dt); } }
+    for (const b of this.buildings) if (!b.collapsed) { if (b.collapseT >= 0) stepCollapse(this, b, dt); else if (!b.done) { const crew = b.crew; b.crew = 0; if (crew) { const c0 = b.construct; b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + this.cfg.build.crewBonus * (crew - 1))); growBlocks(b, b.construct - c0); b.dirty = true; } if (b.done) { this.emit({ t: 'built', x: b.cx, z: b.cz, owner: b.owner, k: b.type }); if (b.owner >= 0) bump(this.players[b.owner].tally.built, b.type); if (b.type === 'supplycenter') this.deploy(b, 'truck'); } } else { this.produce(b, dt); this.stepResearch(b, dt); const g = this.cfg.buildings[b.type].gun; if (g && b.owner >= 0) stepGun(this, b, g, dt); } }
     this.stepPoints(dt); this.economy(dt); this.gatherT += dt; if (this.gatherT >= 5) { for (const p of this.players) { p.gatherRate = p.gatherRate * 0.5 + (p.gathered / this.gatherT) * 0.5; p.gathered = 0; } this.gatherT = 0; }
     this.markers = this.markers.filter((m) => this.time - m.t < m.ttl);
     for (let i = this.units.length - 1; i >= 0; i--) if (!this.units[i].alive) { this.units[i] = this.units[this.units.length - 1]; this.units.pop(); }
@@ -444,7 +447,7 @@ export class World {
     if (this.players[b.owner].defeated) return;
     q.t -= dt * (0.5 + 0.5 * b.frac);
     if (q.t > 0) return;
-    b.queue.shift(); this.deploy(b, q.kind); this.players[b.owner].made++;
+    const p = this.players[b.owner]; b.queue.shift(); this.deploy(b, q.kind); p.made++; bump(p.tally.made, q.kind);
   }
 
   private deploy(b: Building, kind: UnitKind) {
@@ -474,7 +477,7 @@ export class World {
         if (p.capTeam !== team) { p.prog -= r; if (p.prog <= 0) { p.prog = 0; p.capTeam = team; } }
         else { p.prog += r; if (p.prog >= 1) {
           p.owner = team; p.prog = 0; p.ownerPlayer = this.units.find((u) => u.team === team && u.owner >= 0 && Math.hypot(u.x - p.x, u.z - p.z) < def.radius)?.owner ?? first;
-          const pl = this.players[p.ownerPlayer], bonus = p.claimed || !pl ? 0 : def.bonus; p.claimed = true;
+          const pl = this.players[p.ownerPlayer], bonus = p.claimed || !pl ? 0 : def.bonus; p.claimed = true; if (pl) pl.tally.captures++;
           if (bonus) { pl.money += bonus; pl.earned += bonus; if (pl.human) this.say(pl.id, `+$${bonus} first-capture bonus`); }
           this.emit({ t: 'captured', x: p.x, z: p.z, team });
         } }

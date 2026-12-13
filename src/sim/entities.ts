@@ -64,9 +64,14 @@ export interface Projectile {
   owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null;
 }
 
+// Per-match counters by kind; the lifetime career sums them once at match end.
+export interface Tally { made: Record<string, number>; killed: Record<string, number>; lost: Record<string, number>; built: Record<string, number>; powers: Record<string, number>; captures: number; bldLost: number }
+export const emptyTally = (): Tally => ({ made: {}, killed: {}, lost: {}, built: {}, powers: {}, captures: 0, bldLost: 0 });
+export const bump = (r: Record<string, number>, k: string) => { r[k] = (r[k] ?? 0) + 1; };
+
 export interface Player {
   id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
   baseX: number; baseZ: number; defeated: boolean; cd: Record<PowerKind, number>; upgrades: Set<string>; heroCd: number; heroLost: number;
-  spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
+  spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; tally: Tally; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
 }
 export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : k === 'heli' ? 'air' : 'veh');

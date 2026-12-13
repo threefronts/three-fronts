@@ -2,6 +2,7 @@ import type { UnitKind } from '../sim/config';
 import { BUILD_KEYS, KEYS, UNIT_NAMES, costMult, factionOf, keysHtml, nameOf, unitDef, type Ctx } from './ctx';
 import { backToMenu } from './session';
 import { endStats } from './endstats';
+import { endMatch, newMedalsHtml } from './career';
 import { daylight } from '../sim/daycycle';
 import { ICONS } from './icons';
 import { cselect } from './select';
@@ -258,10 +259,11 @@ export class Hud {
   }
 
   private endScreen(win: boolean) {
-    const el = document.getElementById('screen')!, c = this.ctx, me = c.client.players[c.me];
+    const el = document.getElementById('screen')!, c = this.ctx, me = c.client.players[c.me], medals = c.spectate ? [] : endMatch(c.client, c.me, win);
     el.style.display = 'flex';
     el.innerHTML = `<div class="card end"><small class="lk">${c.client.mapName} · ${Math.floor(c.client.time / 60)}m ${Math.floor(c.client.time % 60)}s</small><h1 style="color:${win ? '#6cf29a' : '#ff6b5a'}">${win ? 'VICTORY' : 'DEFEAT'}</h1>
       ${endStats(c)}
+      ${newMedalsHtml(medals)}
       <button id="again" class="cta"><span>PLAY AGAIN</span></button><button id="mmenu" class="ghost">MAIN MENU</button><button id="watch" class="ghost">KEEP WATCHING</button></div>`;
     (el.querySelector('#again') as HTMLElement).onclick = () => location.reload();
     (el.querySelector('#mmenu') as HTMLElement).onclick = () => backToMenu();

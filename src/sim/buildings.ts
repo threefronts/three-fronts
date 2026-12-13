@@ -123,6 +123,7 @@ export function stepCollapse(w: World, b: Building, dt: number) {
 function finalize(w: World, b: Building) {
   for (let idx = 0; idx < b.total; idx++) if (b.alive[idx]) killBlock(w, b, idx, true);
   b.collapsed = true; b.dirty = true;
+  if (b.owner >= 0) w.players[b.owner].tally.bldLost++;
   for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) refreshColumn(w, b, i, j);
   w.terrain.raise(b.cx, b.cz, Math.max(b.w, b.d) * B * 0.55, 0.55);
   const dmg = w.cfg.garrison.collapseDamage;
