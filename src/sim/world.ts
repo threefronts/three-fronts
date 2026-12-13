@@ -504,7 +504,7 @@ export class World {
     const er = this.cfg.economy, ps = this.players, incs = ps.map(() => er.hqIncome), rep: Building[] = [];
     for (const pt of this.points) if (pt.owner >= 0 && ps[pt.ownerPlayer]) incs[pt.ownerPlayer] += this.cfg.points[pt.kind].income;
     for (const b of this.buildings) {
-      if (b.type === 'hq' || b.type === 'helipad') rep.push(b);
+      if (b.type === 'hq' || b.type === 'helipad' || (b.type === 'dropzone' && b.done)) rep.push(b);
       if (b.owner >= 0 && b.done && !b.dead) incs[b.owner] += (this.cfg.buildings[b.type].income ?? 0) + (b.type === 'market' ? ps[b.owner].eff.marketIncome : 0);
     }
     for (const p of ps) {

@@ -89,7 +89,7 @@ export class Fx {
   private dN = 3500; private dI = 0; private dState = new Uint8Array(this.dN); private dPos = new Float32Array(this.dN * 3); private dVel = new Float32Array(this.dN * 3);
   private dRot = new Float32Array(this.dN * 3); private dRv = new Float32Array(this.dN * 3); private dSc = new Float32Array(this.dN * 3); private dRest = new Float32Array(this.dN);
   private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number }[] = [];
-  private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; len: number }[] = [];
+  private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; t0: number; len: number }[] = [];
   private bomberGeo = bomber(); private bomberMat: THREE.MeshStandardMaterial;
   private m = new THREE.Matrix4(); private e = new THREE.Euler(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private wreckT = new Map<number, number>(); private projT = 0; private bT = 0; private siteC = new Map<number, number>(); private siteW = new Map<number, number>();
@@ -102,7 +102,7 @@ export class Fx {
     this.smoke = new Particles(6000, tex, false, scene, 0, this.light); this.glow = new Particles(4000, tex, true, scene, 0.06, this.light);
     const dg = new THREE.BoxGeometry(1, 1, 1), dm = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     this.debris = new THREE.InstancedMesh(dg, dm, this.dN); this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.debris.castShadow = this.debris.receiveShadow = true; this.debris.frustumCulled = false; this.debris.count = 0;
+    this.debris.castShadow = false; this.debris.receiveShadow = true; this.debris.frustumCulled = false; this.debris.count = 0;
     this.dustC = client.biome === 'desert' ? [0.62, 0.5, 0.34, 0.4] : client.biome === 'urban' ? [0.46, 0.45, 0.43, 0.4] : [0.46, 0.4, 0.3, 0.4];
     this.dustHex = this.col.setRGB(this.dustC[0] * 0.55, this.dustC[1] * 0.52, this.dustC[2] * 0.5).getHex();
     this.debris.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.dN * 3), 3);
@@ -234,7 +234,7 @@ export class Fx {
       case 'bomber': {
         const m = new THREE.Mesh(this.bomberGeo, this.bomberMat); m.castShadow = true; this.stage.scene.add(m);
         const dx = ev.x1 - ev.x0, dz = ev.z1 - ev.z0, len = Math.hypot(dx, dz);
-        this.bombers.push({ mesh: m, x0: ev.x0, z0: ev.z0, dx: dx / len, dz: dz / len, speed: ev.speed, t: -ev.delay, len }); m.visible = false; break;
+        this.bombers.push({ mesh: m, x0: ev.x0, z0: ev.z0, dx: dx / len, dz: dz / len, speed: ev.speed, t: -ev.delay, t0: this.client.time + ev.delay, len }); m.visible = false; break;
       }
       case 'construct': case 'built': {
         const gy = this.client.terrain.heightAt(ev.x, ev.z);
@@ -320,7 +320,7 @@ export class Fx {
       for (let i = 0; i < 8; i++) { const sa = Math.random() * 6.28, sp = 1.5 + Math.random() * 3.5; this.glow.spawn(sx, y + 0.3, ez, Math.cos(sa) * sp, 3 + Math.random() * 4, Math.sin(sa) * sp, 0.5 + Math.random() * 0.4, 0.62, 0.16, [1, 0.8, 0.35, 1], [1, 0.35, 0.02, 0], 0.97, 14); }
       if (Math.random() < 0.15) FLASH.push(sx, y + 0.5, ez, 5, [0.6, 0.75, 1], 0.6);
     }
-    const pr = c.projs, tn = (performance.now() - c.projAt) / 1000;
+    const pr = c.projs, tn = c.paused ? 0 : ((performance.now() - c.projAt) / 1000) * c.speed;
     for (let i = 0; i < pr.length; i += 7) {
       const x = pr[i] + pr[i + 3] * tn, y = pr[i + 1] + pr[i + 4] * tn, z = pr[i + 2] + pr[i + 5] * tn, w = pr[i + 6];
       if (w === 4) { this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 0.8, 0.5, [1, 0.8, 0.5, 0.6], [1, 0.4, 0.1, 0]); continue; }
@@ -358,7 +358,8 @@ export class Fx {
     this.trails(dt);
     const L = this.light.value, st = this.stage;
     L.copy(st.hemi.color).multiplyScalar(st.hemi.intensity * 0.42); this.col.copy(st.sun.color).multiplyScalar(st.sun.intensity * 0.22); L.add(this.col);
-    this.smoke.update(dt); this.glow.update(dt); this.updateDebris(dt); this.updateTracers(dt); this.updateBombers(dt); this.updateRings(dt); this.updateDecos(dt);
+    const simDt = c.paused ? 0 : dt * c.speed;
+    this.smoke.update(dt); this.glow.update(dt); this.updateDebris(dt); this.updateTracers(dt); this.updateBombers(simDt); this.updateRings(dt); this.updateDecos(dt);
     this.particleCount = this.smoke.alive + this.glow.alive;
   }
 
@@ -453,13 +454,18 @@ export class Fx {
   }
 
   private updateBombers(dt: number) {
+    const simTime = this.client.time;
     for (let i = this.bombers.length - 1; i >= 0; i--) {
-      const b = this.bombers[i]; b.t += dt; if (b.t < 0) continue;
+      const b = this.bombers[i];
+      b.t += dt;
+      const expected = simTime - b.t0;
+      if (Math.abs(expected - b.t) > 0.25) b.t = expected;
+      if (b.t < 0) continue;
       const d = b.t * b.speed; b.mesh.visible = true;
       if (d > b.len + 20) { this.stage.scene.remove(b.mesh); this.bombers.splice(i, 1); continue; }
       const x = b.x0 + b.dx * d, z = b.z0 + b.dz * d;
       b.mesh.position.set(x, 62, z); b.mesh.rotation.set(0, -Math.atan2(b.dz, b.dx), 0);
-      this.smoke.spawn(x - b.dx * 6, 62, z - b.dz * 6, 0, 0, 0, 2.4, 0.8, 3.2, [0.8, 0.8, 0.8, 0.22], [0.8, 0.8, 0.8, 0], 0.99);
+      if (dt > 0) this.smoke.spawn(x - b.dx * 6, 62, z - b.dz * 6, 0, 0, 0, 2.4, 0.8, 3.2, [0.8, 0.8, 0.8, 0.22], [0.8, 0.8, 0.8, 0], 0.99);
     }
   }
 }

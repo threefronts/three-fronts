@@ -104,7 +104,7 @@ export const DEFAULT_BALANCE = {
     bunker: { w: 3, d: 3, floors: 1, blockHp: 500, capacity: 2, cost: 400, buildTime: 18, gun: { weapon: 'rifle', dmg: 12, range: 32, cooldown: 0.3, splash: 0, projSpeed: 0, accuracy: 0.6 } },
     rocketpit: { w: 3, d: 2, floors: 1, blockHp: 420, capacity: 0, cost: 320, buildTime: 16, gun: { weapon: 'rocket', dmg: 55, range: 36, cooldown: 1.4, splash: 2.5, projSpeed: 45, accuracy: 0.85 } },
     radar: { w: 3, d: 3, floors: 2, blockHp: 190, capacity: 0, cost: 350, buildTime: 16, vision: 110 },
-    dropzone: { w: 3, d: 3, floors: 1, blockHp: 220, capacity: 0, cost: 600, buildTime: 22, income: 4 },
+    dropzone: { w: 3, d: 3, floors: 1, blockHp: 260, capacity: 0, cost: 650, buildTime: 22, income: 6 },
     flak: { w: 2, d: 2, floors: 2, blockHp: 420, capacity: 0, cost: 380, buildTime: 18, gun: { weapon: 'flak', dmg: 75, range: 52, cooldown: 1.1, splash: 2, projSpeed: 90, accuracy: 0.9 } },
     emplacement: { w: 3, d: 3, floors: 2, blockHp: 380, capacity: 0, cost: 650, buildTime: 26, gun: { weapon: 'shell', dmg: 120, range: 110, minRange: 26, cooldown: 6, splash: 6, projSpeed: 40, accuracy: 0.85 } },
     market: { w: 3, d: 3, floors: 2, blockHp: 110, capacity: 0, cost: 500, buildTime: 20, income: 4 },

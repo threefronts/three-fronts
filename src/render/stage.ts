@@ -253,7 +253,7 @@ export class Stage {
     // Resizing clears the canvas, so it must happen before drawing, never after.
     if (this.resizePending) { this.resizePending = false; this.resize(); }
     // Shadows at half the frame rate: the shadow camera is texel-snapped, so static geometry doesn't shimmer and units move little in one frame.
-    this.renderer.shadowMap.needsUpdate = (this.frameN++ & 1) === 0;
+    this.renderer.shadowMap.needsUpdate = (this.frameN++ % 3) === 0;
     const r = this.renderer, rt = this.rt, g = this.grade;
     if (!rt || !g || !this.scenePass || !this.gradeQ) { r.render(this.scene, this.camera); return; }
     this.trimUploads(); this.scenePass.render(r, rt);
