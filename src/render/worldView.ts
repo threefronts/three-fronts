@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SimClient, ViewUnit } from '../client/client';
-import { BTYPES } from '../client/protocol';
+import { BTYPES, UF } from '../client/protocol';
 import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
@@ -263,6 +264,14 @@ export class WorldView {
     mkU('wHowHull', M.howitzerHull(), 64, hullM); mkU('wHowHull_dominion', howitzerHullDominion(), 64, hullM); mkU('wHowHull_militia', howitzerHullMilitia(), 64, hullM);
     mkU('wHeli', heliAegis(), 64, topM); mkU('wHeli_dominion', heliDominion(), 64, topM); mkU('wHeli_militia', heliMilitia(), 64, topM);
     mkU('wBuilder', M.builderModel(), 32, hullM); mkU('wTruck', M.truckModel(), 32, hullM);
+    const paintGeo = (parts: THREE.BufferGeometry[], hex: number) => {
+      const c = new THREE.Color(hex), list = parts.map((p) => { const g = p.index ? p.toNonIndexed() : p; const n = g.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; });
+      return mergeGeometries(list, false)!;
+    };
+    mk('boltArmor', paintGeo([new THREE.BoxGeometry(2.4, 0.55, 0.16).translate(0, 0.65, 1.28), new THREE.BoxGeometry(2.4, 0.55, 0.16).translate(0, 0.65, -1.28)], 0x6f685a), 180);
+    mk('boltRockets', paintGeo([new THREE.BoxGeometry(0.95, 0.48, 0.52).translate(-0.1, 1.48, 1.12), new THREE.BoxGeometry(0.18, 0.36, 0.18).translate(-0.1, 1.15, 1.0)], 0x7c5838), 180);
+    mk('boltTurbo', paintGeo([new THREE.CylinderGeometry(0.11, 0.13, 1.1, 6).translate(-1.32, 1.38, 0.56), new THREE.CylinderGeometry(0.11, 0.13, 1.1, 6).translate(-1.32, 1.38, -0.56)], 0x4b4844), 180);
+    mk('sandbag', paintGeo([-0.8, -0.4, 0, 0.4, 0.8].map((a) => new THREE.BoxGeometry(0.42, 0.32, 0.62).rotateY(-a).translate(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15)), 0xb39a6d), 240);
     mkU('jeep', M.jeepModel(), 120, hullM); mkU('jeep_dominion', jeepDominion(), 120, hullM); mkU('jeep_militia', jeepMilitia(), 120, hullM);
     mkU('aaHull', M.aaHull(), 120, hullM); mkU('aaTurret', M.aaTurret(), 120, topM);
     mkU('aaHull_aegis', aaHullAegis(), 120, hullM); mkU('aaTurret_aegis', aaTurretAegis(), 120, topM);
@@ -413,7 +422,15 @@ export class WorldView {
       if (u.garrison) continue;
       const yaw = -u.heading, st = this.ust(u, dt), fac = this.fac(u.owner), fk = this.faction(u.owner), rec = Math.min(1, st.rec * 1.5), uc = hc(u.owner, st.hit, (u.frenzy ? 2 : 0) + (u.horde ? 4 : 0));
       if (!INF.has(u.kind) && u.kind !== 'heli' && st.mv > 0.4 && st.d - st.td > 1.4) { st.td = st.d; this.marks.drop(u.x, u.y, u.z, yaw, u.kind === 'builder' ? 0.9 : 1.15, now); }
-      if (!INF.has(u.kind) && u.kind !== 'heli') { const [pi, ro] = slope(u.x, u.z, u.heading); this.put(this.I.blob, cnt.blob++, u.x, u.y + 0.06, u.z, yaw, pi, ro, tc(u.owner), u.kind === 'builder' ? 2.6 : 2.9); }
+      if (!INF.has(u.kind) && u.kind !== 'heli') {
+        const [pi, ro] = slope(u.x, u.z, u.heading);
+        this.put(this.I.blob, cnt.blob++, u.x, u.y + 0.06, u.z, yaw, pi, ro, tc(u.owner), u.kind === 'builder' ? 2.6 : 2.9);
+        if (u.flags & UF.armor && cnt.boltArmor < this.I.boltArmor.instanceMatrix.count) this.put(this.I.boltArmor, cnt.boltArmor++, u.x, u.y, u.z, yaw, pi, ro, uc);
+        if (u.flags & UF.rockets && cnt.boltRockets < this.I.boltRockets.instanceMatrix.count) this.put(this.I.boltRockets, cnt.boltRockets++, u.x, u.y, u.z, yaw, pi, ro, uc);
+        if (u.flags & UF.turbo && cnt.boltTurbo < this.I.boltTurbo.instanceMatrix.count) this.put(this.I.boltTurbo, cnt.boltTurbo++, u.x, u.y, u.z, yaw, pi, ro, uc);
+      } else if (u.dug && cnt.sandbag < this.I.sandbag.instanceMatrix.count) {
+        this.put(this.I.sandbag, cnt.sandbag++, u.x, t.heightAt(u.x, u.z), u.z, -u.turret, 0, 0, uc);
+      }
       switch (u.kind) {
         case 'phantom': {
           const m = u.stealth ? this.I.phantomG : this.I.phantom, i = cnt[m.name]++, sy = st.mv > 0.3 ? yaw : -u.turret, gy = t.heightAt(u.x, u.z);

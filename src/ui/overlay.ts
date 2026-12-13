@@ -100,14 +100,30 @@ export class Overlay {
       if (u.garrison) continue;
       if (u.painted && u.team !== myTeam) {
         const p = this.P(u.x, u.y + 1.2, u.z); if (!on(p)) continue;
-        const r = 9 + Math.sin(now / 150) * 1.5; g.strokeStyle = '#ff4d3a'; g.lineWidth = 1.6; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.283); g.stroke();
-        g.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(p.x + dx * (r - 4), p.y + dy * (r - 4)); g.lineTo(p.x + dx * (r + 4), p.y + dy * (r + 4)); } g.stroke();
+        const r = 10 + Math.sin(now / 140) * 1.8, ang = now / 450;
+        g.save(); g.translate(p.x, p.y); g.rotate(ang);
+        g.strokeStyle = '#ff4d3a'; g.lineWidth = 1.8;
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.beginPath(); g.arc(0, 0, r, a + 0.25, a + 1.25); g.stroke(); }
+        g.restore();
+        g.fillStyle = '#ff4d3a'; g.beginPath(); g.arc(p.x, p.y, 2.2, 0, 6.283); g.fill();
+        this.text('LOCKED', p.x, p.y - r - 6, '#ff6e5e', 9);
       }
-      if (u.dug) { const b = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z); if (!on(b)) continue; g.beginPath(); g.ellipse(b.x, b.y + 3, 11, 5, 0, 0.1, Math.PI - 0.1); g.strokeStyle = '#b8955a'; g.lineWidth = 3; g.stroke(); }
+      if (u.dug) { const b = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z); if (!on(b)) continue; g.beginPath(); g.ellipse(b.x, b.y + 3, 11, 5, 0, 0.1, Math.PI - 0.1); g.strokeStyle = '#b8955a'; g.lineWidth = 2.5; g.stroke(); }
     }
     for (const b of cl.buildings) {
+      if (b.type === 'speaker' && b.construct >= 1 && b.state === 0 && cl.explored(b.cx, b.cz)) {
+        const pl = cl.players[b.owner], m = pl?.morale ?? 0, surge = (pl?.surgeT ?? 0) > 0;
+        const period = surge ? 1100 : Math.max(1400, 2600 - m * 10);
+        const ph = (now % period) / period, rad = c.cfg.fx.speaker.radius * (0.25 + ph * 0.75);
+        const alpha = (1 - ph) * (surge ? 0.55 : 0.32);
+        this.ring(b.cx, b.baseY + 0.2, b.cz, rad, null, surge ? `rgba(255,211,107,${alpha.toFixed(2)})` : `rgba(235,88,68,${alpha.toFixed(2)})`, surge ? 2.2 : 1.4, 36);
+      }
       if (!b.painted || b.state !== 0) continue;
-      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 2.5, b.cz); if (on(p)) this.text('◎', p.x, p.y, '#ff4d3a', 16);
+      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 2.5, b.cz); if (on(p)) {
+        const r = 12 + Math.sin(now / 140) * 1.8;
+        g.strokeStyle = '#ff4d3a'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.283); g.stroke();
+        this.text('LOCKED', p.x, p.y - r - 6, '#ff6e5e', 9);
+      }
     }
     if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
   }
