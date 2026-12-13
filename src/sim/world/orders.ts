@@ -1,0 +1,80 @@
+import { isInf } from '../config';
+import { Building, newOrder, type Unit } from '../entities';
+import type { Target } from '../combat';
+import type { NavClass } from '../nav';
+import { clamp } from '../rng';
+import type { World } from '../world';
+import { release } from './garrison';
+
+export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove = false, queue = false) {
+  us.forEach((u, i) => {
+    const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+    const fx = clamp(x + Math.cos(a) * r, 3, w.size - 3), fz = clamp(z + Math.sin(a) * r, 3, w.size - 3);
+    const o = u.order;
+    if (queue && (o.type === 'move' || o.type === 'attackMove')) {
+      if (!o.waypoints) o.waypoints = [];
+      o.waypoints.push([fx, fz]);
+      return;
+    }
+    release(w, u, x, z); u.deployT = -1; u.unpackAt = null;
+    o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null; o.waypoints = [];
+    o.fx = fx; o.fz = fz;
+    o.field = u.kind === 'heli' ? null : w.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
+    if (!attackMove) u.target = null;
+  });
+}
+
+export function orderHold(us: Unit[]) {
+  for (const u of us) {
+    const o = u.order; o.type = 'hold'; o.target = null; o.building = null; o.waypoints = []; o.field = null;
+  }
+}
+
+export function orderGuard(w: World, us: Unit[], x: number, z: number, target: Unit | Building | null = null) {
+  us.forEach((u, i) => {
+    release(w, u, x, z); u.deployT = -1; u.unpackAt = null;
+    const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+    const o = u.order; o.type = 'guard'; o.x = x; o.z = z; o.target = target; o.building = null; o.waypoints = [];
+    o.fx = clamp(x + Math.cos(a) * r, 3, w.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, w.size - 3);
+    o.field = null;
+  });
+}
+
+export function orderScatter(w: World, us: Unit[]) {
+  if (!us.length) return;
+  const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length;
+  us.forEach((u, i) => {
+    release(w, u, u.x, u.z); u.deployT = -1; u.unpackAt = null;
+    const dx = u.x - cx, dz = u.z - cz, len = Math.hypot(dx, dz);
+    const ang = len > 0.4 ? Math.atan2(dz, dx) : (i / us.length) * Math.PI * 2;
+    const tx = clamp(u.x + Math.cos(ang) * 10, 3, w.size - 3), tz = clamp(u.z + Math.sin(ang) * 10, 3, w.size - 3);
+    const o = u.order; o.type = 'move'; o.x = o.fx = tx; o.z = o.fz = tz; o.target = null; o.building = null; o.waypoints = []; o.field = null; u.target = null;
+  });
+}
+
+export function orderForceFire(w: World, us: Unit[], x: number, z: number, b: Building | null = null) {
+  for (const u of us) {
+    release(w, u, x, z);
+    const o = u.order; o.type = 'forceFire'; o.x = x; o.z = z; o.target = b; o.building = null; o.waypoints = []; o.field = null;
+    if (!b) u.target = null;
+  }
+}
+
+export function orderAttack(w: World, us: Unit[], t: Target) {
+  for (const u of us) { release(w, u, t.x, t.z); const o = u.order; o.type = 'attack'; o.target = t; o.field = null; }
+}
+
+export function setRally(w: World, pid: number, bid: number, x: number, z: number) {
+  const b = w.bById.get(bid); if (b && b.owner === pid) b.rally = { x: clamp(x, 4, w.size - 4), z: clamp(z, 4, w.size - 4) };
+}
+
+export function stop(w: World, us: Unit[]) {
+  for (const u of us) { release(w, u); u.order = newOrder(); u.target = null; }
+}
+
+export function addMarker(w: World, owner: number, kind: 'attack' | 'defend', x: number, z: number) {
+  const p = w.players[owner]; if (!p) return;
+  w.markers = w.markers.filter((m) => !(m.owner === owner && m.kind === kind));
+  w.markers.push({ id: w.markerId++, kind, team: p.team, owner, x, z, t: w.time, ttl: 75 });
+  w.emit({ t: 'marker', kind, x, z, owner });
+}
