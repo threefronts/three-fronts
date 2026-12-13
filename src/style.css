@@ -255,8 +255,7 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .tmeta { color:var(--acc2); font-weight:700; opacity:.85; }
 .title .tmain { position:relative; z-index:2; flex:1; display:flex; align-items:center; gap:24px; padding:18px 28px 18px clamp(20px,4.5vw,56px); min-height:0; }
 .title .trail { width:min(416px,88vw); padding:22px 24px 20px; background:var(--brackets), var(--scan), linear-gradient(180deg,rgba(20,26,33,.93),rgba(9,12,17,.94)); border:2px solid #05070a; outline:1px solid var(--line); outline-offset:-3px; box-shadow:8px 10px 0 rgba(0,0,0,.65), 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 var(--hi); backdrop-filter:blur(10px) saturate(1.1); clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px)); }
-.title .tkick { font-size:10px; font-weight:700; letter-spacing:.26em; color:var(--acc); text-transform:uppercase; margin-bottom:4px; }
-.title h1 { display:inline-block; white-space:nowrap; padding-right:.14em; font-size:clamp(36px,3.6vw,48px) !important; letter-spacing:.16em !important; line-height:1; margin-bottom:8px !important; }
+.title h1 { display:inline-block; white-space:nowrap; padding-right:.14em; font-size:clamp(28px,2.7vw,38px) !important; letter-spacing:.1em !important; line-height:1; margin-bottom:8px !important; }
 .title .tag2 { margin:0 0 18px; padding-bottom:14px; border-bottom:1px solid var(--line); color:var(--mute); letter-spacing:.12em; text-transform:uppercase; font-size:11px; line-height:1.4; }
 .title .tcta { display:flex; flex-direction:column; gap:10px; margin-bottom:14px; }
 .title .tcta .cta { margin-top:0; padding:13px 18px; display:flex; align-items:center; justify-content:space-between; text-align:left; letter-spacing:.18em; box-shadow:5px 5px 0 #000; }
@@ -282,7 +281,7 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .tx:hover { border-color:var(--acc); color:var(--acc2); }
 .title .tpb { padding:14px 16px; overflow:auto; }
 .title .keys { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:11.5px; color:var(--mute); }
-.title .tfoot { border-bottom:0; border-top:1px solid var(--line); padding:8px 24px; font-size:10px; letter-spacing:.16em; }
+.title .tfoot { justify-content:flex-end; border-bottom:0; border-top:1px solid var(--line); padding:8px 24px; font-size:10px; letter-spacing:.16em; }
 .title .tfoot kbd { font-size:9px; line-height:14px; }
 @media (max-width:960px) { .title .tmain { flex-direction:column; align-items:flex-start; overflow:auto; } .title .tpanel { width:min(560px,88vw); max-height:none; } }
 #screen { transition:opacity .6s ease; }

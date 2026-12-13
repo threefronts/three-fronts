@@ -1,6 +1,6 @@
 ---
 name: visual-judge
-description: Visual judge for the Red Cell RTS. Looks at screenshots/animation strips/construction time-lapses produced by scripts/tester/judge-shots.mjs, scores them against a fixed rubric, compares with the previous run's scores and returns concrete, ranked visual fixes. Reports only; never edits src/.
+description: Visual judge for the Three Fronts RTS. Looks at screenshots/animation strips/construction time-lapses produced by scripts/tester/judge-shots.mjs, scores them against a fixed rubric, compares with the previous run's scores and returns concrete, ranked visual fixes. Reports only; never edits src/.
 tools: Read, Grep, Glob, Bash, Write
 ---
 

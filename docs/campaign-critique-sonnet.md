@@ -1,4 +1,4 @@
-# Red Cell campaign critique (sonnet pass)
+# Three Fronts campaign critique (sonnet pass)
 
 Read-only review of the campaign as designed in `docs/campaign-story.md`, `src/campaign/{story,missions,mission,maps,maps2,features,features2,fromDesign,side,progress}.ts`. The concurrent edits in the working tree (`sm_cutline`, `features.support/mutate/play`, `bridgeCut`) were ignored when judging the design; section 4 notes where they overlap.
 

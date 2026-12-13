@@ -92,7 +92,7 @@ export function pickMission(): Promise<string | null> {
   const el = document.getElementById('screen')!, timers: number[] = [], LIST = mapList();
   el.style.display = 'flex';
   el.innerHTML = `<div class="wmap"><div class="wm-scan"></div>${worldSvg()}
-    <header class="wm-top"><h1>RED CELL <i>·</i> CAMPAIGN</h1><div class="wm-legend">${['aegis', 'dominion', 'militia'].map((id) => `<span style="--c:${FC[id]}"><i></i>${getFaction(id).name}</span>`).join('')}<span class="p">${MISSIONS.filter((_, i) => status(i) === 'done').length}/${MISSIONS.length} complete</span></div></header>
+    <header class="wm-top"><h1>THREE FRONTS <i>·</i> CAMPAIGN</h1><div class="wm-legend">${['aegis', 'dominion', 'militia'].map((id) => `<span style="--c:${FC[id]}"><i></i>${getFaction(id).name}</span>`).join('')}<span class="p">${MISSIONS.filter((_, i) => status(i) === 'done').length}/${MISSIONS.length} complete</span></div></header>
     <div class="wm-hint">Select an operation on the map</div><button class="ghost wm-back" data-a="back">BACK</button>
     <aside class="wm-panel"></aside><div class="wm-intel"></div><div class="wm-tip"></div></div>`;
   const root = el.querySelector('.wmap') as HTMLElement, svg = root.querySelector('svg')!, panel = root.querySelector('.wm-panel') as HTMLElement, tip = root.querySelector('.wm-tip') as HTMLElement, intel = root.querySelector('.wm-intel') as HTMLElement;

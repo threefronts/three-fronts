@@ -1,4 +1,4 @@
-# Red Cell voice script
+# Three Fronts voice script
 
 Generated from `src/campaign/story.ts` (`ALL_LINES`). 884 lines: 321 mission/epilogue, 80 side-mission, 483 regular-game.
 Audio goes to `public/voice/<id>.mp3`; when a file is missing the engine falls back to speechSynthesis using the speaker's pitch and rate.

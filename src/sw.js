@@ -1,4 +1,4 @@
-const CACHE = 'red-cell-__VERSION__';
+const CACHE = 'three-fronts-__VERSION__';
 const ASSETS = __ASSETS__;
 const scoped = (path) => new URL(path, self.registration.scope).href;
 

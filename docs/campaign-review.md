@@ -1,4 +1,4 @@
-# Red Cell campaign review
+# Three Fronts campaign review
 
 Audit of the campaign as it stands, then what was added. Bot results: `npx tsx scripts/tester/campaign.ts` (normal), `--idle` (must not win), `--sides`. Map renders: `.qa/campaign/contact_sheet.png` (framing is a skirmish camera, not the campaign HUD).
 

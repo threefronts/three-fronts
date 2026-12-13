@@ -52,7 +52,7 @@ export async function loadGame(src?: string | Blob) {
 
 async function importSave(f: Blob) {
   const j = JSON.parse(await f.text()) as Omit<Slot, 'data'> & { redcell?: number; data: string };
-  if (!j.redcell || !j.data || !j.lobby) throw new Error('Not a Red Cell save file');
+  if (!j.redcell || !j.data || !j.lobby) throw new Error('Not a Three Fronts save file');
   const bytes = Uint8Array.from(atob(j.data), (c) => c.charCodeAt(0)), id = `i${Date.now()}`;
   await putSlot({ ...j, id, at: Date.now(), data: new Blob([bytes]) });
   return id;
@@ -61,7 +61,7 @@ async function importSave(f: Blob) {
 async function exportSave(s: Slot) {
   const { data, ...meta } = s, a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ redcell: 1, ...meta, data: b64(new Uint8Array(await data.arrayBuffer())) })], { type: 'application/json' }));
-  a.download = `redcell-${s.name.replace(/[^\w]+/g, '-').toLowerCase()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  a.download = `threefronts-${s.name.replace(/[^\w]+/g, '-').toLowerCase()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 const CSS = `#slots{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(4,6,9,.68);backdrop-filter:blur(5px)}

@@ -1,4 +1,4 @@
-# WebMCP for Red Cell: feasibility
+# WebMCP for Three Fronts: feasibility
 
 > **Status: parked (2026-12-13).** Phase 1 spike code was removed (it will need big adaptations for multiplayer); the findings below remain valid. No further work until multiplayer is scoped: the gating below is needed for multiplayer regardless of WebMCP, so do it once, there.
 

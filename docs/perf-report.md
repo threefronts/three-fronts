@@ -1,4 +1,4 @@
-# Red Cell performance report (Gabe, perf pass 1 + render pass 2)
+# Three Fronts performance report (Gabe, perf pass 1 + render pass 2)
 
 Machine: Apple Silicon Mac, Chrome for Testing 1255 (ANGLE/Metal), vsync + frame cap off, DRS off, ratio 1, DPR 1. The machine was shared with other agents, so single runs are noisy (±10–15 %). Render numbers are A/B pairs from the same session, alternating old/new servers (old = render code before this pass on :5322, new on :5321).
 

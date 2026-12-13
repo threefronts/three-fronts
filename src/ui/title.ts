@@ -11,17 +11,16 @@ export function showTitle(): Promise<'play' | 'campaign'> {
   el.style.display = 'flex';
   el.innerHTML = `<div class="title">
     <header class="tbar">
-      <div class="tstat"><i class="tpulse"></i><span>THEATER COMMAND // LIVE SATELLITE FEED</span></div>
-      <div class="tmeta">RED CELL · TACTICAL COMMAND SUITE · v0.4</div>
+      <div class="tstat"><i class="tpulse"></i><span>LIVE FEED</span></div>
+      <div class="tmeta">v0.4</div>
     </header>
     <div class="tmain">
       <div class="trail">
-        <div class="tkick">GLOBAL COMMAND INTERFACE</div>
-        <h1>RED CELL</h1>
-        <p class="tag2">Combined-arms tactical warfare · build · flank · dominate</p>
+        <h1>THREE FRONTS</h1>
+        <p class="tag2">Build · Flank · Dominate</p>
         <div class="tcta">
-          <button class="cta" data-a="campaign"><span><strong>CAMPAIGN</strong><small>Story operations &amp; theater briefings</small></span><kbd>1</kbd></button>
-          <button class="cta alt" data-a="play"><span><strong>SKIRMISH</strong><small>Custom battlefield &amp; AI commanders</small></span><kbd>2</kbd></button>
+          <button class="cta" data-a="campaign"><span><strong>CAMPAIGN</strong><small>Story operations</small></span><kbd>1</kbd></button>
+          <button class="cta alt" data-a="play"><span><strong>SKIRMISH</strong><small>Custom battles vs AI</small></span><kbd>2</kbd></button>
         </div>
         <nav class="tsec">
           <button class="ghost" data-a="load"><span>LOAD GAME</span><small>Saved operations</small></button>
@@ -33,7 +32,6 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       <aside class="tpanel" hidden></aside>
     </div>
     <footer class="tfoot">
-      <span>LIVE THEATER SIMULATION · SELECT CAMPAIGN OR SKIRMISH TO DEPLOY</span>
       <span><kbd>1</kbd> Campaign &nbsp; <kbd>2</kbd> Skirmish &nbsp; <kbd>ESC</kbd> Close Panel</span>
     </footer>
   </div>`;

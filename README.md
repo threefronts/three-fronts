@@ -1,4 +1,4 @@
-# Red Cell
+# Three Fronts
 
 Slow-paced isometric RTS (Generals-flavoured): squads, tanks, howitzers, helicopters, artillery barrage and carpet bombing, destructible terrain and buildings, garrisons, king-of-the-hill oil rigs, team-aware AI. One resource: money.
 

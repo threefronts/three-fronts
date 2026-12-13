@@ -1,4 +1,4 @@
-# Red Cell — Campaign Story Bible
+# Three Fronts — Campaign Story Bible
 
 Source of truth for all narrative data: `src/campaign/story.ts` (typed and serialisable, no engine logic). This document explains it. The flat voice table is `docs/voice-script.md`, generated from `ALL_LINES`.
 

@@ -37,14 +37,14 @@ export function showLobby(): Promise<LobbyResult | null> {
   const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
   reset();
 
-  el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>RED CELL</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
+  el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>THREE FRONTS</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
     <div class="lcols">
       <section><h3>Battlefield</h3><div id="lpv" class="pvbox"></div><button id="mapcard" class="mapcard" title="Choose battlefield"></button></section>
       <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
       <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
     </div>
     <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div></div></div>
-    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose a battlefield.</p></div>
+    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>THREE FRONTS</h1><p>Choose a battlefield.</p></div>
       <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div></div></div>
       <button id="mapok" class="cta"><span>CONFIRM MAP</span></button></div></div>`;
   el.style.display = 'flex';

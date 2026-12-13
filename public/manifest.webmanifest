@@ -1,6 +1,6 @@
 {
-  "name": "Red Cell",
-  "short_name": "Red Cell",
+  "name": "Three Fronts",
+  "short_name": "Three Fronts",
   "description": "Real-time strategy in the browser.",
   "start_url": "./",
   "scope": "./",
