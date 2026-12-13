@@ -323,6 +323,22 @@ export class Minimap {
   private jump(e: MouseEvent) { const [x, z] = this.toWorld(e), S = this.ctx.client.size, t = this.ctx.stage.target; t.x = Math.max(0, Math.min(S, x)); t.z = Math.max(0, Math.min(S, z)); }
   private order(e: MouseEvent) { const [x, z] = this.toWorld(e), c = this.ctx; if (c.sel.size) c.client.send({ c: 'move', ids: [...c.sel], x, z, attack: e.shiftKey }); }
 
+  private pings: { x: number; z: number; t: number; good: boolean }[] = []; private seen = new Map<number, number>();
+  private ping(x: number, z: number, good: boolean, now: number) {
+    if (!this.pings.some((p) => p.good === good && now - p.t < 3000 && Math.hypot(p.x - x, p.z - z) < 25)) this.pings.push({ x, z, t: now, good });
+  }
+  private collectPings(now: number) {
+    const c = this.ctx, cl = c.client, myTeam = cl.players[c.me]?.team, foe = (o: number) => cl.players[o] !== undefined && cl.players[o].team !== myTeam;
+    for (const e of cl.events) {
+      if ((e.owner === c.me && (e.t === 'built' || e.t === 'upgrade' || e.t === 'heroReady' || e.t === 'recovered')) || (e.t === 'captured' && e.team === myTeam)) this.ping(e.x, e.z, true, now);
+      else if ((e.t === 'death' && e.owner === c.me) || ((e.t === 'incoming' || e.t === 'ambush') && foe(e.owner))) this.ping(e.x, e.z, false, now);
+    }
+    if (this.seen.size > 3000) this.seen.clear();
+    for (const u of cl.units) if (u.owner === c.me) { const p = this.seen.get(u.id); if (p !== undefined && u.hp < p) this.ping(u.x, u.z, false, now); this.seen.set(u.id, u.hp); }
+    for (const b of cl.buildings) if (b.owner === c.me) { const k = -1 - b.id, p = this.seen.get(k); if (p !== undefined && b.lastHit > p) this.ping(b.cx, b.cz, false, now); this.seen.set(k, b.lastHit); }
+    this.pings = this.pings.filter((p) => now - p.t < 4000);
+  }
+
   private fogCv = document.createElement('canvas'); private fogVer = -1;
   private bakeFog() {
     const cl = this.ctx.client, n = cl.fogN, cv = this.fogCv; cv.width = cv.height = n; this.fogVer = cl.fogVersion;
@@ -363,7 +379,14 @@ export class Minimap {
     // fillStyle parses a CSS colour on every set: only set it when the owner colour changes.
     let fs = '';
     for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { const f = hex(cl.players[b.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
-    for (const un of cl.units) { if (un.garrison) continue; const f = hex(cl.players[un.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(un.x - 1.5, un.z - 1.5, 3, 3); }
+    const ud = 4 / s;
+    for (const un of cl.units) { if (un.garrison) continue; const f = hex(cl.players[un.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(un.x - ud / 2, un.z - ud / 2, ud, ud); }
+    this.collectPings(now);
+    for (const p of this.pings) {
+      const k = (now - p.t) / 4000, col = p.good ? '79,180,255' : '255,74,61';
+      g.fillStyle = `rgba(${col},${1 - k})`; g.beginPath(); g.arc(p.x, p.z, 3 / s, 0, 6.28); g.fill();
+      if (k < 0.5) { g.strokeStyle = `rgba(${col},${1 - k * 2})`; g.lineWidth = 1.5 / s; g.beginPath(); g.arc(p.x, p.z, (3 + k * 24) / s, 0, 6.28); g.stroke(); }
+    }
     for (const m of cl.markers) { g.strokeStyle = m.kind === 'attack' ? '#ff5a45' : '#4fb4ff'; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.z, 7, 0, 6.28); g.stroke(); }
     const t = c.stage.target, vh = c.stage.zoom / 2, vw = vh * innerWidth / innerHeight;
     g.save(); g.translate(t.x, t.z); g.rotate(-yaw + Math.PI); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-vw, -vh * 1.4, vw * 2, vh * 2.8); g.restore();

@@ -85,9 +85,9 @@ async function boot() {
     stage.renderer.info.reset();
     client.interpolate(t); if (spec?.directed) director.update(dt, client); else controls.update(dt);
     gy += (client.terrain.heightAt(stage.target.x, stage.target.z) - gy) * Math.min(1, dt * 4);
-    stage.updateCamera(dt, gy); view.update(t, dt); if (!ctx.spectate) { sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); hud.handleEvents(client.events); } if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
+    stage.updateCamera(dt, gy); view.update(t, dt); if (!ctx.spectate) { sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); hud.handleEvents(client.events); } if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom);
     view.setGhost(ctx.mode === 'build' && ctx.ghost && ctx.buildType ? { type: ctx.buildType, gx: ctx.ghost.gx, gz: ctx.ghost.gz, cx: ctx.ghost.cx, cz: ctx.ghost.cz, w: cfg.buildings[ctx.buildType].w, d: cfg.buildings[ctx.buildType].d, yaw: ctx.ghost.yaw, ok: ctx.ghost.ok } : null);
-    overlay.draw(t); minimap.draw(t);
+    overlay.draw(t); minimap.draw(t); fx.update(dt);
     fps += (1000 / Math.max(1, raw) - fps) * 0.05; frameAvg += (raw - frameAvg) * 0.05;
     const i = lastInfo;
     if (spec) spec.update(t); else hud.update(t, fps, ctx.debug.showPerf ? `FPS ${fps.toFixed(0)} · frame ${frameAvg.toFixed(1)}ms<br>render scale ${stage.ratio.toFixed(2)} · ${stage.quality}<br>SIM ${client.stepMs.toFixed(2)}ms/tick · ${client.stepsPerSec.toFixed(0)} tps · snap ${client.snapRate.toFixed(0)}/s<br>draw ${i.calls} · tris ${(i.triangles / 1000).toFixed(0)}k<br>units ${client.units.length} · blocks ${view.stats.blocks} · fx ${fx.particleCount}<br>proj ${client.counts.proj} · wrecks ${client.wrecks.length}` : '', raw);

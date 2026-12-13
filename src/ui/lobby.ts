@@ -38,12 +38,12 @@ export function showLobby(): Promise<LobbyResult | null> {
 
   el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>RED CELL</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
     <div class="lcols">
-      <section><h3>Battlefield</h3><button id="mapcard" class="mapcard" title="Choose battlefield"></button></section>
+      <section><h3>Battlefield</h3><div id="lpv" class="pvbox"></div><button id="mapcard" class="mapcard" title="Choose battlefield"></button></section>
       <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
       <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
     </div>
     <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div></div></div>
-    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose a battlefield and start positions.</p></div>
+    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose a battlefield.</p></div>
       <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div></div></div>
       <button id="mapok" class="cta"><span>CONFIRM MAP</span></button></div></div>`;
   el.style.display = 'flex';
@@ -73,13 +73,13 @@ export function showLobby(): Promise<LobbyResult | null> {
   PRESETS.forEach((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => { p.apply(st.seats); st.seats.forEach((s) => { if (s.slot >= getMap(st.map).maxPlayers) s.kind = 'closed'; }); if (st.spectate) { st.was = 0; st.seats[0].kind = 'medium'; } render(); }; presets.appendChild(b); });
 
   const drawPreview = () => {
-    const def = getMap(st.map), box = $('pv'); box.innerHTML = '';
+    const def = getMap(st.map), box = $('lpv'); box.innerHTML = '';
     const cv = renderPreview(def, st.seed, 420); box.appendChild(cv);
     def.slots.forEach(([x, z], i) => {
       const s = st.seats[i], b = document.createElement('button'); b.className = 'spot' + (s.kind === 'closed' ? ' off' : '') + (st.pick === i ? ' pick' : '') + (s.kind === 'human' ? ' me' : '');
       b.style.left = `${(x / def.size) * 100}%`; b.style.top = `${(z / def.size) * 100}%`; b.style.setProperty('--c', hex(PLAYER_COLORS[i % PLAYER_COLORS.length]));
-      b.innerHTML = `<i>${i + 1}</i>${s.kind === 'human' ? '<em>YOU</em>' : ''}`; b.title = `Start ${i + 1} — click to select, double-click to start here`;
-      b.onclick = () => { st.pick = i; render(false); }; b.ondblclick = () => { setHuman(i); render(); };
+      b.innerHTML = `<i>${i + 1}</i>${s.kind === 'human' ? '<em>YOU</em>' : ''}`; b.title = `Start ${i + 1} — click to start here`;
+      b.onclick = () => { setHuman(i); st.pick = i; render(); };
       box.appendChild(b);
     });
     const eye = document.createElement('button'); eye.className = 'spec-btn' + (st.spectate ? ' on' : ''); eye.textContent = '◉ Spectator'; eye.title = 'Watch without taking a start position';
@@ -141,8 +141,8 @@ export function showLobby(): Promise<LobbyResult | null> {
   let cardKey = '';
   const drawCard = () => {
     const key = `${st.map}:${st.seed}`; if (key === cardKey) return; cardKey = key;
-    const def = getMap(st.map); mapcard.replaceChildren(renderPreview(def, st.seed, 300));
-    mapcard.insertAdjacentHTML('beforeend', `<div class="mt"><b>${def.name}</b><small>${def.maxPlayers} players · ${def.biome}</small><span>${def.desc}</span><em>CHANGE MAP</em></div>`);
+    const def = getMap(st.map); $('pv').replaceChildren(renderPreview(def, st.seed, 420));
+    mapcard.innerHTML = `<div class="mt"><b>${def.name}</b><small>${def.maxPlayers} players · ${def.biome}</small><span>${def.desc}</span><em>CHANGE MAP</em></div>`;
   };
   const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeMaps(); } };
   const closeMaps = () => { modal.classList.toggle('on', false); window.removeEventListener('keydown', onEsc, true); };
