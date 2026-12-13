@@ -14,7 +14,7 @@ export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
   | { c: 'save' }
   | { c: 'load'; data: Uint8Array }
-  | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; q?: boolean }
+  | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; q?: boolean }
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
   | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean }

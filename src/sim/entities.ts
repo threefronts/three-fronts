@@ -29,7 +29,7 @@ export class Building {
   gx: number; gz: number; baseY: number;
   hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
   garrison: Unit[] = []; queue: { kind: UnitKind; t: number }[] = []; research: { id: string; t: number } | null = null;
-  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; rally: { x: number; z: number } | null = null;
+  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; rally: { x: number; z: number } | null = null;
   constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
     public w: number, public d: number, public floors: number, blockHp: number, public capacity: number) {
     this.gx = Math.round((cx - w * B / 2) / B) * B; this.gz = Math.round((cz - d * B / 2) / B) * B;

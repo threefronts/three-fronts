@@ -122,7 +122,7 @@ function handle(c: Cmd) {
   if (c.c === 'save') return save();
   if (!w) return;
   switch (c.c) {
-    case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q); break;
+    case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir); break;
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
     case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack); break;

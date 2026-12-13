@@ -137,7 +137,21 @@ export class Overlay {
     g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
     g.fillStyle = r.ok ? 'rgba(90,230,130,.3)' : 'rgba(255,80,60,.34)'; g.fill(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 4; g.stroke(); g.strokeStyle = r.ok ? '#7dffa6' : '#ff6b5a'; g.lineWidth = 2; g.setLineDash(r.ok ? [] : [6, 4]); g.stroke(); g.setLineDash([]);
     const cx = (r.gx + x1) / 2, cz = (r.gz + z1) / 2;
-    if (!r.ok) { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
+    if (r.ok) {
+      const mid = c.client.size / 2, ang = c.buildDir ?? Math.atan2(mid - cz, mid - cx);
+      const dx = Math.cos(ang), dz = Math.sin(ang), len = Math.max(d.w, d.d) + 6;
+      const sx = cx + dx * (Math.abs(dx) * d.w + Math.abs(dz) * d.d), sz = cz + dz * (Math.abs(dx) * d.w + Math.abs(dz) * d.d);
+      const ex = cx + dx * len, ez = cz + dz * len;
+      const p0 = this.P(sx, t.heightAt(sx, sz) + 0.6, sz), p1 = this.P(ex, t.heightAt(ex, ez) + 0.6, ez);
+      const vx = p1.x - p0.x, vy = p1.y - p0.y, vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
+      g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y);
+      g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = c.buildAnchor ? '#ffd978' : '#7dffa6'; g.lineWidth = 2.5; g.stroke();
+      g.beginPath(); g.moveTo(p1.x, p1.y);
+      g.lineTo(p1.x - ux * 10 - uy * 6, p1.y - uy * 10 + ux * 6);
+      g.lineTo(p1.x - ux * 10 + uy * 6, p1.y - uy * 10 - ux * 6);
+      g.closePath(); g.fillStyle = c.buildAnchor ? '#ffd978' : '#7dffa6'; g.fill();
+    } else { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
   }
 
   private drawRange() {

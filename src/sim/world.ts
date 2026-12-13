@@ -87,7 +87,7 @@ export class World {
     b.collapseT = 0; this.navDirty = true; return true;
   }
 
-  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false): Building | null {
+  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false, dir?: number): Building | null {
     const p = this.players[pid], d0 = this.cfg.buildings[type], d = rot ? { ...d0, w: d0.d, d: d0.w } : d0, cost = Math.round(d.cost * (p?.eff.buildCost ?? 1));
     if (!p || p.defeated || !BUILDABLE.includes(type) || !this.allows(pid, 'buildings', type) || p.money < cost || (DEFENSES.includes(type) && getFaction(p.faction).defense !== type) || (FACTION_ONLY[type] ?? p.faction) !== p.faction) return null;
     if ((BUILD_REQUIRES[type] ?? []).some((req) => !this.has(pid, req))) return null;
@@ -95,6 +95,7 @@ export class World {
     const crew = this.pickBuilders(pid, builderIds, r.cx, r.cz); if (!crew.length) return null;
     p.money -= cost; p.spent += cost;
     const b = this.addBuilding(type, pid, p.team, r.cx, r.cz, rot); b.construct = 0; b.buildTime = d.buildTime * p.eff.buildTime; b.hp.fill(b.level);
+    if (dir !== undefined && Number.isFinite(dir)) b.dir = dir;
     this.navDirty = true; this.emit({ t: 'construct', x: b.cx, z: b.cz, owner: pid });
     this.orderBuild(crew, b, queue);
     return b;
@@ -255,8 +256,11 @@ export class World {
   ejectUnit(u: Unit, b: Building, k = -1) {
     const i = b.garrison.indexOf(u); if (i >= 0) b.garrison.splice(i, 1);
     u.garrison = null;
-    if (k >= 0) { const a = k * 2.4, r = Math.max(b.w, b.d) + 2 + Math.sqrt(k) * 1.6; u.x = clamp(b.cx + Math.cos(a) * r, 3, this.size - 3); u.z = clamp(b.cz + Math.sin(a) * r, 3, this.size - 3); if (k === 0) this.emit({ t: 'tunnel', x: b.cx, z: b.cz, owner: u.owner }); }
-    else { u.x = clamp(b.cx + this.rng.range(-1, 1), 3, this.size - 3); u.z = clamp(b.gz + b.d * B + 2 + this.rng.range(0, 2), 3, this.size - 3); }
+    if (k >= 0) { const a = (b.dir ?? 0) + k * 2.4, r = Math.max(b.w, b.d) + 2 + Math.sqrt(k) * 1.6; u.x = clamp(b.cx + Math.cos(a) * r, 3, this.size - 3); u.z = clamp(b.cz + Math.sin(a) * r, 3, this.size - 3); if (k === 0) this.emit({ t: 'tunnel', x: b.cx, z: b.cz, owner: u.owner }); }
+    else if (b.dir !== null) {
+      const dx = Math.cos(b.dir), dz = Math.sin(b.dir), r = Math.abs(dx) * (b.w * B / 2) + Math.abs(dz) * (b.d * B / 2) + 2.5 + this.rng.range(0, 1.5);
+      u.x = clamp(b.cx + dx * r, 3, this.size - 3); u.z = clamp(b.cz + dz * r, 3, this.size - 3);
+    } else { u.x = clamp(b.cx + this.rng.range(-1, 1), 3, this.size - 3); u.z = clamp(b.gz + b.d * B + 2 + this.rng.range(0, 2), 3, this.size - 3); }
     u.y = this.terrain.heightAt(u.x, u.z); u.px = u.x; u.pz = u.z; u.py = u.y;
   }
 
@@ -451,10 +455,21 @@ export class World {
   }
 
   private deploy(b: Building, kind: UnitKind) {
-    const mid = this.size / 2, S = this.size, sx = Math.sign((b.rally?.x ?? mid) - b.cx) || 1, sz = Math.sign((b.rally?.z ?? mid) - b.cz) || 1;
-    const x = clamp(b.cx + sx * (b.w * B / 2 + 4) + this.rng.range(-2, 2), 4, S - 4), z = clamp(b.cz + sz * (b.d * B / 2 + 4) + this.rng.range(-2, 2), 4, S - 4);
+    const mid = this.size / 2, S = this.size;
+    let dx: number, dz: number, x: number, z: number;
+    if (b.dir !== null) {
+      dx = Math.cos(b.dir); dz = Math.sin(b.dir);
+      const reach = Math.abs(dx) * (b.w * B / 2) + Math.abs(dz) * (b.d * B / 2) + 3.5;
+      x = clamp(b.cx + dx * reach + this.rng.range(-1.5, 1.5), 4, S - 4);
+      z = clamp(b.cz + dz * reach + this.rng.range(-1.5, 1.5), 4, S - 4);
+    } else {
+      dx = Math.sign((b.rally?.x ?? mid) - b.cx) || 1; dz = Math.sign((b.rally?.z ?? mid) - b.cz) || 1;
+      x = clamp(b.cx + dx * (b.w * B / 2 + 4) + this.rng.range(-2, 2), 4, S - 4);
+      z = clamp(b.cz + dz * (b.d * B / 2 + 4) + this.rng.range(-2, 2), 4, S - 4);
+    }
     const u = this.spawnUnit(kind, b.owner, x, z);
-    if (kind !== 'truck' && (kind !== 'builder' || b.rally)) this.orderMove([u], b.rally?.x ?? clamp(x + sx * 10, 4, S - 4), b.rally?.z ?? clamp(z + sz * 10, 4, S - 4), !!b.rally);
+    if (b.dir !== null) u.heading = b.dir;
+    if (kind !== 'truck' && (kind !== 'builder' || b.rally)) this.orderMove([u], b.rally?.x ?? clamp(x + dx * 10, 4, S - 4), b.rally?.z ?? clamp(z + dz * 10, 4, S - 4), !!b.rally);
     this.emit({ t: 'spawn', x, z, owner: b.owner, k: kind }); if (isHero(kind)) this.emit({ t: 'heroReady', x, z, k: kind, owner: b.owner });
     return u;
   }
