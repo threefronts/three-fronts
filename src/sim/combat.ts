@@ -213,9 +213,10 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
   w.hash.each<Unit>(x, z, splash + 3, (u) => {
     if (!u.alive || u.garrison || (!ff && u.team === team)) return;
     if (u.armor === 'air' && Math.abs(u.y - y) > 4) return;
-    const d = Math.hypot(u.x - x, u.z - z), reach = splash + w.def(u.owner, u.kind).size * 0.5;
+    const d = Math.hypot(u.x - x, u.z - z), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
     if (d > reach) return;
-    w.damageUnit(u, dmg * mult[u.armor] * (1 - 0.7 * d / reach), owner, src);
+    // Falloff starts at the hull: direct-fire rounds fuse at splash range, so measuring from the centre cost a direct hit ~40%.
+    w.damageUnit(u, dmg * mult[u.armor] * (1 - 0.7 * Math.max(0, d - hull) / splash), owner, src);
   });
   for (const b of nearB(w, x, z, splash + 3, nearE)) {
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;

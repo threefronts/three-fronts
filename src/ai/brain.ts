@@ -606,6 +606,11 @@ export class AIPlayer implements Ticker {
       for (const e of enemies) { const v = value(e.x, e.z, P.barrage.radius * 0.8); if (v > best && safe(e.x, e.z, P.barrage.radius)) { best = v; bx = e.x; bz = e.z; } }
       if (best >= P.barrage.cost * (hard ? 1.5 : 1.9)) w.usePower(this.pid, 'barrage', bx, bz);
     }
+    if (w.canPower(this.pid, 'storm')) {
+      let best = 0, bx = 0, bz = 0;
+      for (const e of enemies) { const v = value(e.x, e.z, P.storm.radius * 0.8); if (v > best) { best = v; bx = e.x; bz = e.z; } }
+      if (best >= P.storm.cost * (hard ? 3 : 4)) w.usePower(this.pid, 'storm', bx, bz);
+    }
     if (me.cd.carpet <= 0 && me.money >= P.carpet.cost + 100 && this.target) {
       let best = 0, bx = 0, bz = 0, dx = 0, dz = 0;
       for (const e of enemies) {

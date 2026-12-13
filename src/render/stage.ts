@@ -116,6 +116,8 @@ const C_SKY = new THREE.Color(0xa9c4e8), C_SKYD = new THREE.Color(0x8e8cc4), C_S
 const C_GND = new THREE.Color(0x3a3026), C_GNDN = new THREE.Color(0x1a2130);
 const C_FOG = new THREE.Color(0x8fa6b8), C_FOGD = new THREE.Color(0xb48c96), C_FOGN = new THREE.Color(0x141c2e);
 
+type TrimAttr = THREE.BufferAttribute & { trimF?: number; trimN?: number };
+
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene();
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500);
@@ -274,21 +276,30 @@ export class Stage {
 
   // Instanced attributes are re-flagged at full capacity every frame; limiting the upload to the drawn instance range
   // (max count over meshes sharing an attribute) cuts bufferSubData from capacity-sized to live-sized.
-  private trimN = new Map<THREE.BufferAttribute, number>(); private hid: THREE.Object3D[] = []; private trimR = new WeakMap<THREE.BufferAttribute, { start: number; count: number }>();
+  // Per-attribute frame stamp + reused list instead of a Map rebuilt each frame: ~2.8k attributes made that 80-160 KB of garbage per frame.
+  private trimF = 0; private trimL: TrimAttr[] = []; private trimG = new WeakMap<THREE.BufferGeometry, { f: number; list: TrimAttr[] }>(); private hid: THREE.Object3D[] = []; private trimR = new WeakMap<THREE.BufferAttribute, { start: number; count: number }>();
   private trimUploads() {
-    const T = this.trimN; T.clear();
-    const add = (a: THREE.BufferAttribute | null | undefined, n: number) => { if (a) T.set(a, Math.max(n, T.get(a) ?? 0)); };
+    const f = ++this.trimF, L = this.trimL; let len = 0;
+    const add = (a: TrimAttr | null | undefined, n: number) => { if (!a) return; if (a.trimF !== f) { a.trimF = f; a.trimN = n; L[len++] = a; } else if (n > a.trimN!) a.trimN = n; };
     for (const m of this.instances) {
       // An empty InstancedMesh still costs program/uniform/VAO setup in every pass (shadow included) before three skips the draw: hidden for this frame only.
       if (m.count === 0 && m.visible) { m.visible = false; this.hid.push(m); }
       add(m.instanceMatrix, m.count); add(m.instanceColor, m.count);
-      const at = m.geometry.attributes; for (const k in at) if ((at[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) add(at[k] as THREE.BufferAttribute, m.count);
+      // for-in over (dictionary-mode) attribute maps allocated per call; the cached list may be stale for a few seconds, which only costs a full-size upload.
+      let g = this.trimG.get(m.geometry);
+      if (!g || f - g.f > 240) {
+        const at = m.geometry.attributes, list: TrimAttr[] = [];
+        for (const k in at) if ((at[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) list.push(at[k] as TrimAttr);
+        this.trimG.set(m.geometry, g = { f, list });
+      }
+      for (const a of g.list) add(a, m.count);
     }
     // Ranges an owner set itself this frame (not ours from an earlier frame) are left alone.
-    for (const [a, n] of T) {
-      const own = this.trimR.get(a), rs = a.updateRanges; if (rs.length && !(rs.length === 1 && rs[0] === own)) continue;
-      const r = own ?? { start: 0, count: 0 }; r.count = Math.max(1, n) * a.itemSize; rs.length = 0; rs.push(r); this.trimR.set(a, r);
+    for (let i = 0; i < len; i++) {
+      const a = L[i], n = a.trimN!, own = this.trimR.get(a), rs = a.updateRanges; if (rs.length && !(rs.length === 1 && rs[0] === own)) continue;
+      const r = own ?? { start: 0, count: 0 }; r.count = Math.max(1, n) * a.itemSize; if (!rs.length) rs.push(r); if (!own) this.trimR.set(a, r);
     }
+    if (L.length > len) L.length = len;
   }
 
   private frameN = 0; private resizePending = false;

@@ -81,8 +81,8 @@ export const DEFAULT_BALANCE = {
   } as Record<Weapon, Record<Armor | 'bld', number>>,
   units: {
     squad: { cost: 100, buildTime: 6, hp: 100, speed: 5.5, turn: 8, range: 28, minRange: 0, dmg: 10, cooldown: 0.7, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.8, vision: 40, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
-    rpg: { cost: 175, buildTime: 8, hp: 80, speed: 5, turn: 7, range: 28, minRange: 0, dmg: 50, cooldown: 3.2, weapon: 'rocket', splash: 1.5, projSpeed: 40, accuracy: 0.8, vision: 38, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
-    tank: { cost: 450, buildTime: 14, hp: 450, speed: 4.2, turn: 2.2, range: 36, minRange: 0, dmg: 60, cooldown: 2.6, weapon: 'cannon', splash: 3, projSpeed: 55, accuracy: 0.9, vision: 45, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
+    rpg: { cost: 175, buildTime: 8, hp: 110, speed: 5, turn: 7, range: 28, minRange: 0, dmg: 60, cooldown: 3.2, weapon: 'rocket', splash: 1.5, projSpeed: 40, accuracy: 0.8, vision: 38, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
+    tank: { cost: 450, buildTime: 14, hp: 450, speed: 4.2, turn: 2.2, range: 36, minRange: 0, dmg: 60, cooldown: 2.6, weapon: 'cannon', splash: 2, projSpeed: 55, accuracy: 0.9, vision: 45, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
     howitzer: { cost: 400, buildTime: 16, hp: 160, speed: 3.2, turn: 1.6, range: 95, minRange: 28, dmg: 110, cooldown: 6, weapon: 'shell', splash: 7, projSpeed: 32, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.5, eye: 2, size: 2.4 },
     builder: { cost: 150, buildTime: 9, hp: 120, speed: 4.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 35, armor: 'veh', producedBy: ['hq'], slopeMax: 0.6, eye: 1.5, size: 1.8 },
     truck: { cost: 200, buildTime: 10, hp: 140, speed: 5.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 30, armor: 'veh', producedBy: ['supplycenter'], slopeMax: 0.6, eye: 1.5, size: 2 },
@@ -166,7 +166,7 @@ export const DEFAULT_BALANCE = {
   fx: {
     requisition: { period: 60, base: 400, penalty: 0.25 },
     recovery: { window: 45, time: 5, cost: 0.3, hp: 0.5 },
-    paint: { time: 6, uplinkTime: 12, dmg: 0.2, reveal: 6 },
+    paint: { time: 6, uplinkTime: 12, dmg: 0.1, reveal: 6 },
     bay: { radius: 36, salvage: 0.2, interval: 3 },
     morale: { kill: 0.02, loss: 0.01, building: 12, crowd: 0.1, crowdCap: 1, decay: 0.15, cheap: 33, cheapCost: 0.85, fervor: 66, rof: 0.15, surge: 20, surgeSpeed: 2, after: 60 },
     dig: { time: 5, dmg: 0.7 },

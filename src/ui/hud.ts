@@ -186,7 +186,7 @@ export class Hud {
     const cov = mine.filter((u) => u.cover).length; if (cov) out.push(`<div style="color:#8cd8ff">⛨ ${cov} in crater cover · −25% damage taken</div>`);
     const bolts = BOLTS.filter(([, , bit]) => mine.some((u) => u.flags & bit)).map(([, n]) => n); if (bolts.length) out.push(`<div style="color:#ffb35a">⚙ ${bolts.join(' · ')}</div>`);
     const pk = mine.find((u) => u.packed); if (pk) out.push(`<div style="color:#d9b46a">Packed ${nameOf(c, pk.packed!)} · Unpack to set it up</div>`);
-    if (sel.some((u) => u.owner !== c.me && u.painted)) out.push('<div style="color:#ff6b5a">◎ Painted · +20% damage from US forces</div>');
+    if (sel.some((u) => u.owner !== c.me && u.painted)) out.push('<div style="color:#ff6b5a">◎ Painted · +10% damage from US forces</div>');
     return out.join('');
   }
   private tipBtn: HTMLElement | null = null; private goalsOpen = true; private goalsAuto = true; private sellArm = -1;

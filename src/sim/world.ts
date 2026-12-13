@@ -525,7 +525,10 @@ export class World {
     for (const u of this.units) if (u.alive && u.garrison?.type === 'tunnel' && u.garrison.dead) { const t = this.tunnels(u.owner)[0]; if (t) u.garrison = t; else this.ejectUnit(u, u.garrison, u.id % 10); }
     for (const u of this.units) if (u.alive && u.kind === 'truck' && u.order.type === 'idle' && !u.garrison) u.order.type = 'harvest';
     stepAbilities(this, dt);
-    for (const u of this.units) if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); }
+    // Pseudo-random direction per tick: a fixed order lets the lower player id (whose units sit earlier) fire first in every even fight;
+    // plain alternation keeps that bias for units whose cooldown is an even number of ticks.
+    const U = this.units, n = U.length, rev = Math.imul(this.tickN, 0x9e3779b1) >>> 31;
+    for (let k = 0; k < U.length; k++) { const u = U[rev && k < n ? n - 1 - k : k]; if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); } }
     stepHabits(this, dt);
     this.stepVision(dt);
     stepProjectiles(this, dt);

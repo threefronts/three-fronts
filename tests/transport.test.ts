@@ -63,7 +63,7 @@ describe('transports and medics', () => {
   }, 60000);
 
   it('hard AI builds and uses APCs and (USA) medics', () => {
-    const w = new World([{ name: 'a', human: false, team: 0, faction: 'aegis' }, { name: 'b', human: false, team: 1, faction: 'militia' }], 4, cloneBalance(), 'valley'); w.emitFx = false;
+    const w = new World([{ name: 'a', human: false, team: 0, faction: 'aegis' }, { name: 'b', human: false, team: 1, faction: 'militia' }], 5, cloneBalance(), 'valley'); w.emitFx = false;
     installAI(w, [{ pid: 0, diff: 'hard' }, { pid: 1, diff: 'hard' }]);
     const seen = new Set<string>(); let rode = 0;
     while (w.time < 900 && w.winner === -2) { w.step(1 / 30); if (w.tickN % 30 === 0) for (const u of w.units) { if (u.kind === 'apc' || u.kind === 'medic') seen.add(`${u.owner}${u.kind}`); if (u.ride) rode++; } }

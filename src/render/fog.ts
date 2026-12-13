@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const FOG = {
   uFogTex: { value: null as THREE.Texture | null }, uFogOn: { value: 0 }, uFogInv: { value: 1 / 256 },
   tex: null as THREE.DataTexture | null, disabled: false, cur: new Float32Array(0), tgt: new Uint8Array(0),
-  active: [] as number[], activeFlags: new Uint8Array(0), rowMin: new Int32Array(0), rowMax: new Int32Array(0), n: 0, ver: -1, settle: 0,
+  active: [] as number[], activeFlags: new Uint8Array(0), n: 0, ver: -1, settle: 0,
   sample(x: number, z: number) {
     if (!FOG.uFogOn.value || !FOG.n) return 1;
     const i = Math.min(FOG.n - 1, Math.max(0, (x * FOG.uFogInv.value * FOG.n) | 0)), j = Math.min(FOG.n - 1, Math.max(0, (z * FOG.uFogInv.value * FOG.n) | 0));
@@ -16,7 +16,7 @@ export function updateFog(fog: Uint8Array, n: number, version: number, size: num
   if (!fog.length || !n || FOG.disabled) { FOG.uFogOn.value = 0; return; }
   if (!FOG.tex || FOG.n !== n) {
     FOG.n = n; FOG.cur = new Float32Array(n * n); FOG.tgt = new Uint8Array(n * n);
-    FOG.active = []; FOG.activeFlags = new Uint8Array(n * n); FOG.rowMin = new Int32Array(n).fill(n); FOG.rowMax = new Int32Array(n).fill(-1);
+    FOG.active = []; FOG.activeFlags = new Uint8Array(n * n);
     FOG.tex = new THREE.DataTexture(new Uint8Array(n * n), n, n, THREE.RedFormat, THREE.UnsignedByteType);
     FOG.tex.magFilter = FOG.tex.minFilter = THREE.LinearFilter; FOG.tex.generateMipmaps = false;
     FOG.uFogTex.value = FOG.tex; FOG.ver = -1;
@@ -39,26 +39,18 @@ export function updateFog(fog: Uint8Array, n: number, version: number, size: num
   if (!FOG.settle) return;
   const k = first ? 1 : Math.min(1, dt * 5), out = FOG.tex.image.data as Uint8Array;
   let movingCount = 0, uploaded = false;
-  FOG.rowMin.fill(n); FOG.rowMax.fill(-1);
   for (let a = 0; a < FOG.active.length; a++) {
     const i = FOG.active[a];
     const d = tgt[i] - cur[i];
     if (d > 0.5 || d < -0.5) cur[i] += d * k; else cur[i] = tgt[i];
     const pixel = cur[i] | 0;
-    if (out[i] !== pixel) {
-      out[i] = pixel; uploaded = true;
-      const row = i / n | 0, column = i - row * n;
-      FOG.rowMin[row] = Math.min(FOG.rowMin[row], column); FOG.rowMax[row] = Math.max(FOG.rowMax[row], column);
-    }
+    if (out[i] !== pixel) { out[i] = pixel; uploaded = true; }
     if (cur[i] === tgt[i]) FOG.activeFlags[i] = 0;
     else FOG.active[movingCount++] = i;
   }
   FOG.active.length = movingCount;
-  if (uploaded) {
-    FOG.tex.clearUpdateRanges();
-    for (let row = 0; row < n; row++) if (FOG.rowMax[row] >= 0) FOG.tex.addUpdateRange(row * n + FOG.rowMin[row], FOG.rowMax[row] - FOG.rowMin[row] + 1);
-    FOG.tex.needsUpdate = true;
-  }
+  // Whole-texture upload: three's texture updateRanges assume RGBA (componentStride 4) and corrupt this R8 texture.
+  if (uploaded) FOG.tex.needsUpdate = true;
   FOG.settle = movingCount ? 1 : 0;
 }
 

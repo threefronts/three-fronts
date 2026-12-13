@@ -26,6 +26,7 @@ const SND = {
   alert: { f: ['alert'], g: 0.7, n: 1, gap: 1000 },
   cash: { f: ['cash'], g: 0.4, n: 3, gap: 250 },
   rumble: { f: ['rumble'], g: 0.6, n: 1, gap: 400 },
+  gust: { f: ['wind'], g: 0.9, n: 1, gap: 3000 },
 } satisfies Record<string, { f: string[]; g: number; n: number; gap: number }>;
 type Snd = keyof typeof SND;
 const LOOPS = { engine: 'engine', rotor: 'rotor', wind: 'wind' };
@@ -165,6 +166,15 @@ export class Sfx {
         case 'repair': this.at('ratchet', e.x, e.z, 1, 1.3); this.at('complete', e.x, e.z, 0.6, 1.4); break;
         case 'frenzy': this.at('rumble', e.x, e.z, 0.8, 1.3); break;
         case 'reveal': if (myTeam(e.owner)) this.cue('ui_confirm', 1, 0.8, 'reveal', 1000); break;
+        case 'bomber': this.at('rumble', e.x, e.z, 1, 0.7, 'bomber', 1500); break;
+        case 'storm': this.at('gust', e.x, e.z, 1.2, 1.15); break;
+        case 'flare': this.at('rocket', e.x, e.z, 0.6, 1.5, 'flare', 500); break;
+        case 'ambush': this.at('rifle', e.x, e.z, 1.2, 0.9, 'ambush', 200); this.at('expl_small', e.x, e.z, 0.7); if (!myTeam(e.owner)) this.cue('alert', 1, 1.1, 'ambush', 6000); break;
+        case 'pack': case 'unpack': case 'salvaged': case 'recovered': this.at('ratchet', e.x, e.z, 0.8, 0.9, e.t, 400); break;
+        case 'unpackFail': if (e.owner === me) this.cue('ui_error', 0.6, 1.2, 'unpackFail', 1000); break;
+        case 'bolt': this.at('hammer', e.x, e.z, 0.9, 1.1); break;
+        case 'requisition': if (e.owner === me) this.cue('cash', 1, 0.9, 'requisition', 5000); break;
+        case 'surge': if (e.owner === me) this.cue('rumble', 0.7, 1.3, 'surge', 5000); break;
       }
     }
   }
