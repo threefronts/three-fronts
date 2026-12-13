@@ -40,3 +40,4 @@ Object.assign(ICONS, {
 const CROWN ='<path d="M112 112L88 16l84 50l84-62l84 62l84-50l-24 96z"/>';
 const crowned = (base: string) => ICONS[base].replace(/^(<svg[^>]*>)(.*)<\/svg>$/s, `$1<g transform="translate(52 104) scale(.8)">$2</g>${CROWN}</svg>`);
 Object.assign(ICONS, { titan: crowned('tank'), dragon: crowned('howitzer'), phantom: crowned('squad') });
+Object.assign(ICONS, { ironside: ICONS.tank, hunter: ICONS.rpg, vbied: ICONS.jeep });

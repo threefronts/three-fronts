@@ -5,7 +5,7 @@ import type { GameEvent, PlayerSpec } from '../sim/world';
 import type { MissionInfo } from '../campaign/mission';
 import type { CampCtx } from '../campaign/difficulty';
 
-export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic'];
+export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market'] as const;
 export const U_STRIDE = 17, W_STRIDE = 8, P_STRIDE = 7, BI_STRIDE = 11, PT_STRIDE = 7;

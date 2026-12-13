@@ -27,15 +27,16 @@ export const PROFILES: Profile[] = [
   { name: 'air', strike: 1, ratio: 1, research: 1, wt: { heli: 0.3, aa: 0.04 }, plan: [{ t: 'helipad', army: 5 }, { t: 'helipad', army: 14 }] },
   { name: 'tech', strike: 1.15, ratio: 1, research: 1.6, wt: { howitzer: 0.1, sniper: 0.1, tank: 0.1 }, plan: [{ t: 'techlab', army: 5 }, { t: 'radar', army: 8 }, { t: 'market', army: 10 }] },
 ];
+const LATE: UnitKind[] = ['ironside', 'hunter'];
 const RESEARCH: Record<Difficulty, string[]> = {
   easy: ['hardened', 'supplylines', 'plating'],
   medium: ['supplylines', 'trade', 'fiveyear', 'smuggler', 'hardened', 'nationalism', 'triage', 'plating', 'overdrive', 'optics'],
   hard: ['supplylines', 'trade', 'fiveyear', 'smuggler', 'hardened', 'nationalism', 'triage', 'plating', 'overdrive', 'rangefinders', 'optics', 'composite', 'massprod', 'fieldrepair', 'convoys'],
 };
 
-export class AIPlayer implements Ticker {
 const AI_QUEUE = 5;
 
+export class AIPlayer implements Ticker {
   def: AiDef; acc = 0; tasks = new Map<number, Task>(); prof: Profile; plan: Step[];
   mode: 'gather' | 'attack' = 'gather'; target: { x: number; z: number; label: string } | null = null;
   startPower = 0; overrideUntil = 0; defendUntil = 0; homeUntil = 0; last = { x: 0, z: 0 };
@@ -77,9 +78,9 @@ const AI_QUEUE = 5;
 
   private behind(own: Unit[]) { let foe = 0; for (const s of Object.values(this.seen)) foe += this.w.cfg.units[s.k].cost; return foe > this.power(own) * 1.1; }
 
-  private hero(own: Unit[]) {
   private enqueue(kind: UnitKind) { return this.w.queueUnit(this.pid, kind, -1, AI_QUEUE); }
 
+  private hero(own: Unit[]) {
     const w = this.w, me = this.me, k = HERO[me.faction];
     if (this.diff === 'easy' || !k || w.heroLock(this.pid) || (this.diff === 'medium' && (me.heroLost > 0 || w.time < 360))) return;
     const cost = w.unitCost(this.pid, k);
@@ -137,18 +138,22 @@ const AI_QUEUE = 5;
 
   private spend(own: Unit[], enemies: Unit[], all: Unit[]) {
     const w = this.w, c = w.cfg.units, me = this.me;
-    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0 };
+    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0 };
     if (this.def.counterBuild) {
-      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0 } as Record<UnitKind, number>;
+      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0 } as Record<UnitKind, number>;
       if (this.diff === 'hard') for (const s of Object.values(this.seen)) n[s.k]++; else for (const e of enemies) n[e.kind]++;
       n.tank += 3 * (n.titan + n.dragon); n.squad += 3 * n.phantom;
       const tot = Object.values(n).reduce((a, b) => a + b, 0) || 1;
       wt.heli += 0.4 * n.tank / tot; wt.squad += 0.4 * n.heli / tot; wt.aa += 0.6 * n.heli / tot;
       wt.tank += 0.3 * n.squad / tot; wt.rpg += 0.5 * n.tank / tot; wt.sniper += 0.5 * (n.squad + n.rpg + n.sniper) / tot;
       wt.howitzer += 0.2 * (w.buildings.filter((b) => b.garrison.length && b.gTeam !== me.team).length > 0 ? 1 : 0.2);
+      wt.hunter += 0.5 * (n.tank + n.heli) / tot;
     }
     const inf = own.filter((u) => isInf(u.kind) && u.kind !== 'medic').length, nOf = (k: UnitKind) => own.filter((u) => u.kind === k).length;
     const wantApc = this.diff !== 'easy' && inf >= 5 && nOf('apc') < Math.min(this.diff === 'hard' ? 2 : 1, inf / 5); if (wantApc) wt.apc = 0.07;
+    if (this.diff !== 'easy' && nOf('tank') >= 3 && nOf('ironside') < 4) wt.ironside += 0.1;
+    if (nOf('hunter') >= 6) wt.hunter = 0;
+    if (this.diff !== 'easy' && nOf('vbied') < 2 && w.buildings.some((b) => b.garrison.length && b.gTeam !== me.team)) wt.vbied += 0.04;
     if (inf >= 5 && nOf('medic') < Math.min(3, inf / 8)) wt.medic = 0.08;
     for (const [k, v] of Object.entries(this.prof.wt)) wt[k as UnitKind] += v;
     if (!wantApc) wt.apc = 0;
@@ -160,6 +165,8 @@ const AI_QUEUE = 5;
     if (have('builder') < (this.diff !== 'easy' && own.length >= 8 ? 2 : 1) && this.enqueue('builder')) return;
     if (have('truck') < Math.min(trucks, 1 + Math.floor(own.length / 5)) && me.money >= c.truck.cost + 50 && this.enqueue('truck')) return;
     const reserve = (this.def.powers && me.cd.barrage <= 10 && w.has(this.pid, 'techlab') ? this.def.reserve : 0) + this.reserve;
+    const late = LATE.filter((k) => wt[k] > 0).sort((x, y) => wt[y] - wt[x])[0];
+    if (late && this.diff !== 'easy') { if (me.money < c[late].cost + reserve) return; if (this.enqueue(late)) return; }
     for (let n = 0; n < 2; n++) {
       let kind: UnitKind;
       if (squads + n < 2 + this.def.captureSquads) kind = 'squad';

@@ -56,6 +56,19 @@ The Middle East Coalition can also dig a **Tunnel Network** (`N`): any ground un
 
 **Veterancy:** kills earn XP (victim cost); ranks at 1.5× / 3× / 6× own cost give +12 % damage, +10 % HP, faster fire (gold chevrons). **Repair:** right-click a damaged own building with builders; costs 10 % of its build price for a full rebuild.
 
+## Late units (Tech Lab)
+One late unit per faction, all vehicles (Reactive Plating applies), built at a War Factory and gated behind a Tech Lab (`UNIT_REQUIRES`):
+
+| Faction | Unit (kind) | Key | Cost / HP | Stats | Role | Counters |
+|---|---|---|---|---|---|---|
+| United States | Heavy Assault Tank (`ironside`) | ⇧I | $1100 / 1100 | cannon 110, splash 4.5, range 40, speed 3.3 | Slow breacher: outlasts a tank line, splash vs infantry | ATGM Carrier, RPG, air |
+| China | ATGM Carrier (`hunter`) | ⇧X | $650 / 240 | rocket 170, range 66 (min 8), cooldown 4.5 s, speed 4.6 | Long-range anti-armour, fragile, weak vs infantry | Fast units, infantry rush |
+| Middle East Coalition | Car Bomb (`vbied`) | ⇧B | $500 / 160 | rocket 600 splash 6, range 4, speed 5.8, dies after its shot | One-shot suicide vehicle, best vs structures and garrisons | Any infantry or AA in its path |
+
+Sim: `UnitDef.suicide` makes the unit die after firing (`fire()` in `sim/combat.ts`).
+
+AI (`ai/brain.ts`, medium/hard): `ironside` weighted at 3+ tanks (max 4 alive); `hunter` counter-picked against enemy tanks/helicopters (max 6 alive); `vbied` (max 2 alive) when an enemy building holds a garrison. `ironside` and `hunter` use the `LATE` saving rule: the AI holds cash until it can afford the wanted unit.
+
 ## Lobby, fog, day/night
 Pick map, seed, per-slot controller (You / AI easy-medium-hard / Closed), faction, sub-faction, team, and your start position (click a numbered spot, double-click to start there). Fog of war: only what your units/buildings see is shown; explored ground stays dimmed, enemy structures appear once seen. A day/night cycle (`cfg.cycle`) darkens the world and halves vision at night. Cities are generated with an organic street layout; a connectivity pass carves roads so every base/point is reachable.
 

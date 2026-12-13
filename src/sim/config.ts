@@ -1,8 +1,8 @@
-export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic';
+export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied';
 export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper' || k === 'phantom' || k === 'medic';
 export const HERO: Record<string, UnitKind> = { aegis: 'titan', dominion: 'dragon', militia: 'phantom' };
 export const isHero = (k: UnitKind) => k === 'titan' || k === 'dragon' || k === 'phantom';
-export const UNIT_FACTION: Partial<Record<UnitKind, string>> = { titan: 'aegis', dragon: 'dominion', phantom: 'militia', medic: 'aegis' };
+export const UNIT_FACTION: Partial<Record<UnitKind, string>> = { titan: 'aegis', dragon: 'dominion', phantom: 'militia', medic: 'aegis', ironside: 'aegis', hunter: 'dominion', vbied: 'militia' };
 export type BuildingType = 'hq' | 'barracks' | 'factory' | 'helipad' | 'supplycenter' | 'techlab' | 'house' | 'hall' | 'apartment' | 'tower' | 'shop' | 'warehouse' | 'turret' | 'bunker' | 'rocketpit' | 'tunnel' | 'radar' | 'dropzone' | 'flak' | 'emplacement' | 'market';
 export const DEFENSES: BuildingType[] = ['turret', 'bunker', 'rocketpit'];
 export const BUILDABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
@@ -11,14 +11,14 @@ export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   tunnel: ['barracks'], factory: ['supplycenter'], helipad: ['factory'], techlab: ['factory'], radar: ['supplycenter'], dropzone: ['radar'], flak: ['barracks'], emplacement: ['techlab'],
   turret: ['barracks'], bunker: ['barracks'], rocketpit: ['barracks'], market: ['supplycenter'],
 };
-export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks' };
+export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
 export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal';
 export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal'];
 export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar' };
 export const POWER_FACTION: Partial<Record<PowerKind, string>> = { repair: 'aegis', frenzy: 'dominion', reveal: 'militia' };
 export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic';
 export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'] };
-const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc'];
+const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc', 'ironside', 'hunter', 'vbied'];
 const each = (ks: UnitKind[], m: UnitMods) => Object.fromEntries(ks.map((k) => [k, m])) as FactionMods['units'];
 export interface UpgradeDef { name: string; desc: string; cost: number; time: number; building: BuildingType; icon: string; requires?: string; faction?: string; mods: FactionMods }
 export function upgradeLock(cfg: Balance, id: string, faction: string, ups: { has(id: string): boolean }, has: (t: BuildingType) => boolean, name: (t: string) => string = (t) => t): string {
@@ -38,7 +38,7 @@ export interface UnitDef {
   cost: number; buildTime: number; hp: number; speed: number; turn: number;
   range: number; minRange: number; dmg: number; cooldown: number; weapon: Weapon;
   splash: number; projSpeed: number; accuracy: number; vision: number; armor: Armor;
-  producedBy: BuildingType[]; slopeMax: number; eye: number; size: number;
+  producedBy: BuildingType[]; slopeMax: number; eye: number; size: number; suicide?: boolean;
 }
 export interface Gun { weapon: Weapon; dmg: number; range: number; minRange?: number; cooldown: number; splash: number; projSpeed: number; accuracy: number }
 export interface BuildingDef { w: number; d: number; floors: number; blockHp: number; capacity: number; cost: number; buildTime: number; vision?: number; income?: number; gun?: Gun }
@@ -81,6 +81,9 @@ export const DEFAULT_BALANCE = {
     dragon: { cost: 2400, buildTime: 50, hp: 2100, speed: 3, turn: 1.6, range: 38, minRange: 0, dmg: 70, cooldown: 0.9, weapon: 'cannon', splash: 4, projSpeed: 55, accuracy: 0.85, vision: 50, armor: 'veh', producedBy: ['hq'], slopeMax: 0.55, eye: 2.4, size: 3.2 },
     phantom: { cost: 1600, buildTime: 40, hp: 500, speed: 6, turn: 7, range: 46, minRange: 0, dmg: 55, cooldown: 1.1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.95, vision: 66, armor: 'inf', producedBy: ['hq'], slopeMax: 0.9, eye: 1.5, size: 1.4 },
     apc: { cost: 350, buildTime: 11, hp: 360, speed: 7.2, turn: 3.2, range: 28, minRange: 0, dmg: 7, cooldown: 0.5, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.7, vision: 42, armor: 'veh', producedBy: ['factory'], slopeMax: 0.65, eye: 2.2, size: 2.2 },
+    ironside: { cost: 1100, buildTime: 26, hp: 1100, speed: 3.3, turn: 1.8, range: 40, minRange: 0, dmg: 110, cooldown: 3.2, weapon: 'cannon', splash: 4.5, projSpeed: 55, accuracy: 0.9, vision: 46, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2.2, size: 2.7 },
+    hunter: { cost: 650, buildTime: 20, hp: 240, speed: 4.6, turn: 2.4, range: 66, minRange: 8, dmg: 170, cooldown: 4.5, weapon: 'rocket', splash: 1.5, projSpeed: 70, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.55, eye: 2, size: 2.2 },
+    vbied: { cost: 500, buildTime: 14, hp: 160, speed: 5.8, turn: 3, range: 4, minRange: 0, dmg: 600, cooldown: 0.5, weapon: 'rocket', splash: 6, projSpeed: 40, accuracy: 0.95, vision: 40, armor: 'veh', producedBy: ['factory'], slopeMax: 0.65, eye: 1.8, size: 2, suicide: true },
     medic: { cost: 150, buildTime: 7, hp: 70, speed: 5.5, turn: 8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 36, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
   } as Record<UnitKind, UnitDef>,
   buildings: {
