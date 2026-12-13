@@ -3,11 +3,11 @@ import type { SimClient } from '../client/client';
 
 // CC0 samples in public/sfx (sources in CREDITS.md). Per type: variant pool, gain, voice cap, retrigger gap (ms).
 const SND = {
-  rifle: { f: ['rifle_1', 'rifle_2'], g: 0.12, n: 8, gap: 40 },
-  sniper: { f: ['sniper'], g: 0.6, n: 2, gap: 500 },
-  cannon: { f: ['cannon'], g: 0.7, n: 3, gap: 80 },
-  rocket: { f: ['rocket'], g: 0.5, n: 3, gap: 80 },
-  shell: { f: ['shell'], g: 0.8, n: 3, gap: 90 },
+  rifle: { f: ['rifle_1', 'rifle_2'], g: 0.38, n: 12, gap: 35 },
+  sniper: { f: ['sniper'], g: 0.7, n: 4, gap: 350 },
+  cannon: { f: ['cannon'], g: 0.8, n: 8, gap: 60 },
+  rocket: { f: ['rocket'], g: 0.55, n: 6, gap: 70 },
+  shell: { f: ['shell'], g: 0.8, n: 6, gap: 80 },
   bomb: { f: ['bomb'], g: 0.9, n: 2, gap: 200 },
   flak: { f: ['flak_1', 'flak_2'], g: 0.35, n: 6, gap: 60 },
   whistle: { f: ['whistle'], g: 0.8, n: 2, gap: 600 },
@@ -43,6 +43,7 @@ export class Sfx {
   voice: ((k: string, e?: GameEvent) => void) | null = null;
 
   constructor() {
+    this.init();
     const start = () => { if (this.ac) { void this.ac.resume(); return; } this.init(); };
     addEventListener('pointerdown', start); addEventListener('keydown', start);
   }
@@ -80,7 +81,7 @@ export class Sfx {
   private cue(k: Snd, g = 1, rate = 1, key: string = k, gap = SND[k].gap) { this.play(k, g, rate, 0, key, gap); }
 
   private at(k: Snd, x: number, z: number, g = 1, rate = 1, key: string = k, gap = SND[k].gap) {
-    const dx = x - this.cam.x, dz = z - this.cam.z, reach = 60 + this.cam.zoom * 1.6, v = Math.max(0, 1 - Math.hypot(dx, dz) / reach) ** 2;
+    const dx = x - this.cam.x, dz = z - this.cam.z, reach = 85 + this.cam.zoom * 1.8, v = Math.max(0, 1 - Math.hypot(dx, dz) / reach) ** 1.4;
     if (v < 0.03) return;
     const pan = clamp((dx * Math.cos(this.cam.yaw) - dz * Math.sin(this.cam.yaw)) / reach, -0.9, 0.9);
     this.play(k, g * v, rate, pan, key, gap);
@@ -132,7 +133,7 @@ export class Sfx {
     for (const e of events) {
       switch (e.t) {
         case 'tracer': {
-          this.at(e.k === 'sniper' ? 'sniper' : 'rifle', e.x0, e.z0, 0.6);
+          this.at(e.k === 'sniper' ? 'sniper' : 'rifle', e.x0, e.z0, 0.85);
           const r = Math.random(); if (r < 0.2) this.at('impact', e.x1, e.z1, 0.7); else if (r < 0.23) this.at('ricochet', e.x1, e.z1, 0.8);
           break;
         }
