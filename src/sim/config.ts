@@ -5,7 +5,12 @@ export const isHero = (k: UnitKind) => k === 'titan' || k === 'dragon' || k === 
 export const UNIT_FACTION: Partial<Record<UnitKind, string>> = { titan: 'aegis', dragon: 'dominion', phantom: 'militia', medic: 'aegis', ironside: 'aegis', hunter: 'dominion', vbied: 'militia' };
 export type BuildingType = 'hq' | 'barracks' | 'factory' | 'helipad' | 'supplycenter' | 'techlab' | 'house' | 'hall' | 'apartment' | 'tower' | 'shop' | 'warehouse' | 'turret' | 'bunker' | 'rocketpit' | 'tunnel' | 'radar' | 'dropzone' | 'flak' | 'emplacement' | 'market' | 'uplink' | 'recoverybay' | 'farm' | 'speaker' | 'cache';
 export const DEFENSES: BuildingType[] = ['turret', 'bunker', 'rocketpit'];
-export const BUILDABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'uplink', 'dropzone', 'market', 'recoverybay', 'farm', 'speaker', 'cache', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
+export const BUILD_GROUPS: { id: 'prod' | 'econ' | 'def'; title: string; types: BuildingType[] }[] = [
+  { id: 'prod', title: 'Production', types: ['barracks', 'factory', 'helipad'] },
+  { id: 'econ', title: 'Economy & Intel', types: ['supplycenter', 'dropzone', 'market', 'farm', 'techlab', 'radar', 'uplink', 'recoverybay', 'speaker', 'cache'] },
+  { id: 'def', title: 'Defenses', types: [...DEFENSES, 'flak', 'emplacement', 'tunnel'] },
+];
+export const BUILDABLE: BuildingType[] = BUILD_GROUPS.flatMap((g) => g.types);
 // Classic (campaign) roster: every faction shares these, plus its own defense and tunnel rule.
 export const CLASSIC: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
 export const FACTION_ONLY: Partial<Record<BuildingType, string>> = { tunnel: 'militia' };

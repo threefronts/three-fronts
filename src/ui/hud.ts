@@ -11,7 +11,7 @@ import type { Quality } from '../render/stage';
 import { missionLock } from '../campaign/allow';
 import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
-import { BUILDABLE, PACKABLE, UNIT_FACTION, isHero, POWERS, POWER_FACTION, UNIT_REQUIRES, isInf, sellValue, upgradeHost, upgradeLock, type BuildingType, type PowerKind } from '../sim/config';
+import { BUILDABLE, BUILD_GROUPS, PACKABLE, UNIT_FACTION, isHero, POWERS, POWER_FACTION, UNIT_REQUIRES, isInf, sellValue, upgradeHost, upgradeLock, type BuildingType, type PowerKind } from '../sim/config';
 import { buildRequires, powerRequires } from '../sim/factions';
 import { UF } from '../client/protocol';
 
@@ -42,7 +42,7 @@ const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
 export class Hud {
   root = document.getElementById('hud')!; private last = 0; private ended = false;
   private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement;
-  private upSep!: HTMLElement; private btns = new Map<string, HTMLButtonElement>(); private grp = new Map<string, HTMLElement[]>(); private tipEl!: HTMLElement; private graph!: HTMLCanvasElement; private hist: number[] = [];
+  private upSep!: HTMLElement; private btns = new Map<string, HTMLButtonElement>(); private buildGrps: { el: HTMLElement; types: BuildingType[] }[] = []; private grp = new Map<string, HTMLElement[]>(); private tipEl!: HTMLElement; private graph!: HTMLCanvasElement; private hist: number[] = [];
   mmCanvas!: HTMLCanvasElement;
 
   constructor(private ctx: Ctx) {
@@ -71,17 +71,28 @@ export class Hud {
     g('queue').onclick = (e) => { const s = (e.target as HTMLElement).closest('[data-bid]') as HTMLElement | null; if (s) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: +s.dataset.bid!, index: +s.dataset.i! }); const r = (e.target as HTMLElement).closest('[data-rb]') as HTMLElement | null; if (r) ctx.client.send({ c: 'cancelResearch', pid: ctx.me, bid: +r.dataset.rb! }); };
     this.mmCanvas = g('mm').querySelector('canvas')!; this.graph = this.perf.querySelector('canvas')!;
     const prod = g('prod'); let cur = 'power', host: HTMLElement = prod;
-    const reg = (el: HTMLElement) => { const l = this.grp.get(cur) ?? []; l.push(el); this.grp.set(cur, l); }, btn = (id: string, name: string, key: string, icon: string, fn: () => void, cd = false) => {
+    const reg = (el: HTMLElement) => { const l = this.grp.get(cur) ?? []; l.push(el); this.grp.set(cur, l); }, btn = (id: string, name: string, key: string, icon: string, fn: (e: MouseEvent) => void, cd = false) => {
       const b = document.createElement('button');
       b.innerHTML = `${ICONS[icon]}<div class="n"><span class="ln">${name}</span><span class="sn">${SHORT[id] ?? name}</span></div><div class="c"></div>${key ? `<span class="k">${key}</span>` : ''}<span class="q"></span><span class="lk">${ICONS.lock}</span>${cd ? '<div class="cd"></div>' : ''}`;
       if (id.startsWith('up:')) b.classList.add('up');
       b.onclick = fn; b.oncontextmenu = (e) => { e.preventDefault(); const tb = this.trainBuilding(); if (tb?.research && id === 'up:' + tb.research.r) ctx.client.send({ c: 'cancelResearch', pid: ctx.me, bid: tb.id }); if (tb && ctx.cfg.units[id as UnitKind]) { const i = tb.queue.map((q) => q.kind).lastIndexOf(id as UnitKind); if (i >= 0) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: tb.id, index: i }); } }; b.onmouseenter = () => { this.tipBtn = b; this.tip(id, b); }; b.onmouseleave = () => { this.tipBtn = null; this.tipEl.style.display = 'none'; }; host.appendChild(b); this.btns.set(id, b); if (host === prod) reg(b);
     }, sep = () => { prod.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); reg(prod.lastElementChild as HTMLElement); };
     prod.insertAdjacentHTML('beforeend', '<div class="dh">Select a <b>building</b> to train units there · select a <b>builder</b> to construct</div>'); this.grp.set('none', [prod.lastElementChild as HTMLElement]);
-    cur = 'build'; host = document.createElement('div'); host.className = 'bgrid'; prod.appendChild(host); reg(host);
-    for (const t of BUILDABLE) btn(t, nameOf(ctx, t), keyFor(ctx, t).toUpperCase(), t, () => ctx.startBuild(t));
+    cur = 'build';
+    for (const bg of BUILD_GROUPS) {
+      const wrap = document.createElement('div'); wrap.className = 'bgrp'; wrap.dataset.cat = bg.id;
+      wrap.innerHTML = `<div class="bgrp-h">${bg.title}</div><div class="bgrid"></div>`;
+      prod.appendChild(wrap); reg(wrap);
+      this.buildGrps.push({ el: wrap, types: bg.types });
+      host = wrap.querySelector('.bgrid') as HTMLElement;
+      for (const t of bg.types) btn(t, nameOf(ctx, t), keyFor(ctx, t).toUpperCase(), t, () => ctx.startBuild(t));
+    }
     host = prod; sep(); cur = 'train';
-    for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) btn(k, nameOf(ctx, k), KEYS[k].toUpperCase(), k, () => ctx.client.send({ c: 'queue', pid: ctx.me, kind: k, bid: this.trainBuilding()?.id }), isHero(k));
+    for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) btn(k, nameOf(ctx, k), KEYS[k].toUpperCase(), k, (e) => {
+      const bid = this.trainBuilding()?.id;
+      const count = e.shiftKey && !isHero(k) ? 5 : 1;
+      for (let i = 0; i < count; i++) ctx.client.send({ c: 'queue', pid: ctx.me, kind: k, bid });
+    }, isHero(k));
     sep(); this.upSep = prod.lastElementChild as HTMLElement;
     for (const [id, u] of Object.entries(ctx.cfg.upgrades)) btn('up:' + id, u.name, '', u.icon, () => ctx.client.send({ c: 'research', pid: ctx.me, id, bid: this.trainBuilding()?.id }), true);
     sep(); cur = 'unit'; btn('deploy', 'Deploy', 'D', 'howitzer', () => ctx.client.send({ c: 'deploy', ids: [...ctx.sel] }));
@@ -215,11 +226,13 @@ export class Hud {
     const pal = paletteFor(c), skirm = !classic(c);
     for (const t of BUILDABLE) {
       const b = this.btns.get(t)!; if (!pal.includes(t)) { sty(b, 'display', 'none'); continue; }
+      sty(b, 'display', '');
       const d = c.cfg.buildings[t], n = mineB.filter((x) => x.type === t).length, cost = Math.round(d.cost * (em?.buildCost ?? 1)), lock = buildLock(c, t);
       txt(b.querySelector('.c') as HTMLElement, `$${cost}`); txt(b.querySelector('.q') as HTMLElement, n ? `×${n}` : '');
       b.disabled = !!buildBlock(c, t) || me.defeated; b.classList.toggle('locked', !!lock); b.dataset.lock = lock;
       b.classList.toggle('active', c.mode === 'build' && c.buildType === t);
     }
+    if (show.build) for (const bg of this.buildGrps) sty(bg.el, 'display', bg.types.some((t) => pal.includes(t)) ? '' : 'none');
     for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) {
       const b = this.btns.get(k)!, d = unitDef(c, k), ok = !!tb && d.producedBy.includes(tb.type as 'hq') && (UNIT_FACTION[k] ?? fac?.id) === fac?.id, hero = isHero(k);
       sty(b, 'display', show.train && ok ? '' : 'none');

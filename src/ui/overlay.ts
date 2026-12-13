@@ -222,7 +222,39 @@ export class Overlay {
       g.lineTo(p1.x - ux * 10 - uy * 6, p1.y - uy * 10 + ux * 6);
       g.lineTo(p1.x - ux * 10 + uy * 6, p1.y - uy * 10 - ux * 6);
       g.closePath(); g.fillStyle = c.buildAnchor ? '#ffd978' : '#7dffa6'; g.fill();
+      this.drawPlacementRings(cx, cz);
     } else { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
+  }
+
+  private drawRing(cx: number, cz: number, radius: number, stroke: string, dash: number[] = []) {
+    if (radius <= 0) return;
+    const g = this.g, t = this.ctx.client.terrain, steps = 48;
+    g.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2, x = cx + Math.cos(a) * radius, z = cz + Math.sin(a) * radius;
+      const p = this.P(x, t.heightAt(x, z) + 0.35, z);
+      if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+    }
+    g.closePath();
+    g.save();
+    g.setLineDash(dash);
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3.5; g.stroke();
+    g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke();
+    g.restore();
+  }
+
+  private drawPlacementRings(cx: number, cz: number) {
+    const c = this.ctx, bt = c.buildType; if (!bt) return;
+    const bd = c.cfg.buildings[bt];
+    if (bd.gun) {
+      this.drawRing(cx, cz, bd.gun.range, 'rgba(255,112,86,.85)');
+      if (bd.gun.minRange) this.drawRing(cx, cz, bd.gun.minRange, 'rgba(255,206,96,.7)', [6, 5]);
+    }
+    if (bt === 'radar' || bt === 'uplink') this.drawRing(cx, cz, bd.vision ?? 75, 'rgba(98,214,255,.72)', [8, 5]);
+    else if (bt === 'recoverybay') this.drawRing(cx, cz, bd.vision ?? 35, 'rgba(110,235,160,.75)', [6, 4]);
+    else if (bt === 'speaker') this.drawRing(cx, cz, c.cfg.fx.speaker.radius, 'rgba(255,205,86,.75)', [6, 4]);
+    else if (bt === 'cache') this.drawRing(cx, cz, c.cfg.fx.cache.radius, 'rgba(240,175,90,.75)', [5, 5]);
+    else if (bt === 'dropzone') this.drawRing(cx, cz, 14, 'rgba(110,235,160,.7)', [6, 4]);
   }
 
   private drawRange() {
