@@ -94,7 +94,8 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
             float hs = smoothstep(0.14, 0.34, slope), hline = step(0.62, fract((vXZ.x + vXZ.y) * 0.8 + n2.r * 0.7));
             col *= (1.0 - 0.16 * hs * hline * dt * (1.0 - gPave)) * (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
-          float avg = (terr(vXZ+vec2(2.0,0.0)).r + terr(vXZ-vec2(2.0,0.0)).r + terr(vXZ+vec2(0.0,2.0)).r + terr(vXZ-vec2(0.0,2.0)).r)*0.25;
+          ivec2 ic = ivec2(vXZ + 0.5);
+          float avg = (tH(ic + ivec2(2, 0)) + tH(ic - ivec2(2, 0)) + tH(ic + ivec2(0, 2)) + tH(ic - ivec2(0, 2))) * 0.25;
           diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
           gPave *= 1.0 - sc;
         }`)
@@ -102,7 +103,8 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.02, 1.0, gLampC.r) * (0.7 + 0.6*texture2D(uNoise, vXZ*0.011 + 0.2).g) * vec3(1.0, 0.62, 0.3) * uNight * 1.8;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), dF = 1.0 - smoothstep(0.05, 0.22, fw);
-          vec3 pn = (texture2D(uNoise, vXZ*0.37).rgb - 0.5) + (texture2D(uNoise, vXZ*1.3).rgb - 0.5)*0.5 + ((texture2D(uNoise, vXZ*3.9).rgb - 0.5)*0.45 + (texture2D(uNoise, vXZ*11.3).rgb - 0.5)*0.25)*dF;
+          vec3 pn = (texture2D(uNoise, vXZ*0.37).rgb - 0.5) + (texture2D(uNoise, vXZ*1.3).rgb - 0.5)*0.5;
+          if (dF > 0.005) pn += ((texture2D(uNoise, vXZ*3.9).rgb - 0.5)*0.45 + (texture2D(uNoise, vXZ*11.3).rgb - 0.5)*0.25)*dF;
           normal = normalize(normal + (viewMatrix * vec4(pn.r*0.12, 0.0, pn.g*0.12, 0.0)).xyz * (1.0 - 0.8*gPave)); }`);
   };
   return m;

@@ -280,6 +280,14 @@ export const propRocketHead = () => {
   return finish(parts);
 };
 export const propTube = () => finish([{ g: cyl(0.085, 1.35, 0.05, 1.24, 0.14, 'x', 8), color: 0x4a5236 }, { g: new THREE.ConeGeometry(0.15, 0.35, 8).rotateZ(-Math.PI / 2).translate(0.85, 1.24, 0.14), color: 0x2f3a24 }]);
+export const propSniperRifle = () => finish([
+  { g: box(0.36, 0.09, 0.06, 0.08, 0.94, 0.1), color: 0x2d3228 },
+  { g: cyl(0.028, 1.35, 0.88, 0.96, 0.1, 'x', 8), color: 0x1a1c1e },
+  { g: box(0.12, 0.06, 0.07, 1.54, 0.96, 0.1), color: 0x2d3034 },
+  { g: cyl(0.04, 0.42, 0.36, 1.05, 0.1, 'x', 8), color: 0x141618 },
+  { g: box(0.04, 0.18, 0.04, 1.08, 0.85, 0.16), color: 0x222426 },
+  { g: box(0.04, 0.18, 0.04, 1.08, 0.85, 0.04), color: 0x222426 },
+]);
 export const propCamoNet = () => finish([{ g: box(3.4, 0.08, 2.6, 0, 1.6, 0), color: 0x5b5a3a }, ...[[-1.6, -1.2], [1.6, -1.2], [1.6, 1.2], [-1.6, 1.2]].map(([x, z]) => ({ g: box(0.08, 1.6, 0.08, x, 0.8, z), color: DARK }))]);
 const tierRoof = (r: number, h: number, y: number) => new THREE.ConeGeometry(r, h, 4, 1).rotateY(Math.PI / 4).translate(0, y, 0);
 export const propPagoda = () => finish([

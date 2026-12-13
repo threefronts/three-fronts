@@ -23,9 +23,9 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 
 // Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.5 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -41,8 +41,16 @@ const GradeShader = {
     }
     void main(){
       vec2 uv = vUv;
-      for (int i = 0; i < 6; i++) { vec4 h = uHeat[i]; if (h.w > 0.001) { vec2 d = (vUv - h.xy) * vec2(uRes.x / uRes.y, 1.0); float k = h.w * smoothstep(h.z, 0.0, length(d));
-        uv += k * 0.006 * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 70.0 + uTime * 7.0)); } }
+      if (uHeatN > 0) {
+        float aspect = uRes.x / uRes.y;
+        for (int i = 0; i < 6; i++) {
+          if (i >= uHeatN) break;
+          vec4 h = uHeat[i];
+          vec2 d = (vUv - h.xy) * vec2(aspect, 1.0);
+          float k = h.w * smoothstep(h.z, 0.0, length(d));
+          uv += k * 0.006 * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 70.0 + uTime * 7.0));
+        }
+      }
       vec4 c = vec4(uFxaa > 0.5 ? fxaa(uv) : S(uv), 1.0);
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
@@ -124,6 +132,7 @@ export class Stage {
       if (Math.abs(this.hv.x) > 1.3 || Math.abs(this.hv.y) > 1.3) continue;
       U[n++].set((this.hv.x + 1) / 2, (this.hv.y + 1) / 2, h.r / this.zoom, f * f);
     }
+    g.uniforms.uHeatN.value = n;
     for (; n < U.length; n++) U[n].set(0, 0, 0, 0);
   }
   quality: Quality = 'high'; autoScale = true; private cfg = { ...QUALITY.high, fxaa: false, tilt: true }; ratio = 1; targetRatio = 1;
