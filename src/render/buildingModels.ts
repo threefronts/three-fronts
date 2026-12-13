@@ -400,6 +400,64 @@ export const propHeavyGun = () => finish([
   { g: cyl(0.3, 5.0, 3.0, 1.2, 0, 'x', 14), color: 0x3a3e40 }, { g: cyl(0.45, 0.8, 5.9, 1.2, 0, 'x', 14), color: 0x2a2e30 },
   { g: box(1.0, 0.6, 0.8, -1.2, 0.7, -1.3), color: 0x6a6a4a },
 ]);
+export const propPatriotHead = () => {
+  const L = (g: THREE.BufferGeometry) => g.rotateZ(0.62).translate(0.1, 1.55, 0), parts: Part[] = [
+    { g: cyl(1.3, 0.3, 0, 0.15, 0, 'y', 18), color: 0x50585e }, { g: box(2.8, 0.4, 1.7, 0, 0.5, 0), color: 0x5c6650 },
+    { g: box(0.22, 1.2, 0.22, -0.7, 1.0, 0.6), color: 0x3a3e40 }, { g: box(0.22, 1.2, 0.22, -0.7, 1.0, -0.6), color: 0x3a3e40 },
+    { g: L(box(3.3, 1.25, 1.5)), color: 0x6a7460 }, { g: L(box(3.32, 0.12, 1.52, 0, 0.3, 0)), color: 0xffffff, mask: 1 },
+  ];
+  for (const y of [-0.3, 0.3]) for (const z of [-0.36, 0.36]) parts.push({ g: L(cyl(0.24, 0.06, 1.66, y, z, 'x', 10)), color: 0x2a2d30 });
+  return finish(parts);
+};
+export const propZuHead = () => {
+  const R = (g: THREE.BufferGeometry) => g.rotateZ(0.38).translate(0, 0.8, 0), parts: Part[] = [
+    { g: cyl(0.95, 0.25, 0, 0.12, 0, 'y', 12), color: 0x5a5448 }, { g: box(1.3, 0.5, 1.1, 0, 0.5, 0), color: 0x6a6a4a },
+    { g: box(1.32, 0.1, 1.12, 0, 0.78, 0), color: 0xffffff, mask: 1 }, { g: box(0.55, 0.08, 0.5, -0.6, 0.9, 0.55), color: 0x3a3a30 },
+    { g: box(0.5, 0.35, 0.22, 0.1, 0.95, 0.5), color: 0x4a5236 }, { g: box(0.5, 0.35, 0.22, 0.1, 0.95, -0.5), color: 0x4a5236 },
+  ];
+  for (const z of [-0.2, 0.2]) parts.push({ g: R(cyl(0.06, 2.9, 1.5, 0, z, 'x', 8)), color: 0x2a2d30 }, { g: R(cyl(0.1, 0.32, 3.0, 0, z, 'x', 8)), color: 0x1e1e1e });
+  return finish(parts);
+};
+export const propHowitzerHead = () => {
+  const R = (g: THREE.BufferGeometry) => g.rotateZ(0.3).translate(0, 1.15, 0), parts: Part[] = [
+    { g: cyl(1.4, 0.3, 0, 0.15, 0, 'y', 18), color: 0x4a5056 }, { g: box(1.6, 0.7, 1.5, 0, 0.65, 0), color: 0x6a7058 },
+    { g: box(1.62, 0.1, 1.52, 0, 1.02, 0), color: 0xffffff, mask: 1 },
+    { g: R(cyl(0.17, 6.2, 3.0, 0, 0, 'x', 12)), color: 0x3a3e40 }, { g: R(cyl(0.28, 0.55, 6.1, 0, 0, 'x', 10)), color: 0x2a2e30 },
+    { g: R(cyl(0.34, 1.4, 0.2, 0, 0, 'x', 12)), color: 0x4a5048 },
+  ];
+  for (const s of [-1, 1]) parts.push({ g: box(3.4, 0.22, 0.3).rotateY(s * 0.32).translate(-1.8, 0.35, s * 0.62), color: 0x5e6450 }, { g: box(0.2, 0.6, 0.9, -3.4, 0.3, s * 1.2), color: 0x3a3e40 }, { g: R(cyl(0.1, 1.9, 1.0, 0.25, s * 0.22, 'x', 8)), color: 0x6a6e66 });
+  return finish(parts);
+};
+export const propMortarHead = () => {
+  const R = (g: THREE.BufferGeometry) => g.rotateZ(-0.62).translate(-0.5, 0.25, 0);
+  return finish([
+    { g: cyl(1.15, 0.22, -0.5, 0.11, 0, 'y', 14), color: 0x5a5448 },
+    { g: R(cyl(0.34, 3.6, 0, 1.8, 0, 'y', 14)), color: 0x4a5236 }, { g: R(cyl(0.42, 0.3, 0, 3.55, 0, 'y', 14)), color: 0x2f3a24 },
+    { g: R(cyl(0.37, 0.22, 0, 2.5, 0, 'y', 14)), color: 0xffffff, mask: 1 },
+    { g: box(0.09, 2.1, 0.09).rotateX(0.3).translate(1.05, 1.0, 0.4), color: 0x2a2d30 }, { g: box(0.09, 2.1, 0.09).rotateX(-0.3).translate(1.05, 1.0, -0.4), color: 0x2a2d30 },
+    { g: box(0.8, 0.45, 0.55, -1.5, 0.23, 1.0), color: 0x6a7a4a }, { g: box(0.8, 0.45, 0.55, -1.6, 0.23, -1.0), color: 0x6a7a4a },
+  ]);
+};
+export const propHesco = () => {
+  const parts: Part[] = [];
+  for (const x of [-1.05, 0, 1.05]) {
+    parts.push({ g: box(1.0, 1.15, 1.0, x, 0.58, 0), color: 0xb09870 }, { g: box(1.02, 0.06, 1.02, x, 1.15, 0), color: 0x7a7a70 });
+    for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0.5], [0, -0.5]]) parts.push({ g: box(0.05, 1.17, 0.05, x + dx, 0.58, dz), color: 0x5a5a50 });
+  }
+  return finish(parts);
+};
+export const propHedgehog = () => {
+  const parts: Part[] = [];
+  for (const [x, z, r] of [[-0.9, 0, 0], [1.0, 0.3, 0.7]]) for (const [ax, az] of [[0.95, 0], [-0.95, 0], [0, 0.95]]) parts.push({ g: box(0.14, 1.9, 0.14).rotateX(az).rotateZ(ax).rotateY(r).translate(x, 0.62, z), color: 0x45403a });
+  return finish(parts);
+};
+export const propTunnelMouth = () => finish([
+  { g: box(2.0, 0.05, 2.6, 0, 0.03, 0.3), color: 0x120e0a }, { g: box(1.8, 1.5, 0.06, 0, 0.75, -0.95), color: 0x0a0806 },
+  { g: box(0.22, 1.7, 0.22, -1.0, 0.85, -0.85), color: 0x5a4028 }, { g: box(0.22, 1.7, 0.22, 1.0, 0.85, -0.85), color: 0x5a4028 },
+  { g: box(2.5, 0.28, 0.32, 0, 1.72, -0.85), color: 0x4a3420 }, { g: box(2.6, 0.7, 0.9, 0, 2.15, -1.2), color: 0x9a7a52 },
+  { g: box(0.7, 0.75, 2.8, -1.4, 0.38, 0.3, 0.2), color: 0x9a7a52 }, { g: box(0.7, 0.75, 2.8, 1.4, 0.38, 0.3, -0.2), color: 0x9a7a52 },
+  { g: box(0.6, 0.45, 0.04, 0.55, 1.35, -0.7), color: 0xffffff, mask: 1 },
+]);
 export const propDropPad = () => {
   const parts: Part[] = [{ g: box(7.0, 0.04, 7.0, 0, 0.02, 0), color: 0x3d4248 }];
   for (const [x, z, w, d] of [[0, -3.3, 7.0, 0.3], [0, 3.3, 7.0, 0.3], [-3.3, 0, 0.3, 7.0], [3.3, 0, 0.3, 7.0], [-1, 0, 0.4, 4.0], [1, 0, 0.4, 4.0], [0, 0, 2.0, 0.4]] as const) parts.push({ g: box(w, 0.05, d, x, 0.045, z), color: 0xf2f2ea });

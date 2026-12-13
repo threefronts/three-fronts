@@ -1,6 +1,6 @@
 import type { ViewUnit } from '../client/client';
 import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
-import { isHero, isInf } from '../sim/config';
+import { floorH, isHero, isInf } from '../sim/config';
 
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
@@ -124,7 +124,7 @@ export class Overlay {
         this.ring(b.cx, b.baseY + 0.2, b.cz, rad, null, surge ? `rgba(255,211,107,${alpha.toFixed(2)})` : `rgba(235,88,68,${alpha.toFixed(2)})`, surge ? 2.2 : 1.4, 36);
       }
       if (!b.painted || b.state !== 0) continue;
-      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 2.5, b.cz); if (on(p)) {
+      const p = this.P(b.cx, b.baseY + b.floors * floorH(b.type) + 2.5, b.cz); if (on(p)) {
         const r = 12 + Math.sin(now / 140) * 1.8;
         g.strokeStyle = '#ff4d3a'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.283); g.stroke();
         this.text('LOCKED', p.x, p.y - r - 6, '#ff6e5e', 9);
@@ -174,7 +174,7 @@ export class Overlay {
       if (b.state === 2) continue;
       const hp = b.hp ?? b.frac, mine = b.owner === c.me, hurt = hp < Math.min(1, b.construct) - 0.01 || b.frac < 0.999, hov = c.hover.bld === b || c.selB === b.id, building = b.construct < 1;
       if (!hurt && !hov && !building && !(mine && (b.queue.length || b.research)) && b.garrison === 0) continue;
-      const p = this.P(b.cx, b.baseY + b.floors * 2.2 + 1.5, b.cz); if (p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) continue;
+      const p = this.P(b.cx, b.baseY + b.floors * floorH(b.type) + 1.5, b.cz); if (p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) continue;
       let y = p.y; if (building) { this.bar(p.x, y, 54, b.construct, '#f2b33d'); this.pill(`BUILDING ${(b.construct * 100) | 0}%`, p.x, y - 7, '#f2b33d', 10); y -= 18; }
       if (hurt || hov) { this.bar(p.x, y, 54, hp, hpCol(hp)); y -= 8; }
       if (b.research && mine) { const u = c.cfg.upgrades[b.research.r]; this.pill(`▲ ${(u?.name ?? '').toUpperCase()} ${Math.max(0, Math.ceil(b.research.t))}s`, p.x, y - 4, '#c89bff', 10, 1 - b.research.t / (u?.time ?? 1)); y -= 19; }
@@ -284,7 +284,7 @@ export class Overlay {
     const def = unitDef(c, u.kind, u.owner), key = `${u.id}|${(u.x / 1.5) | 0}|${(u.z / 1.5) | 0}|${cl.terrainVersion}`, now = performance.now();
     if (key !== this.rangeKey && now - this.rangeAt > 120) {
       this.rangeKey = key; this.rangeAt = now; this.rangePoly = [];
-      const gar = u.garrison ? cl.bById.get(u.garrison) : null, ay = gar ? gar.baseY + gar.floors * 2.2 - 0.6 : u.y + def.eye, mult = gar ? c.cfg.garrison.rangeBonus : 1;
+      const gar = u.garrison ? cl.bById.get(u.garrison) : null, ay = gar ? gar.baseY + gar.floors * floorH(gar.type) - 0.6 : u.y + def.eye, mult = gar ? c.cfg.garrison.rangeBonus : 1;
       const direct = def.weapon !== 'shell' && u.kind !== 'heli', hb = c.cfg.terrain.heightRangeBonus;
       for (let a = 0; a < 56; a++) {
         const ang = a / 56 * 6.2832, dx = Math.cos(ang), dz = Math.sin(ang); let best = def.minRange, horizon = -1e9;

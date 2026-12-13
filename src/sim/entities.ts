@@ -1,4 +1,4 @@
-import { B, FH, isInf, type Armor, type BuildingType, type PointKind, type PowerKind, type UnitKind, type Weapon } from './config';
+import { B, floorH, isInf, type Armor, type BuildingType, type PointKind, type PowerKind, type UnitKind, type Weapon } from './config';
 import type { Field } from './nav';
 import type { Effective } from './factions';
 import type { UnitDef } from './config';
@@ -50,14 +50,15 @@ export class Building {
   get z() { return this.cz; }
   idx(i: number, j: number, k: number) { return (j * this.w + i) * this.floors + k; }
   blockPos(i: number, j: number, k: number): [number, number, number] {
-    if (Math.abs(this.yaw) < 1e-4) return [this.gx + (i + 0.5) * B, this.baseY + (k + 0.5) * FH, this.gz + (j + 0.5) * B];
+    if (Math.abs(this.yaw) < 1e-4) return [this.gx + (i + 0.5) * B, this.baseY + (k + 0.5) * this.fh, this.gz + (j + 0.5) * B];
     const lx = (i + 0.5 - this.w / 2) * B, lz = (j + 0.5 - this.d / 2) * B, cs = Math.cos(this.yaw), sn = Math.sin(this.yaw);
-    return [this.cx + lx * cs - lz * sn, this.baseY + (k + 0.5) * FH, this.cz + lx * sn + lz * cs];
+    return [this.cx + lx * cs - lz * sn, this.baseY + (k + 0.5) * this.fh, this.cz + lx * sn + lz * cs];
   }
   get frac() { return this.aliveCount / this.total; }
   get health() { let s = 0; for (let i = 0; i < this.total; i++) s += this.hp[i]; return Math.max(0, s / (this.total * this.maxBlockHp)); }
   get level() { return this.maxBlockHp * Math.min(1, this.construct + 0.001); }
-  get topY() { return this.baseY + this.floors * FH; }
+  get fh() { return floorH(this.type); }
+  get topY() { return this.baseY + this.floors * this.fh; }
   get radius() { return Math.hypot(this.w, this.d) * B / 2; }
   get gTeam() { return this.garrison.length ? this.garrison[0].team : -1; }
   get dead() { return this.collapsed || this.collapseT >= 0; }

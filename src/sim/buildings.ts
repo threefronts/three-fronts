@@ -1,4 +1,4 @@
-import { B, FH } from './config';
+import { B } from './config';
 import { Building } from './entities';
 import { CELL } from './nav';
 import type { World } from './world';
@@ -43,7 +43,7 @@ export function refreshAllColumns(w: World, b: Building) {
   const NC = w.nav.nc;
   footprintCells(b, NC, (c, i, j) => {
     let top = -1e9;
-    for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * FH; break; }
+    for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * b.fh; break; }
     w.nav.top[c] = top;
     if (top < 0 && b.collapsed) { w.nav.bld[c] = -1; w.nav.touch(c); }
   });
@@ -54,7 +54,7 @@ export function refreshColumn(w: World, b: Building, i: number, j: number) {
   const NC = w.nav.nc;
   const c = ((b.gz / CELL) + j) * NC + (b.gx / CELL) + i;
   let top = -1e9;
-  for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * FH; break; }
+  for (let k = b.floors - 1; k >= 0; k--) if (b.alive[b.idx(i, j, k)]) { top = b.baseY + (k + 1) * b.fh; break; }
   w.nav.top[c] = top;
   if (top < 0 && b.collapsed) { w.nav.bld[c] = -1; w.nav.touch(c); }
 }
@@ -74,7 +74,7 @@ export function blockAt(w: World, x: number, y: number, z: number): [Building, n
     i = Math.floor((dx * cs + dz * sn) / B + b.w / 2);
     j = Math.floor((-dx * sn + dz * cs) / B + b.d / 2);
   }
-  const k = Math.floor((y - b.baseY) / FH);
+  const k = Math.floor((y - b.baseY) / b.fh);
   if (k < 0 || k >= b.floors || i < 0 || j < 0 || i >= b.w || j >= b.d) return null;
   const idx = b.idx(i, j, k);
   return b.alive[idx] ? [b, idx] : null;

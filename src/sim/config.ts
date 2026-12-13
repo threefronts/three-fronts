@@ -188,6 +188,8 @@ export const cloneBalance = (): Balance => structuredClone(DEFAULT_BALANCE);
 
 export const B = 2;
 export const FH = 2.2;
+const FLOOR_H: Partial<Record<BuildingType, number>> = { turret: 1.6, bunker: 1.7, rocketpit: 1.3, flak: 1.15, emplacement: 0.95, tunnel: 1.6, cache: 1.6 };
+export const floorH = (t: string) => FLOOR_H[t as BuildingType] ?? FH;
 export const GRAV = 20;
 
 const PRICE_STEP = 5;

@@ -48,7 +48,7 @@ export type Cmd =
   | { c: 'speed'; v: number }
   | { c: 'pause'; v: boolean }
   | { c: 'reveal'; x: number; z: number; r: number; secs: number }
-  | { c: 'debug'; op: 'money' | 'spawn' | 'kill' | 'ai'; pid?: number; kind?: UnitKind; n?: number; x?: number; z?: number; v?: number; diff?: Difficulty };
+  | { c: 'debug'; op: 'money' | 'spawn' | 'kill' | 'ai' | 'place'; pid?: number; kind?: UnitKind; type?: BuildingType; n?: number; x?: number; z?: number; v?: number; diff?: Difficulty };
 
 export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number; yaw: number }
 export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; made: number; earned: number; pop: number; tally: Tally; reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number }

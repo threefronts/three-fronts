@@ -215,7 +215,7 @@ const PANEL_BEGIN = /* glsl */ `
   bool leftC = (pf == 0 || pf == 3) ? bay < 0.5 : bay > nB - 1.5, rightC = (pf == 0 || pf == 3) ? bay > nB - 1.5 : bay < 0.5;
   bool door = pf == int(floor(fract(pseed*7.31)*4.0)) && pkk < 0.5 && abs(bay - floor(nB*0.5)) < 0.5 && nB > 1.5;
   bool top = pkk > pfl - 1.5, punched = pk < 1.5 || (pk > 3.5 && pk < 6.5), bal = pk > 5.5 && pk < 6.5 && pkk > 0.5 && fract(sin(bay*12.9 + pkk*7.7 + pseed*91.0)*4375.5) > 0.45;
-  bool show = pk < 15.5 && (
+  bool show = pk < 11.5 && (
     (set == 1.0 && wnd > 0.5 && !door && pk != 7.0 && !bal) || (set == 2.0 && wnd > 0.5 && !door && punched) ||
     (set == 3.0 && pkk > 0.5 && (punched || pk == 7.0)) || (set == 4.0 && top && pk != 3.0) ||
     (set == 5.0 && pk == 7.0) || (set == 6.0 && (pk < 1.5 || pk == 5.0 || pk == 6.0) && (aA.x < 0.0 ? leftC : rightC)) ||
@@ -269,6 +269,7 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
           else if (st == 11.0) base = vec3(0.11,0.12,0.13);
           if (N.y < -0.5) base *= 0.5;
         }
+        else if (N.y > 0.5 && kind > 11.5 && !site) base = wall * (0.8 + 0.3*nf.r);
         else if (N.y > 0.5) { base = mix(vec3(0.3,0.3,0.29), vec3(0.42,0.41,0.39), nf.r); if (site && floors < 0.995) { vec2 rg = abs(fract(vWP.xz*0.5) - 0.5); if (max(rg.x, rg.y) < 0.44 && min(rg.x, rg.y) > 0.03) discard; base = vec3(0.45,0.3,0.16) * (0.85 + 0.3*nf.g); } }
         else if (N.y < -0.5) { if (site && floors < 0.995) discard; base = wall*0.35; }
         else {
@@ -288,7 +289,7 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
             if (col + beam + brace < 0.5) discard;
             base = mix(vec3(0.5,0.34,0.18), vec3(0.62,0.58,0.5), col) * (0.8 + 0.35*nf.g);
           }
-          else if (!outer) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
+          else if (!outer && kind < 11.5) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
           else if (site) {
             float fp = floors, tarp = step(0.45, h21(vec2(bay*3.7 + float(f)*11.0, k*5.3 + seed*31.0))) * step(0.2, v);
             vec3 conc = vec3(0.54,0.52,0.48) * (0.8 + 0.35*nf.r) * (1.0 - 0.16*step(0.94, fract(u*2.0)) - 0.12*step(0.95, fract(v*3.0)));
@@ -297,6 +298,31 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
             if (fp < 0.995) { base = mix(vec3(0.56,0.4,0.22), vec3(0.42,0.29,0.15), step(0.5, fract(v*5.0 + nf.r*0.15))) * (0.85 + 0.3*nf.g); base = mix(base, vec3(0.15,0.1,0.06), step(0.88, fract(u*6.0))); }
             if (k < 0.5) base = mix(base, mix(vec3(0.95,0.72,0.08), vec3(0.05), step(0.5, fract((u + v)*4.0))), step(v, 0.12));
             if (hasTeam && fp > 0.995) base = mix(base, vPc, step(0.88, v) * step(v, 0.95));
+          } else if (kind > 11.5) {
+            float g = 0.88 + 0.18*nf.r;
+            if (kind < 12.5) {
+              base = wall * g * (1.0 - 0.22*step(0.965, fract(u*2.0)) - 0.12*step(0.96, fract(v*3.0)));
+              base *= 1.0 - 0.35*step(length(fract(vec2(u*4.0, v*3.0)) - 0.5), 0.06);
+              if (topFloor) base = mix(base, vec3(0.04), step(abs(v - 0.64), 0.045) * step(abs(u - 0.5), 0.36));
+              if (k < 0.5) base = mix(base, mix(vec3(0.95,0.72,0.08), vec3(0.06), step(0.5, fract((u + v)*5.0))), step(v, 0.09));
+              if (hasTeam && topFloor) base = mix(base, vPc, step(0.86, v) * step(v, 0.92));
+            } else if (kind < 13.5) {
+              base = wall * g * (0.86 + 0.14*step(0.5, fract(v*4.0 + nz.r*0.2)));
+              if (topFloor) { base = mix(base, wall*1.25, step(abs(v - 0.72), 0.03) * step(abs(u - 0.5), 0.47)); base = mix(base, vec3(0.03), step(abs(v - 0.62), 0.07) * step(abs(u - 0.5), 0.42)); }
+              base *= 1.0 - 0.3*smoothstep(0.25, 0.0, v);
+              if (hasTeam && topFloor) base = mix(base, vPc, step(0.9, v) * step(v, 0.96));
+            } else if (kind < 14.5) {
+              float r = floor(v*7.0); vec2 bq = vec2(u*3.0 + 0.5*mod(r, 2.0), v*7.0), bf = fract(bq);
+              float bag = smoothstep(0.0, 0.2, bf.y) * smoothstep(1.0, 0.72, bf.y) * smoothstep(0.0, 0.12, bf.x) * smoothstep(1.0, 0.88, bf.x);
+              base = wall * (0.8 + 0.25*h21(floor(bq) + seed*13.0)) * (0.5 + 0.5*bag) * (0.92 + 0.12*nf.g);
+              if (hasTeam && topFloor) base = mix(base, vPc, step(0.86, v) * step(v, 0.93) * step(0.6, fract(u*1.5 + seed)));
+            } else {
+              base = wall * (0.75 + 0.35*nz.g) * (0.9 + 0.15*nf.r);
+              base = mix(base, vec3(0.3,0.2,0.12)*(0.8 + 0.3*nf.g), step(min(u, 1.0 - u), 0.07));
+              base = mix(base, vec3(0.34,0.23,0.13)*(0.85 + 0.25*nf.r), step(0.84, v)*step(v, 0.95));
+              if (f == front && k < 0.5 && abs(bay - floor(nB*0.5)) < 0.5) { float a = length(vec2((u - 0.5)*1.2, max(v - 0.45, 0.0))); base = mix(base, vec3(0.32,0.22,0.13), step(a, 0.43)*step(v, 0.86)); base = mix(base, vec3(0.02,0.015,0.01), step(a, 0.36)*step(v, 0.81)); }
+              if (hasTeam) base = mix(base, vPc, step(0.95, v) * 0.8);
+            }
           } else {
             float wx = 0.2, wy = 0.2, wc = 0.58; vec3 frameC = vec3(0.92,0.9,0.84), shut = vec3(0.0); float shutter = 0.0, sill = 1.0;
             vec3 glassHi = vec3(0.42,0.55,0.62), glassLo = vec3(0.04,0.07,0.1);

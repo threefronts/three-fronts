@@ -1,4 +1,4 @@
-import { B } from '../sim/config';
+import { B, floorH } from '../sim/config';
 import { Terrain } from '../sim/terrain';
 import { CELL } from '../sim/nav';
 import type { Marker } from '../sim/entities';
@@ -87,7 +87,7 @@ export class SimClient {
   private refreshGrid(b: ViewBuilding) {
     const setCell = (c: number, i: number, j: number) => {
       let top = -1e9;
-      for (let k = b.floors - 1; k >= 0; k--) if (b.alive[(j * b.w + i) * b.floors + k]) { top = b.baseY + (k + 1) * 2.2; break; }
+      for (let k = b.floors - 1; k >= 0; k--) if (b.alive[(j * b.w + i) * b.floors + k]) { top = b.baseY + (k + 1) * floorH(b.type); break; }
       this.bTop[c] = top; this.bId[c] = top > -1e8 || b.state < 2 ? b.id : -1;
     };
     if (Math.abs(b.yaw) < 1e-4) {

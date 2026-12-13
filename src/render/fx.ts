@@ -6,6 +6,7 @@ import { bomberAegis, bomberDominion, bomberMilitia, type FactionKey } from './f
 import { SHARED } from './materials';
 import { FLASH, FOG } from './fog';
 import type { GameEvent } from '../sim/world';
+import { floorH } from '../sim/config';
 
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
 const DUST = { sp: 1.4, up: 0.5, life: [0.8, 1.6] as [number, number], s0: 0.6, s1: 1.8, c0: [0.5, 0.44, 0.36, 0.4], c1: [0.5, 0.44, 0.36, 0], flat: true };
@@ -294,7 +295,7 @@ export class Fx {
         const gy = this.client.terrain.heightAt(ev.x, ev.z);
         this.puffs(this.smoke, ev.t === 'built' ? 22 : 8, ev.x, gy + 0.5, ev.z, { sp: ev.t === 'built' ? 7 : 3, up: 1, life: [1.2, 2.6], s0: 1.8, s1: 5.5, c0: [0.5, 0.44, 0.34, 0.5], c1: [0.5, 0.44, 0.34, 0], flat: true, jit: 3 });
         if (ev.t === 'built') {
-          const b = this.client.buildings.find((x) => Math.abs(x.cx - ev.x) < 0.5 && Math.abs(x.cz - ev.z) < 0.5), top = b ? b.baseY + b.floors * 2.2 : gy + 4, r = b ? Math.max(b.w, b.d) * 1.6 : 4;
+          const b = this.client.buildings.find((x) => Math.abs(x.cx - ev.x) < 0.5 && Math.abs(x.cz - ev.z) < 0.5), top = b ? b.baseY + b.floors * floorH(b.type) : gy + 4, r = b ? Math.max(b.w, b.d) * 1.6 : 4;
           FLASH.push(ev.x, top + 2, ev.z, r * 3, [1, 0.9, 0.6], 1.6); this.addRing(ev.x, gy, ev.z, r); this.addRing(ev.x, top - 0.2, ev.z, r * 0.7);
           this.glow.spawn(ev.x, top + 1, ev.z, 0, 0, 0, 0.25, r * 1.2, r * 2.4, [1, 0.95, 0.75, 0.7], [1, 0.7, 0.3, 0]);
           this.puffs(this.glow, 26, ev.x, top + 0.5, ev.z, { sp: r * 2.2, up: 9, life: [0.5, 1.1], s0: 0.35, s1: 0.1, c0: [1, 0.92, 0.6, 1], c1: [1, 0.5, 0.1, 0], drag: 0.97, grav: 18, jit: r });
@@ -391,7 +392,7 @@ export class Fx {
       const pc = this.siteC.get(b.id); this.siteC.set(b.id, b.construct); if (pc !== undefined && b.construct > pc) this.siteW.set(b.id, now);
       if (now - (this.siteW.get(b.id) ?? -1e9) > 1500) continue;
       const k = (this.wreckT.get(-b.id) ?? 0) + dt; if (k < 0.09) { this.wreckT.set(-b.id, k); continue; } this.wreckT.set(-b.id, 0);
-      const a = Math.random() * 6.28, r = Math.max(b.w, b.d), q = Math.max(0.15, Math.min(1, (b.construct - 0.05) / 0.95)), y = b.baseY + q * b.floors * 2.2 + 0.1;
+      const a = Math.random() * 6.28, r = Math.max(b.w, b.d), q = Math.max(0.15, Math.min(1, (b.construct - 0.05) / 0.95)), y = b.baseY + q * b.floors * floorH(b.type) + 0.1;
       if (Math.random() < 0.3) this.smoke.spawn(b.cx + Math.cos(a) * r, b.baseY + 0.4, b.cz + Math.sin(a) * r, Math.cos(a) * 0.8, 0.5, Math.sin(a) * 0.8, 1.6, 1.2, 3.4, [0.5, 0.44, 0.34, 0.32], [0.5, 0.44, 0.34, 0], 0.97);
       const sx = b.gx + 0.5 + Math.random() * (b.w * 2 - 1), ez = b.gz + 0.5 + Math.random() * (b.d * 2 - 1);
       this.glow.spawn(sx, y + 0.3, ez, 0, 0, 0, 0.14, 3.4, 1.0, [0.8, 0.9, 1, 1], [0.3, 0.5, 1, 0]);
@@ -428,7 +429,7 @@ export class Fx {
         const i = Math.floor(Math.random() * b.w), j = Math.floor(Math.random() * b.d); let top = -1;
         for (let k = b.floors - 1; k >= 0; k--) if (b.alive[(j * b.w + i) * b.floors + k]) { top = k; break; }
         if (top < 0) continue;
-        const x = b.gx + (i + 0.5) * 2, z = b.gz + (j + 0.5) * 2, y = b.baseY + (top + 1) * 2.2;
+        const x = b.gx + (i + 0.5) * 2, z = b.gz + (j + 0.5) * 2, y = b.baseY + (top + 1) * floorH(b.type);
         this.smoke.spawn(x, y, z, (Math.random() - 0.5), 2.2, (Math.random() - 0.5), 4.5, 0.9, 3.4, [0.05, 0.05, 0.05, 0.5], [0.25, 0.25, 0.25, 0], 0.99);
         if (b.frac < 0.6) this.glow.spawn(x, y + 0.2, z, 0, 1.2, 0, 0.5, 1.6, 0.5, [1, 0.5, 0.1, 0.8], [0.5, 0.08, 0, 0]);
       }

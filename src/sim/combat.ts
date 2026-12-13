@@ -1,4 +1,4 @@
-import { B, FH, GRAV, type Gun, type Weapon } from './config';
+import { B, GRAV, type Gun, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
@@ -31,7 +31,7 @@ export function los(w: World, ax: number, ay: number, az: number, bx: number, by
 }
 
 export function fireY(w: World, u: Unit) { return u.garrison ? u.garrison.topY - 0.6 : u.y + w.def(u.owner, u.kind).eye; }
-export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors * FH * 0.5 : t.y + (t.kind === 'heli' ? 0 : 1); }
+export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors * t.fh * 0.5 : t.y + (t.kind === 'heli' ? 0 : 1); }
 
 export function effRange(w: World, u: Unit, tgtY: number) {
   const d = w.def(u.owner, u.kind);
