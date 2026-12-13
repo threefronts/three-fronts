@@ -60,7 +60,7 @@ function begin(nw: World, m: Run | null, fresh: boolean) {
 
 function playerInfo(world: World) {
   const pop = new Map<number, number>(); for (const u of world.units) pop.set(u.owner, (pop.get(u.owner) ?? 0) + 1);
-  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, pop: pop.get(p.id) ?? 0 }));
+  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0 }));
 }
 
 function snapshot(world: World): Snap {

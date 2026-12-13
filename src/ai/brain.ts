@@ -34,6 +34,8 @@ const RESEARCH: Record<Difficulty, string[]> = {
 };
 
 export class AIPlayer implements Ticker {
+const AI_QUEUE = 5;
+
   def: AiDef; acc = 0; tasks = new Map<number, Task>(); prof: Profile; plan: Step[];
   mode: 'gather' | 'attack' = 'gather'; target: { x: number; z: number; label: string } | null = null;
   startPower = 0; overrideUntil = 0; defendUntil = 0; homeUntil = 0; last = { x: 0, z: 0 };
@@ -76,10 +78,12 @@ export class AIPlayer implements Ticker {
   private behind(own: Unit[]) { let foe = 0; for (const s of Object.values(this.seen)) foe += this.w.cfg.units[s.k].cost; return foe > this.power(own) * 1.1; }
 
   private hero(own: Unit[]) {
+  private enqueue(kind: UnitKind) { return this.w.queueUnit(this.pid, kind, -1, AI_QUEUE); }
+
     const w = this.w, me = this.me, k = HERO[me.faction];
     if (this.diff === 'easy' || !k || w.heroLock(this.pid) || (this.diff === 'medium' && (me.heroLost > 0 || w.time < 360))) return;
     const cost = w.unitCost(this.pid, k);
-    if (me.money >= cost) w.queueUnit(this.pid, k);
+    if (me.money >= cost) this.enqueue(k);
     else if (own.length >= 10 && !(this.homeUntil > w.time) && !this.behind(own)) this.reserve = Math.max(this.reserve, cost);
   }
 
@@ -153,8 +157,8 @@ export class AIPlayer implements Ticker {
     const squads = own.filter((u) => u.kind === 'squad').length;
     const have = (k: UnitKind) => all.filter((u) => u.kind === k).length + w.buildings.reduce((n, b) => n + (b.owner === this.pid ? b.queue.filter((q) => q.kind === k).length : 0), 0);
     const centers = w.buildings.filter((b) => b.owner === this.pid && b.type === 'supplycenter' && b.done && !b.dead).length, trucks = (this.diff === 'easy' ? 1 : 2) + Math.max(0, centers - 1);
-    if (have('builder') < (this.diff !== 'easy' && own.length >= 8 ? 2 : 1) && w.queueUnit(this.pid, 'builder')) return;
-    if (have('truck') < Math.min(trucks, 1 + Math.floor(own.length / 5)) && me.money >= c.truck.cost + 50 && w.queueUnit(this.pid, 'truck')) return;
+    if (have('builder') < (this.diff !== 'easy' && own.length >= 8 ? 2 : 1) && this.enqueue('builder')) return;
+    if (have('truck') < Math.min(trucks, 1 + Math.floor(own.length / 5)) && me.money >= c.truck.cost + 50 && this.enqueue('truck')) return;
     const reserve = (this.def.powers && me.cd.barrage <= 10 && w.has(this.pid, 'techlab') ? this.def.reserve : 0) + this.reserve;
     for (let n = 0; n < 2; n++) {
       let kind: UnitKind;
@@ -163,7 +167,7 @@ export class AIPlayer implements Ticker {
       else { let r = w.rng.next() * Object.values(wt).reduce((a, b) => a + b, 0); kind = 'squad'; for (const k of Object.keys(wt) as UnitKind[]) { r -= wt[k]; if (r <= 0) { kind = k; break; } } }
       if (kind === 'squad' && squads + n >= (own.length + 2) * 0.4) kind = w.rng.pick(['tank', 'tank', 'howitzer', 'heli'] as UnitKind[]);
       if (me.money - reserve < c[kind].cost) { if (kind !== 'squad' && me.money - reserve >= c.squad.cost && w.rng.next() < (this.diff === 'hard' ? 0.08 : 0.3)) kind = 'squad'; else break; }
-      if (!w.queueUnit(this.pid, kind)) { if (!w.queueUnit(this.pid, 'squad')) break; }
+      if (!this.enqueue(kind)) { if (!this.enqueue('squad')) break; }
     }
   }
 

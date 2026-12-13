@@ -43,7 +43,7 @@ export class World {
     specs.slice(0, n).forEach((s, i) => {
       const [bx, bz] = def.slots[s.slot ?? i], eff = effectiveFor(s.faction ?? 'aegis', s.sub ?? '');
       const p: Player = { id: i, team: s.team, name: s.name, human: s.human, color: PLAYER_COLORS[(s.slot ?? i) % PLAYER_COLORS.length], money: cfg.economy.startMoney * eff.startMoney, income: 0,
-        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, kills: 0, lost: 0, gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff) };
+        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff) };
       this.players.push(p); this.buildBase(p);
     });
     for (const [k, x, z] of def.points) this.addPoint(k, x, z, cfg.supply.stock);
@@ -317,11 +317,11 @@ export class World {
   stop(us: Unit[]) { for (const u of us) { this.release(u); u.order = newOrder(); u.target = null; } }
   toggleDeploy(us: Unit[]) { toggleDeploy(this, us); }
 
-  queueUnit(pid: number, kind: UnitKind, bid = -1): boolean {
+  queueUnit(pid: number, kind: UnitKind, bid = -1, cap = this.cfg.economy.queueMax): boolean {
     const p = this.players[pid], d = this.def(pid, kind), req = UNIT_REQUIRES[kind], cost = this.unitCost(pid, kind);
     if (!p || p.defeated || p.money < cost || (req && !this.has(pid, req)) || !this.allows(pid, 'units', kind) || (UNIT_FACTION[kind] ?? p.faction) !== p.faction || (isHero(kind) && this.heroLock(pid))) return false;
     let best: Building | null = null;
-    for (const b of this.buildings) if (b.owner === pid && (bid < 0 || b.id === bid) && d.producedBy.includes(b.type) && !b.dead && b.done && b.queue.length < 5 && (!best || b.queue.length < best.queue.length)) best = b;
+    for (const b of this.buildings) if (b.owner === pid && (bid < 0 || b.id === bid) && d.producedBy.includes(b.type) && !b.dead && b.done && b.queue.length < cap && (!best || b.queue.length < best.queue.length)) best = b;
     if (!best) return false;
     p.money -= cost; p.spent += cost; best.queue.push({ kind, t: d.buildTime }); return true;
   }
@@ -444,7 +444,7 @@ export class World {
     if (this.players[b.owner].defeated) return;
     q.t -= dt * (0.5 + 0.5 * b.frac);
     if (q.t > 0) return;
-    b.queue.shift(); this.deploy(b, q.kind);
+    b.queue.shift(); this.deploy(b, q.kind); this.players[b.owner].made++;
   }
 
   private deploy(b: Building, kind: UnitKind) {
@@ -475,7 +475,7 @@ export class World {
         else { p.prog += r; if (p.prog >= 1) {
           p.owner = team; p.prog = 0; p.ownerPlayer = this.units.find((u) => u.team === team && u.owner >= 0 && Math.hypot(u.x - p.x, u.z - p.z) < def.radius)?.owner ?? first;
           const pl = this.players[p.ownerPlayer], bonus = p.claimed || !pl ? 0 : def.bonus; p.claimed = true;
-          if (bonus) { pl.money += bonus; if (pl.human) this.say(pl.id, `+$${bonus} first-capture bonus`); }
+          if (bonus) { pl.money += bonus; pl.earned += bonus; if (pl.human) this.say(pl.id, `+$${bonus} first-capture bonus`); }
           this.emit({ t: 'captured', x: p.x, z: p.z, team });
         } }
       } else if (present.size === 0 && p.prog > 0) p.prog = Math.max(0, p.prog - rate * 0.3);
@@ -491,7 +491,7 @@ export class World {
     }
     for (const p of ps) {
       if (p.defeated) { p.income = 0; continue; }
-      const inc = incs[p.id] * p.eff.income; p.income = inc + p.gatherRate; p.money += inc * dt;
+      const inc = incs[p.id] * p.eff.income; p.income = inc + p.gatherRate; p.money += inc * dt; p.earned += inc * dt;
       for (const k of POWERS) p.cd[k] = Math.max(0, p.cd[k] - dt); p.heroCd = Math.max(0, p.heroCd - dt);
     }
     for (const u of this.units) {

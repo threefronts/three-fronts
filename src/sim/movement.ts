@@ -20,7 +20,7 @@ function stepHarvest(w: World, u: Unit, dt: number): [number, number] | null {
   const S = w.cfg.supply, hq = nearestDrop(w, u);
   if (u.cargo > 0 && (u.phase === 2 || !u.depot || u.depot.stock <= 0)) {
     if (!hq) return null;
-    if (rectDist(hq, u.x, u.z) < S.dropRange) { const p = w.players[u.owner]; p.money += u.cargo; p.gathered += u.cargo; w.emit({ t: 'cash', x: hq.cx, z: hq.cz, v: Math.round(u.cargo), owner: u.owner }); u.cargo = 0; u.phase = 0; return null; }
+    if (rectDist(hq, u.x, u.z) < S.dropRange) { const p = w.players[u.owner]; p.money += u.cargo; p.gathered += u.cargo; p.earned += u.cargo; w.emit({ t: 'cash', x: hq.cx, z: hq.cz, v: Math.round(u.cargo), owner: u.owner }); u.cargo = 0; u.phase = 0; return null; }
     return [hq.cx, hq.cz];
   }
   if (!u.depot || u.depot.stock <= 0) {

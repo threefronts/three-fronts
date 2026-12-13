@@ -1,10 +1,11 @@
 import type { UnitKind } from '../sim/config';
 import { BUILD_KEYS, KEYS, UNIT_NAMES, costMult, factionOf, keysHtml, nameOf, unitDef, type Ctx } from './ctx';
 import { backToMenu } from './session';
+import { endStats } from './endstats';
 import { daylight } from '../sim/daycycle';
 import { ICONS } from './icons';
 import { cselect } from './select';
-import { saveQuality } from './settings';
+import { objectivesOn, saveObjectives, saveQuality } from './settings';
 import type { Quality } from '../render/stage';
 import { missionLock } from '../campaign/allow';
 import { openSlots } from './saves';
@@ -120,6 +121,7 @@ export class Hud {
   private tipBtn: HTMLElement | null = null; private goalsOpen = true; private goalsAuto = true; private sellArm = -1;
   private goals() {
     const c = this.ctx, cl = c.client, el = this.root.querySelector('#goals') as HTMLElement, mine = cl.buildings.filter((b) => b.owner === c.me && b.construct >= 1);
+    if (!objectivesOn()) { el.style.display = 'none'; return; }
     const me = cl.players[c.me], squads = cl.units.filter((u) => u.owner === c.me && isInf(u.kind)).length;
     const g: [string, boolean][] = [
       ['Select your Builder, build a Supply Center near a depot (8)', mine.some((b) => b.type === 'supplycenter')],
@@ -242,11 +244,14 @@ export class Hud {
       <button class="cta" data-a="resume"><span>RESUME</span></button>
       <div class="opts"><button class="ghost" data-a="save">SAVE GAME</button><button class="ghost" data-a="load">LOAD GAME</button></div>
       <div class="opts"><div><label>Graphics</label><div id="mq"></div></div><div><label>Sound</label><div id="mv"></div></div></div>
+      <div class="opts"><button class="ghost" data-o="obj"></button></div>
       <button class="ghost danger" data-a="quit">ABANDON MISSION</button></div><div class="keys">${keysHtml(fac?.id ?? '-')}</div></div>`;
     const mq = el.querySelector('#mq')!;
     const dq = () => mq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), c.stage.quality, (v) => { c.stage.setQuality(v as Quality); saveQuality(v as Quality); dq(); }));
     const mv = el.querySelector('#mv')!, dv = () => mv.replaceChildren(cselect([['0', 'Off'], ['0.35', 'Low'], ['0.7', 'Medium'], ['1', 'High']].map(([v, l]) => ({ v, l })), String(c.sfx.volume), (v) => { c.sfx.setVolume(+v); dv(); }));
     dq(); dv();
+    const ob = el.querySelector<HTMLElement>('[data-o="obj"]')!, drawOb = () => (ob.textContent = `TUTORIAL OBJECTIVES: ${objectivesOn() ? 'ON' : 'OFF'}`);
+    ob.onclick = () => { saveObjectives(!objectivesOn()); drawOb(); }; drawOb();
     el.querySelector('.pcol .opts:last-of-type')?.after(gfxPanel(() => c.stage.setQuality(c.stage.quality)));
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => (b.dataset.a === 'save' || b.dataset.a === 'load' ? openSlots(b.dataset.a) : b.dataset.a === 'quit' ? (b.classList.contains('arm') ? c.quit() : (b.classList.add('arm'), (b.textContent = 'CLICK AGAIN TO CONFIRM'))) : this.setMenu(false))));
     el.classList.add('on');
@@ -256,7 +261,7 @@ export class Hud {
     const el = document.getElementById('screen')!, c = this.ctx, me = c.client.players[c.me];
     el.style.display = 'flex';
     el.innerHTML = `<div class="card end"><small class="lk">${c.client.mapName} · ${Math.floor(c.client.time / 60)}m ${Math.floor(c.client.time % 60)}s</small><h1 style="color:${win ? '#6cf29a' : '#ff6b5a'}">${win ? 'VICTORY' : 'DEFEAT'}</h1>
-      <div class="stats"><div><b>$${Math.round(me.spent)}</b><small>Spent</small></div><div><b>${me.kills}</b><small>Kills</small></div><div><b>${me.lost}</b><small>Losses</small></div></div>
+      ${endStats(c)}
       <button id="again" class="cta"><span>PLAY AGAIN</span></button><button id="mmenu" class="ghost">MAIN MENU</button><button id="watch" class="ghost">KEEP WATCHING</button></div>`;
     (el.querySelector('#again') as HTMLElement).onclick = () => location.reload();
     (el.querySelector('#mmenu') as HTMLElement).onclick = () => backToMenu();

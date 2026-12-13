@@ -120,6 +120,7 @@ export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   const fill = (es: object[], src: J[]) => es.forEach((e, i) => Object.assign(e, dec(src[i], r)));
   fill(units, d.units); fill(wrecks, d.wrecks); fill(buildings, d.buildings); fill(points, d.points);
   Object.assign(w, dec(d.world, r), { units, wrecks, buildings, points, bById: new Map(buildings.map((b) => [b.id, b])), events: [] });
+  for (const p of w.players) { p.made ??= 0; p.earned ??= 0; }
   const shared = d.shared.map((x) => dec(x, r));
   w.ais.forEach((a, i) => Object.assign(a, Object.fromEntries(Object.entries(d.ais[i]).map(([k, x]) => [k, x && typeof x === 'object' && '$sh' in x ? shared[(x as J).$sh] : dec(x, r)]))));
   let mission: Run | null = null;

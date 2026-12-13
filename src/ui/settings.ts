@@ -22,7 +22,11 @@ export function gfx(): Gfx {
 }
 export function saveGfx(g: Partial<Gfx>) { localStorage.setItem(GFXK, JSON.stringify({ ...gfx(), ...g })); subs.forEach((f) => f(storedQuality() ?? 'medium')); }
 
-export type DayMode = 'cycle' | 'day' | 'night';
+const OKEY = 'bf.objectives';
+export const objectivesOn = () => localStorage.getItem(OKEY) !== '0';
+export const saveObjectives = (v: boolean) => localStorage.setItem(OKEY, v ? '1' : '0');
+
+export type DayMode ='cycle' | 'day' | 'night';
 export interface GameSettings { speed: number; daynight: DayMode; money: number }
 export const SPEEDS = [0.75, 1, 1.5, 2];
 export const MONEY = [1000, 2500, 5000, 10000, 25000];

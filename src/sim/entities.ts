@@ -67,6 +67,6 @@ export interface Projectile {
 export interface Player {
   id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
   baseX: number; baseZ: number; defeated: boolean; cd: Record<PowerKind, number>; upgrades: Set<string>; heroCd: number; heroLost: number;
-  spent: number; kills: number; lost: number; kv?: Record<number, number>; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
+  spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
 }
 export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : k === 'heli' ? 'air' : 'veh');

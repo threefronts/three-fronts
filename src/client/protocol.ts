@@ -39,7 +39,7 @@ export type Cmd =
   | { c: 'debug'; op: 'money' | 'spawn' | 'kill' | 'ai'; pid?: number; kind?: UnitKind; n?: number; x?: number; z?: number; v?: number; diff?: Difficulty };
 
 export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number }
-export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; pop: number }
+export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; made: number; earned: number; pop: number }
 export interface PlayerSetup { faction: string; sub: string; slot: number; eff: Effective }
 export interface InitReply { m: 'init'; setup: PlayerSetup[]; size: number; biome: string; mapName: string; seed: number; buildings: StaticBuilding[]; points: { id: number; kind: string; x: number; z: number; baseY: number }[]; players: PlayerInfo[]; terrain: Float32Array }
 export interface BDirty { id: number; alive: Uint8Array; dmg: Uint8Array }
