@@ -58,8 +58,8 @@ async function boot() {
   const ctx: Ctx = {
     client, stage, view, fx, sfx, me: 0, spectate: !!menu.spectate, cfg, sel: new Set(), selB: null, mode: null, hint: '', menuOpen: false,
     hover: { x: 0, z: 0, ok: false, unit: null, bld: null, pt: null }, cursor: null, debug: { showAI: false, showRange: true, showPerf: false, clickSpawn: false, spawnKind: 'tank', spawnN: 5, spawnOwner: 1, showHeight: false },
-    pings: [], box: null, carpet: null, buildType: null, ghost: null, buildRot: false,
-    startBuild(t) { if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t; const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; } ctx.buildType = t; ctx.mode = 'build'; ctx.ghost = null; },
+    pings: [], box: null, carpet: null, buildType: null, ghost: null, buildRot: false, buildDir: null, buildAnchor: null, rosterOpen: false,
+    startBuild(t) { if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t; const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; } ctx.buildType = t; ctx.mode = 'build'; ctx.ghost = null; ctx.buildAnchor = null; ctx.buildDir = null; },
     pushCfg() { clearTimeout(pushT); pushT = window.setTimeout(() => client.setCfg(ctx.cfg), 80); },
     quit() { backToMenu(); },
     menu(open = true) { hud.setMenu(open); },

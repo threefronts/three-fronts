@@ -3,7 +3,6 @@ import { FACTIONS, getFaction, getSub } from '../sim/factions';
 import { PUBLIC_MAPS, getMap } from '../sim/maps';
 import { PLAYER_COLORS } from '../sim/world';
 import type { Quality } from '../render/stage';
-import { keysHtml } from './ctx';
 import { renderPreview } from './preview';
 import { cselect } from './select';
 import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
@@ -29,9 +28,11 @@ const PRESETS: { name: string; apply: (s: Seat[]) => void }[] = [
   { name: 'Co-op vs AI', apply: (s) => s.forEach((x, i) => { x.kind = i === 0 ? 'human' : i === 1 ? 'medium' : i < 4 ? 'hard' : 'closed'; x.team = i < 2 ? 0 : 1; }) },
 ];
 
+const MAP_SEED = 1;
+
 export function showLobby(): Promise<LobbyResult | null> {
   const el = document.getElementById('screen')!, q = new URLSearchParams(location.search);
-  const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? Math.floor(Math.random() * 9000 + 1)), seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
+  const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? MAP_SEED), seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
   const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
   reset();
 
@@ -41,26 +42,36 @@ export function showLobby(): Promise<LobbyResult | null> {
       <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
       <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
     </div>
-    <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div>
-    <div class="small keyline">${keysHtml(undefined, 'span')}</div></div></div>
-    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose the map, seed and start positions.</p></div>
-      <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div><label>Map seed</label><div class="seed"><input id="s" type="number" value="${st.seed}"><button id="dice" title="Random seed">⟳</button></div></div></div>
+    <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div></div></div>
+    <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose a battlefield and start positions.</p></div>
+      <div class="mcols"><div id="maps" class="mlist"></div><div><div id="pv" class="pvbox"></div></div></div>
       <button id="mapok" class="cta"><span>CONFIRM MAP</span></button></div></div>`;
   el.style.display = 'flex';
   const $ = (id: string) => el.querySelector('#' + id) as HTMLInputElement;
 
   const mapsEl = $('maps'), cards = new Map<string, HTMLElement>();
-  PUBLIC_MAPS.forEach((m, i) => {
+  let thumbsLoaded = false;
+  PUBLIC_MAPS.forEach((m) => {
     const c = document.createElement('button'); c.className = 'map';
     c.innerHTML = `<div class="pv"></div><div class="mt"><b>${m.name}</b><small>${m.maxPlayers} players · ${m.biome}</small><span>${m.desc}</span></div>`;
     c.onclick = () => { st.map = m.id; reset(); render(); }; mapsEl.appendChild(c); cards.set(m.id, c);
-    setTimeout(() => (c.querySelector('.pv') as HTMLElement).appendChild(renderPreview(m, st.seed, 110)), 40 + i * 50);
   });
+  const loadThumbs = () => {
+    if (thumbsLoaded) return;
+    thumbsLoaded = true;
+    let i = 0;
+    const step = () => {
+      if (i >= PUBLIC_MAPS.length || !mapsEl.isConnected) return;
+      const m = PUBLIC_MAPS[i++], host = cards.get(m.id)?.querySelector('.pv') as HTMLElement | null;
+      if (host && !host.childElementCount) host.appendChild(renderPreview(m, st.seed, 110));
+      setTimeout(step, 30);
+    };
+    setTimeout(step, 30);
+  };
 
   const presets = $('presets');
   PRESETS.forEach((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => { p.apply(st.seats); st.seats.forEach((s) => { if (s.slot >= getMap(st.map).maxPlayers) s.kind = 'closed'; }); if (st.spectate) { st.was = 0; st.seats[0].kind = 'medium'; } render(); }; presets.appendChild(b); });
 
-  let pvTimer = 0;
   const drawPreview = () => {
     const def = getMap(st.map), box = $('pv'); box.innerHTML = '';
     const cv = renderPreview(def, st.seed, 420); box.appendChild(cv);
@@ -122,7 +133,8 @@ export function showLobby(): Promise<LobbyResult | null> {
   };
   const drawDesc = () => {
     const s = st.seats[st.pick], f = getFaction(s.faction), sub = getSub(f, s.sub);
-    $('fdesc').innerHTML = `<div class="fh"><span class="tag" style="--c:${hex(PLAYER_COLORS[st.pick % PLAYER_COLORS.length])}">${f.short}</span><b>${f.name}</b><small>Slot ${st.pick + 1}</small></div><span>${f.desc}</span><div class="fsub"><b>${sub.name}</b> — ${sub.desc}</div><div class="froster">${(['squad', 'rpg', 'tank', 'heli', f.defense] as const).map((k) => `<em>${f.names[k]}</em>`).join('')}</div>`;
+    const sig = f.id === 'aegis' ? 'ironside' : f.id === 'dominion' ? 'hunter' : 'vbied';
+    $('fdesc').innerHTML = `<div class="fh"><span class="tag" style="--c:${hex(PLAYER_COLORS[st.pick % PLAYER_COLORS.length])}">${f.short}</span><b>${f.name}</b><small>Slot ${st.pick + 1}</small></div><span>${f.desc}</span><div class="fsub"><b>${sub.name}</b> — ${sub.desc}</div><div class="froster">${(['squad', 'rpg', 'tank', sig, 'heli', f.defense] as const).map((k) => `<em>${f.names[k]}</em>`).join('')}</div>`;
   };
 
   const mapcard = $('mapcard'), modal = $('mapmodal');
@@ -134,17 +146,16 @@ export function showLobby(): Promise<LobbyResult | null> {
   };
   const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeMaps(); } };
   const closeMaps = () => { modal.classList.toggle('on', false); window.removeEventListener('keydown', onEsc, true); };
-  mapcard.onclick = () => { modal.classList.toggle('on', true); window.addEventListener('keydown', onEsc, true); };
+  mapcard.onclick = () => { modal.classList.toggle('on', true); window.addEventListener('keydown', onEsc, true); loadThumbs(); };
   $('mapok').onclick = closeMaps; modal.onmousedown = (e) => { if (e.target === modal) closeMaps(); };
 
+  const setGo = (label: string) => { const s = $('go').querySelector('span'); if (s) s.textContent = label; else $('go').textContent = label; };
   function render(preview = true) {
     cards.forEach((c, id) => c.classList.toggle('on', id === st.map));
     if (preview) drawPreview(); else el.querySelectorAll('.spot').forEach((b, i) => b.classList.toggle('pick', i === st.pick));
     drawSeats(); drawDesc(); if (preview) drawCard();
-    $('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY';
+    setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY');
   }
-  $('dice').onclick = () => { $('s').value = String(Math.floor(Math.random() * 9000 + 1)); $('s').dispatchEvent(new Event('input')); };
-  $('s').oninput = () => { st.seed = +$('s').value || 1; clearTimeout(pvTimer); pvTimer = window.setTimeout(() => { drawPreview(); drawCard(); }, 200); };
   render();
 
   return new Promise((res) => {
@@ -153,7 +164,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     addEventListener('keydown', back);
     $('back').onclick = () => done(null);
     $('go').onclick = () => {
-      if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { $('go').textContent = 'NEED AT LEAST TWO TEAMS'; setTimeout(() => ($('go').textContent = st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
+      if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('NEED AT LEAST TWO TEAMS'); setTimeout(() => setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
       done({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
     };

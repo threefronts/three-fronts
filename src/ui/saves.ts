@@ -64,28 +64,30 @@ async function exportSave(s: Slot) {
   a.download = `redcell-${s.name.replace(/[^\w]+/g, '-').toLowerCase()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-const CSS = `#slots{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(4,6,9,.62);backdrop-filter:blur(4px)}
-#slots .pmenu{width:560px;max-height:86vh;display:flex;flex-direction:column}#slots .slist{overflow:auto;margin-top:14px;display:flex;flex-direction:column;gap:6px;min-height:60px}
-#slots .slot{display:flex;align-items:center;gap:12px;padding:6px;border:1px solid var(--line);background:rgba(255,255,255,.03);cursor:pointer;color:var(--ink);text-align:left;font:inherit}
-#slots .slot:hover,#slots .slot.arm{border-color:var(--acc)}#slots .slot.arm b{color:var(--acc2)}#slots .slot img{width:112px;height:63px;object-fit:cover;background:#000;flex:none}
+const CSS = `#slots{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(4,6,9,.68);backdrop-filter:blur(5px)}
+#slots .pmenu{width:min(580px,94vw);max-height:86vh;display:flex;flex-direction:column}#slots .ph{justify-content:space-between}#slots .sx{background:none;border:1px solid var(--line);color:var(--mute);width:30px;height:30px;cursor:pointer;font-size:14px;display:grid;place-items:center}#slots .sx:hover{border-color:var(--acc);color:var(--acc2)}
+#slots .slist{overflow:auto;margin-top:14px;padding-right:4px;display:flex;flex-direction:column;gap:6px;min-height:60px}
+#slots .slot{display:flex;align-items:center;gap:12px;padding:6px;border:1px solid var(--line);background:rgba(255,255,255,.03);cursor:pointer;color:var(--ink);text-align:left;font:inherit;transition:border-color .12s,background .12s}
+#slots .slot:hover,#slots .slot.arm{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)}#slots .slot.arm b{color:var(--acc2)}#slots .slot img{width:112px;height:63px;object-fit:cover;background:#000;flex:none;border:1px solid var(--line)}
 #slots .slot div{flex:1;min-width:0}#slots .slot b{display:block;font-size:13px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#slots .slot small{color:var(--mute);font-size:11px}
 #slots .slot i{font-style:normal;padding:6px 8px;color:var(--mute)}#slots .slot i:hover,#slots .slot i.arm{color:var(--bad)}#slots .slot i[data-x=exp]:hover{color:var(--acc2);border-color:var(--acc)}#slots .slot i[data-x=exp]{font-size:10.5px;font-weight:700;letter-spacing:.14em;border:1px solid var(--line)}
-#slots .slot.new{justify-content:center;padding:14px;letter-spacing:.2em;font-weight:700}#slots .empty{color:var(--mute);padding:18px;text-align:center}#slots .sb{display:flex;gap:10px}`;
+#slots .slot.new{justify-content:center;padding:14px;letter-spacing:.2em;font-weight:700}#slots .empty{color:var(--mute);padding:18px;text-align:center}#slots .sb{display:flex;gap:10px;margin-top:12px}#slots .sb .ghost{margin-top:0}`;
 
 export async function openSlots(mode: Mode, onClose?: () => void) {
   if (!document.getElementById('slotcss')) document.head.insertAdjacentHTML('beforeend', `<style id="slotcss">${CSS}</style>`);
   document.getElementById('slots')?.remove();
   const el = document.createElement('div'); el.id = 'slots'; document.body.appendChild(el);
   const close = () => { el.remove(); removeEventListener('keydown', key, true); onClose?.(); };
+  el.onmousedown = (e) => { if (e.target === el) close(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   addEventListener('keydown', key, true);
   const draw = async () => {
     const list = await listSlots().catch(() => [] as Slot[]);
-    el.innerHTML = `<div class="pmenu"><div class="ph"><div><h2>${mode === 'save' ? 'Save game' : 'Load game'}</h2><small>${list.length} saved · F5 quicksave · F9 quickload</small></div></div><div class="slist">
+    el.innerHTML = `<div class="pmenu"><div class="ph"><div><h2>${mode === 'save' ? 'Save game' : 'Load game'}</h2><small>${list.length} saved · F5 quicksave · F9 quickload</small></div><button class="sx" data-close title="Close (Esc)">✕</button></div><div class="slist">
       ${mode === 'save' ? '<button class="slot new" data-new>+ NEW SAVE</button>' : ''}
       ${list.map((s) => `<div class="slot" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><div><b>${esc(s.name)}</b><small>${esc(s.mapName)} · ${fmt(s.t)} played · ${new Date(s.at).toLocaleString()}</small></div><i data-x="exp" title="Export as .json file">EXPORT</i><i data-x="del" title="Delete">✕</i></div>`).join('') || (mode === 'load' ? '<div class="empty">No saved games yet</div>' : '')}
       </div><div class="sb">${mode === 'load' ? '<button class="ghost" data-imp>IMPORT .JSON</button>' : ''}<button class="ghost" data-close>BACK</button></div></div>`;
-    el.querySelector<HTMLElement>('[data-close]')!.onclick = close;
+    el.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = close));
     const imp = el.querySelector<HTMLElement>('[data-imp]');
     if (imp) imp.onclick = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = () => f.files?.[0] && loadGame(f.files[0]).catch((e) => alert((e as Error).message)); f.click(); };
     const nw = el.querySelector<HTMLElement>('[data-new]');

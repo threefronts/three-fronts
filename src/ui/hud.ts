@@ -36,18 +36,19 @@ const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
 
 export class Hud {
   root = document.getElementById('hud')!; private last = 0; private ended = false;
-  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement;
+  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement;
   private upSep!: HTMLElement; private btns = new Map<string, HTMLButtonElement>(); private grp = new Map<string, HTMLElement[]>(); private tipEl!: HTMLElement; private graph!: HTMLCanvasElement; private hist: number[] = [];
   mmCanvas!: HTMLCanvasElement;
 
   constructor(private ctx: Ctx) {
     this.root.innerHTML = `
       <div id="top" class="panel"></div><button id="menuBtn" class="panel" title="Menu (Esc)"><i></i><i></i><i></i></button><div id="hint"></div>
-      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units">⚔ Army <b>0</b></button></div><div id="mm" class="panel"><canvas></canvas></div>
+      <div id="roster" class="panel"></div>
+      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units (Shift+A)">⚔ Army <b>0</b> <kbd>⇧A</kbd></button></div><div id="mm" class="panel"><canvas></canvas></div>
       <div id="sel" class="panel"></div><div id="chat" class="panel"></div><div id="queue" class="panel"></div>
       <div id="prod" class="panel"></div><div id="tip"></div><div id="perf" class="panel"><div></div><canvas width="388" height="76"></canvas></div>`;
     const g = (id: string) => this.root.querySelector('#' + id) as HTMLElement;
-    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf');
+    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf'); this.roster = g('roster');
     this.sel.addEventListener('click', (e) => {
       const ul = +((e.target as HTMLElement).dataset?.unload ?? -1); if (ul >= 0) { ctx.client.send({ c: 'unload', pid: ctx.me, bid: ul }); return; }
       const s1 = (e.target as HTMLElement).closest('[data-u1]') as HTMLElement | null;
@@ -81,7 +82,7 @@ export class Hud {
     cur = 'power'; host = document.createElement('div'); host.className = 'bgrid'; prod.appendChild(host); reg(host);
     btn('barrage', 'Barrage', 'R', 'barrage', () => (ctx.mode = 'barrage'), true); btn('carpet', 'Carpet Bomb', 'T', 'carpet', () => (ctx.mode = 'carpet'), true);
     btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
-    for (const [id, name, icon] of [['repair', 'Emergency Repair', 'builder'], ['frenzy', 'Battle Cry', 'markA'], ['reveal', 'Informants', 'radar']] as const) btn(id, name, '', icon, () => (ctx.mode = id), true);
+    for (const [id, name, icon] of [['repair', 'Emergency Repair', 'repair'], ['frenzy', 'Battle Cry', 'frenzy'], ['reveal', 'Informants', 'reveal']] as const) btn(id, name, '⇧F', icon, () => (ctx.mode = id), true);
   }
 
   private trainBuilding() { const c = this.ctx, b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; return b && b.owner === c.me && b.state === 0 && b.construct >= 1 ? b : undefined; }
@@ -150,8 +151,14 @@ export class Hud {
     if (this.tipBtn && !this.tipBtn.offsetParent) { this.tipBtn = null; this.tipEl.style.display = 'none'; }
     const fac = factionOf(c), dl = daylight(c.cfg.cycle, cl.time), mm = Math.floor(cl.time / 60), ss = Math.floor(cl.time % 60).toString().padStart(2, '0');
     put(this.top, `<div class="fac" style="--c:${hex(me.color)}">${fac?.short ?? ''}</div><div class="cash"><span class="lbl">Funds</span><b>$${Math.floor(me.money).toLocaleString()}</b> <small>+${me.income.toFixed(1)}/s</small></div><div><span class="lbl">Units</span><b>${me.pop}</b></div>
-      <div><span class="lbl">${dl > 0.5 ? 'Day' : 'Night'}</span><b class="clk">${mm}:${ss}</b>${cl.speed !== 1 ? ` <small>×${cl.speed}</small>` : ''}${cl.paused ? ' <b class="pz">PAUSED</b>' : ''}</div>
-      ${cl.players.filter((p) => p.id !== c.me).map((p) => `<div class="pl${p.defeated ? ' dead' : ''}" style="--c:${hex(p.color)}"><i></i>${p.name} <small>${factionOf(c, p.id)?.short ?? ''} · ${p.team === me.team ? 'ally' : 'enemy'}</small></div>`).join('')}`);
+      <div><span class="lbl">${dl > 0.5 ? 'Day' : 'Night'}</span><b class="clk">${mm}:${ss}</b>${cl.speed !== 1 ? ` <small>×${cl.speed}</small>` : ''}${cl.paused ? ' <b class="pz">PAUSED</b>' : ''}</div>`);
+    const alive = cl.players.filter((p) => !p.defeated).length;
+    const sorted = cl.players.slice().sort((a, b) => (a.id === c.me ? -1 : b.id === c.me ? 1 : (a.team === me.team ? 0 : 1) - (b.team === me.team ? 0 : 1) || a.team - b.team || a.id - b.id));
+    put(this.roster, `<div class="rh"><span>THEATER ROSTER</span><small>${alive}/${cl.players.length} ACTIVE · HOLD TAB</small></div>` +
+      sorted.map((p) => {
+        const pf = factionOf(c, p.id), role = p.id === c.me ? 'YOU' : p.team === me.team ? 'ALLY' : 'ENEMY';
+        return `<div class="rr${p.defeated ? ' dead' : ''}${p.id === c.me ? ' me' : ''}" style="--c:${hex(p.color)}"><i></i><b>${p.name}</b><span class="rf">${pf?.name ?? ''}</span><span class="rt ${role.toLowerCase()}">${role} · T${p.team + 1}</span><span class="rs">${p.defeated ? 'DEFEATED' : 'ACTIVE'}</span></div>`;
+      }).join(''));
     const qn: Record<string, number> = {};
     for (const b of cl.buildings) if (b.owner === c.me && (c.selB === null || b.id === c.selB)) for (const q of b.queue) qn[q.kind] = (qn[q.kind] ?? 0) + 1;
     const mineB = cl.buildings.filter((x) => x.owner === c.me && x.state === 0);
@@ -203,7 +210,7 @@ export class Hud {
       put(this.sel, `<h4>Selected · ${sel.length}</h4>` + Object.entries(by).map(([k, e]) => `<div class="su">${ICONS[k] ?? ''}<span>${e.n}× ${nameOf(c, k)}</span><em class="hp"><i style="width:${Math.round(e.hp / e.mx * 100)}%"></i></em></div>`).join('') +
         (sel.some((u) => u.garrison) ? '<div style="color:#7ec8ff">▣ Garrisoned — protected, +35% range</div>' : '') +
         (sel.length === 1 && sel[0].rank ? `<div style="color:#ffd34d">${'★'.repeat(sel[0].rank)} ${['', 'Veteran', 'Elite', 'Heroic'][sel[0].rank]} · +${sel[0].rank * 12}% dmg</div>` : '') +
-        (sel.length === 1 ? `<div style="opacity:.6;margin-top:3px">Altitude ${sel[0].y.toFixed(1)}m · range ${unitDef(c, sel[0].kind, sel[0].owner).range}</div>` : '') +
+        (sel.length === 1 ? `<div style="opacity:.6;margin-top:3px">Altitude ${Math.round(sel[0].y)}m · range ${Math.round(unitDef(c, sel[0].kind, sel[0].owner).range)}</div>` : '') +
         (c.selB !== null && cl.bById.get(c.selB)?.capacity ? this.slotRow(c.selB) : apcs.slice(0, 2).map((v) => (apcs.length > 1 ? `<div class="mute">${nameOf(c, 'apc')} #${apcs.indexOf(v) + 1}</div>` : '') + this.slotRow(v.id)).join('')));
     } else if (c.selB !== null && cl.bById.get(c.selB)) {
       const b = cl.bById.get(c.selB)!;
