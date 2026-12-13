@@ -74,7 +74,7 @@ function stepRequisition(w: World, dt: number) {
     const v = Math.max(0, Math.round(R.base - R.penalty * p.reqLost)); p.reqLost = 0;
     if (v) { p.money += v; p.earned += v; w.emit({ t: 'cash', x: p.baseX, z: p.baseZ, v, owner: p.id }); }
     w.emit({ t: 'requisition', v, owner: p.id });
-    if (p.human) w.say(p.id, v ? `Requisition: +$${v}` : 'Requisition withheld: losses too high');
+    if (p.human) w.say(p.id, v ? `[COMMAND NET] Requisition cleared: +$${v}` : '[COMMAND NET] Requisition withheld — casualty ceiling exceeded');
   }
 }
 
@@ -132,7 +132,7 @@ function stepMorale(w: World, dt: number) {
     if (p.morale >= 100 && p.surgeT <= 0 && !p.defeated) {
       p.surgeT = M.surge; p.morale = M.after;
       w.emit({ t: 'surge', x: p.baseX, z: p.baseZ, owner: p.id });
-      if (p.human) w.say(p.id, `Morale peaks: production surge for ${M.surge}s!`);
+      if (p.human) w.say(p.id, `[PROPAGANDA DEPT] Morale peaks — production surge active (${M.surge}s)!`);
     }
   }
 }
@@ -189,7 +189,7 @@ function tryUnpack(w: World, u: Unit) {
   if (Math.hypot(at.x - u.x, at.z - u.z) > 9) return;
   u.unpackAt = null;
   const r = checkPlacement(w.buildEnv(), d.w, d.d, at.x, at.z, angle);
-  if (!r.ok) { w.emit({ t: 'unpackFail', x: u.x, z: u.z, owner: u.owner }); if (w.players[u.owner].human) w.say(u.owner, `Cannot unpack here: ${r.reason}`); return; }
+  if (!r.ok) { w.emit({ t: 'unpackFail', x: u.x, z: u.z, owner: u.owner }); if (w.players[u.owner].human) w.say(u.owner, `[CELL OPS] Cannot unpack here: ${r.reason}`); return; }
   const p = w.players[u.owner], b = w.addBuilding(type, u.owner, p.team, r.cx, r.cz, useRot, angle);
   b.construct = 0; b.buildTime = w.cfg.fx.pack.unpack; b.selfBuild = true; b.hp.fill(b.level); if (at.dir !== null) b.dir = at.dir; else if (hasYaw) b.dir = angle + Math.PI / 2;
   u.alive = false; u.hp = 0;
@@ -213,6 +213,7 @@ function stepCache(w: World, b: Building, step: number) {
   b.charges = 0;
   for (let i = 0; i < C.ambush; i++) { const a = (i / C.ambush) * Math.PI * 2; w.spawnUnit('squad', b.owner, b.cx + Math.cos(a) * 5, b.cz + Math.sin(a) * 5); }
   w.emit({ t: 'ambush', x: b.cx, z: b.cz, owner: b.owner });
+  if (w.players[b.owner]?.human) w.say(b.owner, '[CELL OPS] Hidden cache sprung — ambush squads deployed!');
 }
 
 function stepScrap(w: World, step: number, mec: boolean[]) {

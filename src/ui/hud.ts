@@ -41,20 +41,20 @@ const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
 
 export class Hud {
   root = document.getElementById('hud')!; private last = 0; private ended = false;
-  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement; private qbar!: HTMLElement; private gbar!: HTMLElement;
+  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement; private qbar!: HTMLElement; private gbar!: HTMLElement; private stampEl!: HTMLElement; private stampTimer = 0;
   private upSep!: HTMLElement; private btns = new Map<string, HTMLButtonElement>(); private buildGrps: { el: HTMLElement; types: BuildingType[] }[] = []; private grp = new Map<string, HTMLElement[]>(); private tipEl!: HTMLElement; private graph!: HTMLCanvasElement; private hist: number[] = [];
   mmCanvas!: HTMLCanvasElement;
 
   constructor(private ctx: Ctx) {
     this.root.innerHTML = `
-      <div id="top" class="panel"></div><button id="menuBtn" class="panel" title="Menu (Esc)"><i></i><i></i><i></i></button><div id="hint"></div>
+      <div id="top" class="panel"></div><button id="menuBtn" class="panel" title="Menu (Esc)"><i></i><i></i><i></i></button><div id="hint"></div><div id="stamp"><b></b><span></span></div>
       <div id="roster" class="panel"></div>
       <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units (Shift+A)">⚔ Army <b>0</b> <kbd>⇧A</kbd></button><button data-o="wounded" title="Select wounded units">✚ Wnd <b>0</b></button></div><div id="mm" class="panel"><canvas></canvas></div>
       <div id="qbar" class="panel"></div><div id="gbar" class="panel"></div>
       <div id="sel" class="panel"></div><div id="chat" class="panel"></div><div id="queue" class="panel"></div>
       <div id="prod" class="panel"></div><div id="tip"></div><div id="perf" class="panel"><div></div><canvas width="388" height="76"></canvas></div>`;
     const g = (id: string) => this.root.querySelector('#' + id) as HTMLElement;
-    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf'); this.roster = g('roster'); this.qbar = g('qbar'); this.gbar = g('gbar');
+    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf'); this.roster = g('roster'); this.qbar = g('qbar'); this.gbar = g('gbar'); this.stampEl = g('stamp');
     this.sel.addEventListener('click', (e) => {
       const ul = +((e.target as HTMLElement).dataset?.unload ?? -1); if (ul >= 0) { ctx.client.send({ c: 'unload', pid: ctx.me, bid: ul }); return; }
       const rp = +((e.target as HTMLElement).dataset?.repeat ?? -1); if (rp >= 0) { ctx.client.send({ c: 'repeat', pid: ctx.me, bid: rp, v: !ctx.client.bById.get(rp)?.repeat }); return; }
@@ -206,6 +206,30 @@ export class Hud {
     el.style.display = 'block'; el.classList.toggle('min', !this.goalsOpen);
     put(el, `<h4>Objectives ${done}/${g.length} <button class="x" title="${this.goalsOpen ? 'Collapse' : 'Expand'}">${this.goalsOpen ? '−' : '+'}</button></h4>` + (this.goalsOpen ? g.map(([t, d], i) => `<div class="${d ? 'ok' : i === next ? 'now' : ''}">${d ? '✔' : i === next ? '▶' : '○'} ${t}</div>`).join('') : ''));
     (el.querySelector('.x') as HTMLElement).onclick = () => { this.goalsOpen = !this.goalsOpen; this.goalsAuto = false; };
+  }
+
+  handleEvents(events: { t: string; owner?: number; v?: number; x?: number; z?: number }[]) {
+    const me = this.ctx.me;
+    for (const e of events) {
+      if (e.t === 'surge' && e.owner === me) this.showStamp('MORALE SURGE', 'Production speed boosted', 'dominion');
+      else if (e.t === 'recovered' && e.owner === me) this.showStamp('WRECK RECOVERED', 'Vehicle returned to service', 'aegis');
+      else if (e.t === 'ambush' && e.owner === me) this.showStamp('AMBUSH SPRUNG', 'Hidden cell emerged', 'militia');
+      else if (e.t === 'heroReady' && e.owner === me) this.showStamp('HERO DEPLOYED', 'Field commander on station', 'acc');
+      else if (e.t === 'requisition' && e.owner === me && (e.v ?? 0) > 0) this.showStamp('REQUISITION APPROVED', `+$${e.v} combat funding`, 'aegis');
+      else if (e.t === 'collapse') this.showStamp('STRUCTURE COLLAPSED', 'Rubble blocks the avenue', 'warn');
+    }
+  }
+
+  showStamp(title: string, sub: string, tone = 'acc') {
+    const el = this.stampEl;
+    el.dataset.tone = tone;
+    (el.children[0] as HTMLElement).textContent = title;
+    (el.children[1] as HTMLElement).textContent = sub;
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(this.stampTimer);
+    this.stampTimer = window.setTimeout(() => el.classList.remove('on'), 2800);
   }
 
   update(now: number, fps: number, extra: string, frameMs: number) {

@@ -228,7 +228,20 @@ body[data-fac=dominion] { --acc:#e2412f; --acc2:#ffd36b; --steel:linear-gradient
 body[data-fac=militia] { --acc:#c9a04a; --acc2:#f0dca0; --steel:linear-gradient(180deg,rgba(42,36,24,.94),rgba(18,15,10,.95)); --cta:linear-gradient(180deg,#e8d29a,#c9a04a 55%,#7a6228); --ink-cta:#1a1406; }
 body[data-fac=dominion] .panel::after, body[data-fac=aegis] .panel::after, body[data-fac=militia] .panel::after { content:''; position:absolute; left:14px; right:14px; top:-1px; height:2px; background:linear-gradient(90deg,transparent,var(--acc),transparent); opacity:.7; pointer-events:none; }
 body[data-fac=militia] .panel { background:var(--brackets), repeating-linear-gradient(45deg,rgba(255,255,255,.012) 0 6px,transparent 6px 12px), var(--steel); }
+body[data-fac=aegis] .panel { background:var(--brackets), linear-gradient(90deg,rgba(78,163,255,.04) 1px,transparent 1px) 0 0/22px 22px, var(--steel); }
+body[data-fac=dominion] .panel { background:var(--brackets), linear-gradient(180deg,rgba(226,65,47,.12),transparent 26px), var(--steel); }
 body[data-fac=dominion] #top .fac::after { content:'★'; margin-left:6px; color:#ffd36b; }
+body[data-fac=aegis] #top .fac::after { content:'◈'; margin-left:6px; color:#9fd0ff; }
+body[data-fac=militia] #top .fac::after { content:'▲'; margin-left:6px; color:#f0dca0; }
+body[data-fac=militia] #prod, body[data-fac=militia] #sel { border-top:2px solid var(--acc); }
+#stamp { position:absolute; top:104px; left:50%; transform:translateX(-50%) rotate(-1.5deg) scale(.86); display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 24px 9px; background:rgba(10,12,16,.92); border:2px solid var(--st,#e2a43a); box-shadow:5px 5px 0 #000, 0 0 28px rgba(0,0,0,.75); pointer-events:none; opacity:0; z-index:12; clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%); transition:opacity .22s ease, transform .22s cubic-bezier(.2,1.25,.4,1); }
+#stamp.on { opacity:1; transform:translateX(-50%) rotate(-1.5deg) scale(1); }
+#stamp b { font:900 20px/1.05 var(--font); letter-spacing:.18em; text-transform:uppercase; color:var(--st,#ffd36b); text-shadow:2px 2px 0 #000; }
+#stamp span { font:700 10.5px/1.2 var(--font); letter-spacing:.16em; text-transform:uppercase; color:#dce4ea; opacity:.88; }
+#stamp[data-tone=aegis] { --st:#6ec1ff; }
+#stamp[data-tone=dominion] { --st:#ff6652; }
+#stamp[data-tone=militia] { --st:#e6be6a; }
+#stamp[data-tone=warn] { --st:#ff944d; }
 body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:color-mix(in srgb,var(--acc) 35%,transparent); --tick:linear-gradient(var(--acc),var(--acc)); --brackets: var(--tick) top left/12px 2px no-repeat, var(--tick) top left/2px 12px no-repeat, var(--tick) bottom right/12px 2px no-repeat, var(--tick) bottom right/2px 12px no-repeat; }
 
 /* title screen (Generals: Zero Hour tactical command console) */

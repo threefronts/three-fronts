@@ -86,7 +86,7 @@ async function boot() {
     stage.renderer.info.reset();
     client.interpolate(t); if (spec?.directed) director.update(dt, client); else controls.update(dt);
     gy += (client.terrain.heightAt(stage.target.x, stage.target.z) - gy) * Math.min(1, dt * 4);
-    stage.updateCamera(dt, gy); view.update(t, dt); weather.update(client.time, dt); if (!ctx.spectate) sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
+    stage.updateCamera(dt, gy); view.update(t, dt); weather.update(client.time, dt); if (!ctx.spectate) { sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); hud.handleEvents(client.events); } if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
     view.setGhost(ctx.mode === 'build' && ctx.ghost && ctx.buildType ? { type: ctx.buildType, gx: ctx.ghost.gx, gz: ctx.ghost.gz, cx: ctx.ghost.cx, cz: ctx.ghost.cz, w: cfg.buildings[ctx.buildType].w, d: cfg.buildings[ctx.buildType].d, yaw: ctx.ghost.yaw, ok: ctx.ghost.ok } : null);
     overlay.draw(t); minimap.draw(t);
     fps += (1000 / Math.max(1, raw) - fps) * 0.05; frameAvg += (raw - frameAvg) * 0.05;
