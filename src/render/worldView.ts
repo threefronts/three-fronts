@@ -6,6 +6,7 @@ import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHAR
 import { updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
 import { cloneBalance } from '../sim/config';
+import { daylight } from '../sim/daycycle';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import * as BM from './buildingModels';
 import { Vegetation } from './vegetation';
@@ -158,7 +159,7 @@ const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic']), DYN = ['rad
 export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
-  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
+  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; beams: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
@@ -214,6 +215,16 @@ export class WorldView {
     const ac = document.createElement('canvas'); ac.width = ac.height = 128; const ax = ac.getContext('2d')!; ax.filter = 'blur(12px)'; ax.fillStyle = 'rgba(0,0,0,0.75)'; ax.fillRect(34, 34, 60, 60);
     this.ao = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 400);
     this.ao.count = 0; this.ao.renderOrder = 1; this.ao.frustumCulled = false; stage.scene.add(this.ao);
+    const hlc = document.createElement('canvas'); hlc.width = hlc.height = 128; const hlx = hlc.getContext('2d')!;
+    const bg2 = hlx.createLinearGradient(0, 64, 128, 64); bg2.addColorStop(0, 'rgba(255,244,205,0.55)'); bg2.addColorStop(1, 'rgba(255,244,205,0)');
+    hlx.fillStyle = bg2; hlx.beginPath(); hlx.moveTo(0, 52); hlx.lineTo(128, 12); hlx.lineTo(128, 116); hlx.lineTo(0, 76); hlx.closePath(); hlx.fill();
+    this.beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hlc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 320);
+    this.beams.count = 0; this.beams.renderOrder = 3; this.beams.frustumCulled = false; stage.scene.add(this.beams);
+    const fc = document.createElement('canvas'); fc.width = fc.height = 128; const fx2 = fc.getContext('2d')!;
+    const fg = fx2.createRadialGradient(64, 64, 4, 64, 64, 64); fg.addColorStop(0, 'rgba(255,246,196,0.48)'); fg.addColorStop(0.55, 'rgba(255,224,132,0.18)'); fg.addColorStop(1, 'rgba(255,210,100,0)');
+    fx2.fillStyle = fg; fx2.fillRect(0, 0, 128, 128);
+    this.flarePool = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 16);
+    this.flarePool.count = 0; this.flarePool.renderOrder = 3; this.flarePool.frustumCulled = false; stage.scene.add(this.flarePool);
     const rm = withFog(roofMaterial(this.noise));
     for (const [name, geo, rcap] of [['gable', BM.roofGable(), 900], ['flat', BM.roofFlat(), 900], ['arch', BM.roofArch(), 400], ['tiered', BM.roofTiered(), 400], ['sawtooth', BM.roofSawtooth(), 400]] as const) {
       const g = geo.clone(), ra = new THREE.InstancedBufferAttribute(new Float32Array(rcap * 4), 4).setUsage(THREE.DynamicDrawUsage), ta = new THREE.InstancedBufferAttribute(new Float32Array(rcap * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -593,6 +604,32 @@ export class WorldView {
       } else this.put(m, m.count++, d.x, d.y, d.z, d.ph + T * d.sp, 0, 0, d.k === 'radar' ? grey : white, d.s);
     }
     for (const k of DYN) this.commit(this.props[k], this.teamAttr.get(this.props[k]));
+    const night = daylight(this.stage.cycle, c.time) < 0.5;
+    let bn = 0;
+    if (night) {
+      for (const u of c.units) {
+        if (u.garrison || INF.has(u.kind) || u.kind === 'heli' || bn >= 320) continue;
+        this.e.set(0, -u.heading, 0, 'YZX');
+        this.m.compose(this.p.set(u.x + Math.cos(u.heading) * 1.4, t.heightAt(u.x, u.z) + 0.35, u.z + Math.sin(u.heading) * 1.4), this.q.setFromEuler(this.e), this.sc.set(14, 1, 6.5));
+        this.beams.setMatrixAt(bn++, this.m);
+      }
+      for (const [x, , z, id] of this.heads) {
+        if (bn >= 320) break;
+        const b = c.bById.get(id); if (!b || b.state !== 0 || b.construct < 1) continue;
+        const hy = this.headYaw.get(id) ?? -b.aim;
+        this.e.set(0, hy, 0, 'YZX');
+        this.m.compose(this.p.set(x, t.heightAt(x, z) + 0.45, z), this.q.setFromEuler(this.e), this.sc.set(22, 1, 9));
+        this.beams.setMatrixAt(bn++, this.m);
+      }
+    }
+    this.beams.count = bn; if (bn) this.beams.instanceMatrix.needsUpdate = true;
+    let fn = 0;
+    for (const z of c.zones) {
+      if (z.kind !== 'flare' || z.until <= c.time || fn >= 16) continue;
+      this.m.compose(this.p.set(z.x, t.heightAt(z.x, z.z) + 0.5, z.z), this.q.identity(), this.sc.set(z.r, 1, z.r));
+      this.flarePool.setMatrixAt(fn++, this.m);
+    }
+    this.flarePool.count = fn; if (fn) this.flarePool.instanceMatrix.needsUpdate = true;
     const gm = this.props.gear; gm.count = 0;
     for (const b of c.buildings) if (b.research && b.state === 0 && gm.count < 64) this.put(gm, gm.count++, b.cx, b.baseY + b.floors * 2.2 + 3.4 + Math.sin(T * 2 + b.id) * 0.2, b.cz, this.stage.yaw, T * 2.2, 0, [...this.team(b.owner), 1] as [number, number, number, number], 1.4);
     this.commit(gm, this.teamAttr.get(gm));

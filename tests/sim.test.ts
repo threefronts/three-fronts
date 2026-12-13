@@ -461,6 +461,24 @@ describe('crater foxhole cover', () => {
   });
 });
 
+describe('night-ops illumination flare', () => {
+  it('reveals target area and restores full daylight vision at night', () => {
+    const w = mk();
+    w.cfg.cycle = { enabled: true, dayLength: 420, start: 0.75, nightVision: 0.5 };
+    const u = w.spawnUnit('tank', 0, 128, 128);
+    w.stepVision(1);
+    // At night (visionMult = 0.5), tank vision (45) is halved to 22.5, so a tile 36m away is hidden
+    expect(w.visible(0, 128 + 36, 128)).toBe(false);
+
+    w.players[0].money = 500;
+    expect(w.usePower(0, 'flare', 128, 128)).toBe(true);
+    w.stepVision(1);
+    // Inside flare zone, unit gets full daylight vision (45m) so 36m away is now visible
+    expect(w.visible(0, 128 + 36, 128)).toBe(true);
+    expect(u.alive).toBe(true);
+  });
+});
+
 describe('tunnel exit waypoint', () => {
   it('sends evacuated units to the tunnel rally point', () => {
     const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3, undefined, 'valley'); w.emitFx = false;

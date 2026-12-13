@@ -9,7 +9,7 @@ import type { World } from './world';
 
 export const BOLT = { armor: 1, rockets: 2, turbo: 4 } as const;
 export type BoltKind = keyof typeof BOLT;
-export interface Zone { kind: 'storm'; team: number; owner: number; x: number; z: number; r: number; until: number }
+export interface Zone { kind: 'storm' | 'flare'; team: number; owner: number; x: number; z: number; r: number; until: number }
 
 export const habit = (w: World, pid: number, faction: string) => w.skirmish && w.players[pid]?.faction === faction;
 
@@ -233,7 +233,7 @@ function stepScrap(w: World, step: number, mec: boolean[]) {
 // ---- storms ----
 
 export function stormMult(w: World, u: Unit, k: 'vision' | 'range') {
-  for (const z of w.zones) if (z.until > w.time && z.team !== u.team && Math.hypot(u.x - z.x, u.z - z.z) <= z.r) return w.cfg.powers.storm[k];
+  for (const z of w.zones) if (z.kind === 'storm' && z.until > w.time && z.team !== u.team && Math.hypot(u.x - z.x, u.z - z.z) <= z.r) return w.cfg.powers.storm[k];
   return 1;
 }
 

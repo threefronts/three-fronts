@@ -21,9 +21,9 @@ export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   uplink: ['supplycenter'], recoverybay: ['factory'], farm: ['supplycenter'], speaker: ['barracks'], cache: ['barracks'],
 };
 export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
-export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm';
-export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm'];
-export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab' };
+export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare';
+export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare'];
+export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq' };
 export const POWER_FACTION: Partial<Record<PowerKind, string>> = { repair: 'aegis', frenzy: 'dominion', reveal: 'militia', storm: 'militia' };
 export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic';
 export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'] };
@@ -160,6 +160,7 @@ export const DEFAULT_BALANCE = {
     frenzy: { cost: 350, cooldown: 75, radius: 20, duration: 15, rof: 0.3 },
     reveal: { cost: 300, cooldown: 60, radius: 32, duration: 20 },
     storm: { cost: 400, cooldown: 90, radius: 30, duration: 25, vision: 0.4, range: 0.6 },
+    flare: { cost: 100, cooldown: 35, radius: 34, duration: 22 },
   },
   fx: {
     requisition: { period: 60, base: 400, penalty: 0.25 },

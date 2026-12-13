@@ -105,6 +105,7 @@ export class Controls {
     if (e.shiftKey) {
       if (k === 'a') { this.selectArmy(); return; }
       if (k === 'g' && this.habit('militia')) { c.mode = 'storm'; return; }
+      if (k === 'l') { c.mode = 'flare'; return; }
       if (k === 'f') { const fid = factionOf(c)?.id; c.mode = fid === 'dominion' ? 'frenzy' : fid === 'militia' ? 'reveal' : 'repair'; return; }
       if (k === 'h') { const hk = HERO[factionOf(c)?.id ?? '']; if (hk) c.client.send({ c: 'queue', pid: c.me, kind: hk }); return; }
       const sk = (Object.keys(KEYS) as UnitKind[]).find((x) => KEYS[x] === '⇧' + k && !isHero(x));
@@ -224,7 +225,7 @@ export class Controls {
       }
       c.mode = null; return;
     }
-    if ((c.mode === 'barrage' || c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal' || c.mode === 'storm') && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
+    if ((c.mode === 'barrage' || c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal' || c.mode === 'storm' || c.mode === 'flare') && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
     if (c.mode === 'carpet' && c.carpet) {
       const s = c.carpet; let dx = h.x - s.x, dz = h.z - s.z; const l = Math.hypot(dx, dz);
       if (l < 8) { const hq = c.client.buildings.find((x) => x.type === 'hq' && x.owner === c.me); dx = s.x - (hq?.cx ?? 0); dz = s.z - (hq?.cz ?? 0); }
@@ -363,7 +364,7 @@ export class Controls {
         c.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.buildYaw);
       }
     }
-    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'guard' ? 'Guard: click a point or friendly unit/building to defend (Esc cancel)' : c.mode === 'storm' ? 'Sandstorm: click the area to blind' :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'guard' ? 'Guard: click a point or friendly unit/building to defend (Esc cancel)' : c.mode === 'storm' ? 'Sandstorm: click the area to blind' : c.mode === 'flare' ? 'Illumination Flare: click target area to light up the night' : c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
       c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }

@@ -301,12 +301,18 @@ export class World {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = (i + 0.5) * C - x, dz = (j + 0.5) * C - z; if (dx * dx + dz * dz <= r2) g[j * n + i] = e[j * n + i] = 1; }
     };
     const vm = visionMult(this.cfg.cycle, this.time) * this.visionK;
+    const flares = this.zones.filter((z) => z.kind === 'flare' && z.until > this.time);
+    const lit = (x: number, z: number) => flares.some((f) => Math.hypot(x - f.x, z - f.z) <= f.r);
     const storm = this.zones.length > 0, uplinkTeams = new Set(this.players.filter((p) => p.uplink).map((p) => p.team)), R = this.cfg.fx.paint.reveal;
     for (const u of this.units) if (u.alive) {
-      stamp(u.team, u.x, u.z, this.def(u.owner, u.kind).vision * vm * (storm ? stormMult(this, u, 'vision') : 1));
+      const uvm = flares.length && lit(u.x, u.z) ? Math.max(vm, this.visionK) : vm;
+      stamp(u.team, u.x, u.z, this.def(u.owner, u.kind).vision * uvm * (storm ? stormMult(this, u, 'vision') : 1));
       if (u.paintT > this.time && uplinkTeams.has(u.paintTeam)) stamp(u.paintTeam, u.x, u.z, R);
     }
-    for (const b of this.buildings) if (b.owner >= 0 && !b.dead) stamp(b.team, b.cx, b.cz, (!b.done ? 26 : this.cfg.buildings[b.type].vision ?? 42) * vm);
+    for (const b of this.buildings) if (b.owner >= 0 && !b.dead) {
+      const bvm = flares.length && lit(b.cx, b.cz) ? Math.max(vm, this.visionK) : vm;
+      stamp(b.team, b.cx, b.cz, (!b.done ? 26 : this.cfg.buildings[b.type].vision ?? 42) * bvm);
+    }
     this.reveals = this.reveals.filter((r) => r.until > this.time); for (const r of this.reveals) stamp(r.team, r.x, r.z, r.r);
   }
 
@@ -459,6 +465,7 @@ export class World {
       this.emit({ t: kind, x, z, r: R, owner: pid }); return true;
     }
     if (kind === 'storm') { const cs = this.cfg.powers.storm; this.zones.push({ kind: 'storm', team: p.team, owner: pid, x, z, r: cs.radius, until: this.time + cs.duration }); this.visT = 99; this.emit({ t: 'storm', x, z, r: cs.radius, d: cs.duration, owner: pid }); return true; }
+    if (kind === 'flare') { const cf = this.cfg.powers.flare; this.zones.push({ kind: 'flare', team: p.team, owner: pid, x, z, r: cf.radius, until: this.time + cf.duration }); this.reveals.push({ team: p.team, x, z, r: cf.radius, until: this.time + cf.duration }); this.visT = 99; this.emit({ t: 'reveal', x, z, r: cf.radius, owner: pid }); return true; }
     if (kind === 'reveal') { const cv = this.cfg.powers.reveal; this.reveals.push({ team: p.team, x, z, r: cv.radius, until: this.time + cv.duration }); this.visT = 99; this.emit({ t: 'reveal', x, z, r: cv.radius, owner: pid }); return true; }
     if (kind === 'barrage') {
       const cb = this.cfg.powers.barrage;

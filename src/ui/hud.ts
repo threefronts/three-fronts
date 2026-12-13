@@ -37,6 +37,7 @@ const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
   frenzy: (p) => `<b>Battle Cry</b> · $${p.cost}<br>Your units in the area fire ${p.rof * 100}% faster for ${p.duration}s<br><i>${p.cooldown}s cooldown</i>`,
   reveal: (p) => `<b>Informants</b> · $${p.cost}<br>Reveals any area for ${p.duration}s<br><i>${p.cooldown}s cooldown</i>`,
   storm: (p) => `<b>Sandstorm</b> · $${p.cost}<br>Dust for ${p.duration}s: enemies inside see ${Math.round((1 - p.vision) * 100)}% less and shoot ${Math.round((1 - p.range) * 100)}% shorter<br><i>${p.cooldown}s cooldown</i>`,
+  flare: (p) => `<b>Illumination Flare</b> · $${p.cost}<br>Lights up a ${p.radius}m zone for ${p.duration}s, revealing fog and restoring full daylight vision at night<br><i>${p.cooldown}s cooldown</i>`,
 };
 
 export class Hud {
@@ -113,6 +114,7 @@ export class Hud {
     btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
     for (const [id, name, icon] of [['repair', 'Emergency Repair', 'repair'], ['frenzy', 'Battle Cry', 'frenzy'], ['reveal', 'Informants', 'reveal']] as const) btn(id, name, '⇧F', icon, () => (ctx.mode = id), true);
     btn('storm', 'Sandstorm', '⇧G', 'storm', () => (ctx.mode = 'storm'), true);
+    btn('flare', 'Illum. Flare', '⇧L', 'reveal', () => (ctx.mode = 'flare'), true);
   }
 
   // One vehicle per click gets the bolt-on: the most expensive that lacks it.

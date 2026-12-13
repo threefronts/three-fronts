@@ -86,8 +86,13 @@ export class Overlay {
     for (const z of cl.zones) {
       if (z.until <= cl.time) continue;
       const pulse = 0.5 + 0.5 * Math.sin(now / 400), y = cl.terrain.heightAt(z.x, z.z);
-      this.ring(z.x, y, z.z, z.r, `rgba(214,170,96,${0.1 + pulse * 0.05})`, z.team === myTeam ? 'rgba(230,190,110,.55)' : 'rgba(255,150,70,.8)', 2, 40);
-      const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`SANDSTORM ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#e6be6e', 10);
+      if (z.kind === 'flare') {
+        this.ring(z.x, y, z.z, z.r, `rgba(255,244,190,${0.08 + pulse * 0.05})`, 'rgba(255,232,140,.7)', 2, 40);
+        const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`FLARE ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#ffe896', 10);
+      } else {
+        this.ring(z.x, y, z.z, z.r, `rgba(214,170,96,${0.1 + pulse * 0.05})`, z.team === myTeam ? 'rgba(230,190,110,.55)' : 'rgba(255,150,70,.8)', 2, 40);
+        const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`SANDSTORM ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#e6be6e', 10);
+      }
     }
     for (const w of cl.wrecks) {
       const mine = w.owner === c.me, rec = mine && w.rec >= 0, scrap = !classic(c) && factionOf(c)?.id === 'militia' && w.scrap > 0;
@@ -127,6 +132,7 @@ export class Overlay {
       }
     }
     if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
+    if (c.mode === 'flare' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.flare.radius, 'rgba(255,244,190,.12)', 'rgba(255,232,140,.9)', 2, 48);
   }
 
   draw(now: number) {
