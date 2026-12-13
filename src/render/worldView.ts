@@ -582,9 +582,10 @@ export class WorldView {
     const H = Math.PI / 2;
     const fp = b.owner >= 0 ? FACTION_PROPS[this.client.setup[b.owner]?.faction ?? '']?.[b.type] : undefined;
     const pool = fp ?? d.props, extra = hash(b.id * 9.1) < 0.7 && b.owner >= 0 ? [EXTRAS[Math.floor(hash(b.id * 4.7) * EXTRAS.length)]] : [];
-    [...pool, ...extra].forEach((name, pi) => {
+    const list = [...pool, ...extra];
+    list.forEach((name, pi) => {
       const m = this.props[name]; if (!m || pn[name] >= 700) return;
-      const r1 = hash(b.id * 7.7 + pi * 3.1), r2 = hash(b.id * 2.9 + pi * 9.7), ox = (r1 - 0.5) * (wx - 3.2) * 0.8, oz = (r2 - 0.5) * (wz - 3.2) * 0.8;
+      const r1 = hash(b.id * 7.7 + pi * 3.1), r2 = hash(b.id * 2.9 + pi * 9.7), slot = ((pi + 0.5) / list.length - 0.5) * 0.78, cross = ((pi % 2 ? 1 : -1) * 0.17 + (r2 - 0.5) * 0.08), ox = along ? slot * wx : cross * wx, oz = along ? cross * wz : slot * wz;
       let x = b.cx + ox, z = b.cz + oz, y = top0, yaw = r1 * 6.28;
       if (name === 'chimney') {
         x = b.cx + (along ? (pi ? -1 : 1) * wx * 0.28 : 0); z = b.cz + (along ? 0 : (pi ? -1 : 1) * wz * 0.28); y = ry + 0.5 * (0.4 * (along ? wz : wx) + 0.3) * 0.9 - 0.9; yaw = 0;
