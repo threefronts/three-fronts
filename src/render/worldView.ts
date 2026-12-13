@@ -148,7 +148,7 @@ const FACTION_PROPS: Record<string, Record<string, string[]>> = {
 };
 const GROUND = new Set(['tent', 'barrels', 'crates', 'blastWall', 'starArch', 'awning']);
 const EXTRAS = ['barrels', 'crates', 'ac', 'vent'];
-export interface Ghost { type: string; gx: number; gz: number; w: number; d: number; ok: boolean }
+export interface Ghost { type: string; gx: number; gz: number; cx?: number; cz?: number; w: number; d: number; yaw?: number; ok: boolean }
 type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan: PanelTiles; roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }>; n: number };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number };
@@ -643,14 +643,20 @@ export class WorldView {
   }
 
   setGhost(g: Ghost | null) {
-    const key = g ? `${g.type}|${g.gx}|${g.gz}|${g.w}|${g.d}` : '';
+    const yaw = g?.yaw ?? 0;
+    const key = g ? `${g.type}|${Math.round((g.cx ?? g.gx + g.w) * 10)}|${Math.round((g.cz ?? g.gz + g.d) * 10)}|${g.w}|${g.d}|${Math.round(yaw * 100)}` : '';
     if (g) this.ghostOk = g.ok;
     if (key === this.ghostKey) return;
     this.ghostKey = key; const S = this.ghost; S.n = 0; S.pan.reset(); for (const r of Object.values(S.roofs)) r.n = 0;
     if (g) {
       const W = g.w, D = g.d, F = BAL.buildings[g.type as keyof typeof BAL.buildings]?.floors ?? 2, t = this.client.terrain;
-      let sum = 0, k = 0; for (let j = 0; j <= D; j += D / 2) for (let i = 0; i <= W; i += W / 2) { sum += t.heightAt(g.gx + i * 2, g.gz + j * 2); k++; }
-      const b = { id: 0, type: g.type, owner: -1, team: -1, gx: g.gx, gz: g.gz, cx: g.gx + W, cz: g.gz + D, w: W, d: D, floors: F, baseY: sum / k, capacity: 0,
+      const cx = g.cx ?? g.gx + W, cz = g.cz ?? g.gz + D, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      let sum = 0, k = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const lx = i * W, lz = j * D;
+        sum += t.heightAt(cx + lx * cs - lz * sn, cz + lx * sn + lz * cs); k++;
+      }
+      const b = { id: 0, type: g.type, owner: -1, team: -1, gx: cx - W, gz: cz - D, cx, cz, w: W, d: D, floors: F, baseY: sum / k, capacity: 0, yaw,
         alive: new Uint8Array(W * D * F).fill(1), dmg: new Uint8Array(W * D * F), construct: 1, frac: 1, garrison: 0, state: 0, gTeam: -1, lastHit: 0, dirty: false, queue: [], aim: 0, rally: null, income: 0, repeat: false, charged: false, painted: false, spent: false, scrap: false } as ViewBuilding;
       this.emitBuilding(b, S, null);
     }
@@ -670,8 +676,9 @@ export class WorldView {
     let an = 0, ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = [];
     for (const b of this.client.buildings) {
       b.dirty = false; if (b.state === 2 && b.frac <= 0) continue;
-      if (ac < 400) { this.m.compose(this.p.set(b.cx, b.baseY + 0.12, b.cz), this.q.identity(), this.sc.set(4.3 * (b.w + 0.3), 1, 4.3 * (b.d + 0.3))); this.ao.setMatrixAt(ac++, this.m); }
-      if (an < 400 && (this.client.biome !== 'urban' || b.owner >= 0)) { this.m.compose(this.p.set(b.cx, b.baseY + 0.1, b.cz), this.q.identity(), this.sc.set(b.w * 2 + 1.0, 0.25, b.d * 2 + 1.0)); this.apron.setMatrixAt(an++, this.m); }
+      const bq = b.yaw ? this.q.setFromAxisAngle(this.up, -b.yaw) : this.q.identity();
+      if (ac < 400) { this.m.compose(this.p.set(b.cx, b.baseY + 0.12, b.cz), bq, this.sc.set(4.3 * (b.w + 0.3), 1, 4.3 * (b.d + 0.3))); this.ao.setMatrixAt(ac++, this.m); }
+      if (an < 400 && (this.client.biome !== 'urban' || b.owner >= 0)) { this.m.compose(this.p.set(b.cx, b.baseY + 0.1, b.cz), bq, this.sc.set(b.w * 2 + 1.0, 0.25, b.d * 2 + 1.0)); this.apron.setMatrixAt(an++, this.m); }
       this.emitBuilding(b, S, pn);
     }
     this.flush(S);
@@ -697,18 +704,22 @@ export class WorldView {
     const fi = BTYPES.indexOf((this.styleOf(b).facade ?? b.type) as never), st = this.style(b), ti = fi < 0 || fi > 15 ? 8 : fi, site = b.construct < 1, pcol = b.owner >= 0 ? this.team(b.owner) : null;
     const W = b.w, D = b.d, F = b.floors, q = site ? Math.max(0, Math.min(1, (b.construct - 0.05) / 0.95)) : 1, hp = b.hp ?? 1, hpd = site ? Math.max(0, 1 - hp / Math.max(0.02, b.construct + 0.001)) : Math.max(0, 1 - hp) * 0.45;
     const al = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < W && j < D && k < F && b.alive[(j * W + i) * F + k] === 1;
+    const byaw = b.yaw ?? 0, cs = Math.cos(byaw), sn = Math.sin(byaw);
+    const rotW = (x0: number, z0: number): [number, number] => byaw ? [b.cx + (x0 - b.cx) * cs - (z0 - b.cz) * sn, b.cz + (x0 - b.cx) * sn + (z0 - b.cz) * cs] : [x0, z0];
     let top = 0, n = S.n;
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) for (let k = 0; k < F; k++) {
       if (!al(i, j, k)) continue; if (k === F - 1) top++;
       const fp = site ? Math.max(0, Math.min(1, q * F - k)) : 1;
       if (fp < 0.03 || n >= cap || (!site && al(i - 1, j, k) && al(i + 1, j, k) && al(i, j - 1, k) && al(i, j + 1, k) && al(i, j, k - 1) && al(i, j, k + 1))) continue;
       const idx = (j * W + i) * F + k, h = FH * fp;
-      this.m.compose(this.p.set(b.gx + (i + 0.5) * 2, b.baseY + k * FH + h / 2, b.gz + (j + 0.5) * 2), this.q.identity(), this.sc.set(2, h, 2)); bm.setMatrixAt(n, this.m);
+      const [bx, bz] = rotW(b.gx + (i + 0.5) * 2, b.gz + (j + 0.5) * 2);
+      if (byaw) this.q.setFromAxisAngle(this.up, -byaw); else this.q.identity();
+      this.m.compose(this.p.set(bx, b.baseY + k * FH + h / 2, bz), this.q, this.sc.set(2, h, 2)); bm.setMatrixAt(n, this.m);
       ta[n * 4] = st.wall.r; ta[n * 4 + 1] = st.wall.g; ta[n * 4 + 2] = st.wall.b; ta[n * 4 + 3] = st.seed;
       ia[n * 4] = ti + (site ? 16 : 0); ia[n * 4 + 1] = Math.max(b.dmg[idx] / 255, hpd); ia[n * 4 + 2] = k; ia[n * 4 + 3] = site ? fp : F;
       ba[n * 4] = i; ba[n * 4 + 1] = j; ba[n * 4 + 2] = W; ba[n * 4 + 3] = D;
       pa[n * 3] = pcol ? pcol[0] : 0; pa[n * 3 + 1] = pcol ? pcol[1] : 0; pa[n * 3 + 2] = pcol ? pcol[2] : 0;
-      if (!site) for (let f = 0; f < 4; f++) if (f === 0 ? j === D - 1 : f === 1 ? j === 0 : f === 2 ? i === W - 1 : i === 0) S.pan.put(b.gx + (i + 0.5) * 2, b.gz + (j + 0.5) * 2, this.m, f, [ta, ia, ba, pa], n);
+      if (!site) for (let f = 0; f < 4; f++) if (f === 0 ? j === D - 1 : f === 1 ? j === 0 : f === 2 ? i === W - 1 : i === 0) S.pan.put(bx, bz, this.m, f, [ta, ia, ba, pa], n);
       n++;
     }
     S.n = n;
@@ -716,12 +727,13 @@ export class WorldView {
       this.bldEm.push(b.cx, b.baseY + q * F * FH * 0.5, b.cz, 2, 5);
       const sf = Math.min(F, Math.ceil(q * F)), sc = this.props.scaf, col: [number, number, number, number] = [...(pcol ?? [0.7, 0.7, 0.7]), 1] as [number, number, number, number];
       for (let k = 0; k < sf; k++) for (let f = 0; f < 4; f++) for (let a = 0; a < (f < 2 ? W : D) && pn.scaf < 3000; a++) {
-        const [x, z, yw] = f === 0 ? [b.gx + (a + 0.5) * 2, b.gz + D * 2 + 0.45, 0] : f === 1 ? [b.gx + (a + 0.5) * 2, b.gz - 0.45, Math.PI] : f === 2 ? [b.gx + W * 2 + 0.45, b.gz + (a + 0.5) * 2, Math.PI / 2] : [b.gx - 0.45, b.gz + (a + 0.5) * 2, -Math.PI / 2];
-        this.put(sc, pn.scaf++, x, b.baseY + k * FH, z, yw, 0, 0, col);
+        const [x0, z0, yw] = f === 0 ? [b.gx + (a + 0.5) * 2, b.gz + D * 2 + 0.45, 0] : f === 1 ? [b.gx + (a + 0.5) * 2, b.gz - 0.45, Math.PI] : f === 2 ? [b.gx + W * 2 + 0.45, b.gz + (a + 0.5) * 2, Math.PI / 2] : [b.gx - 0.45, b.gz + (a + 0.5) * 2, -Math.PI / 2];
+        const [x, z] = rotW(x0, z0);
+        this.put(sc, pn.scaf++, x, b.baseY + k * FH, z, yw - byaw, 0, 0, col);
       }
       if (W * D >= 4 && pn.craneMast < 700) {
-        const s = (F * FH + 6) / 10, x = b.gx - 1.4, z = b.gz - 1.4;
-        this.put(this.props.craneMast, pn.craneMast++, x, b.baseY, z, 0, 0, 0, col, s);
+        const s = (F * FH + 6) / 10, [x, z] = rotW(b.gx - 1.4, b.gz - 1.4);
+        this.put(this.props.craneMast, pn.craneMast++, x, b.baseY, z, -byaw, 0, 0, col, s);
         this.dyn.push({ k: 'jib', x, y: b.baseY + 10 * s, z, ph: -Math.PI / 4 + (hash(b.id) - 0.5), sp: 0, s, id: b.id });
       }
     }
@@ -735,8 +747,8 @@ export class WorldView {
     if (rt.n < rt.mesh.instanceMatrix.count) {
       if (pitched) {
         const span = along ? wz : wx, sy = (roofMeshKey === 'arch' ? 0.34 * span : roofMeshKey === 'sawtooth' ? 1.8 : 0.4 * span + 0.3) * (0.8 + 0.4 * hash(b.id * 4.4));
-        this.m.compose(this.p.set(b.cx, ry, b.cz), this.q.setFromAxisAngle(this.up, along ? 0 : Math.PI / 2), this.sc.set(along ? wx : wz, sy, span + (roofMeshKey === 'gable' ? 1.0 : 0.4)));
-      } else this.m.compose(this.p.set(b.cx, ry, b.cz), this.q.identity(), this.sc.set(wx + 0.3, 1, wz + 0.3));
+        this.m.compose(this.p.set(b.cx, ry, b.cz), this.q.setFromAxisAngle(this.up, (along ? 0 : Math.PI / 2) - byaw), this.sc.set(along ? wx : wz, sy, span + (roofMeshKey === 'gable' ? 1.0 : 0.4)));
+      } else this.m.compose(this.p.set(b.cx, ry, b.cz), byaw ? this.q.setFromAxisAngle(this.up, -byaw) : this.q.identity(), this.sc.set(wx + 0.3, 1, wz + 0.3));
       rt.mesh.setMatrixAt(rt.n, this.m);
       const ra = rt.roof.array as Float32Array, tt = rt.team.array as Float32Array, o = rt.n * 4;
       ra[o] = st.roof.r; ra[o + 1] = st.roof.g; ra[o + 2] = st.roof.b; ra[o + 3] = kindStyle + dmg * 0.99;
@@ -754,7 +766,8 @@ export class WorldView {
       let x = b.cx + ox, z = b.cz + oz, y = top0, yaw = r1 * 6.28;
       if (name === 'chimney') {
         x = b.cx + (along ? (pi ? -1 : 1) * wx * 0.28 : 0); z = b.cz + (along ? 0 : (pi ? -1 : 1) * wz * 0.28); y = ry + 0.5 * (0.4 * (along ? wz : wx) + 0.3) * 0.9 - 0.9; yaw = 0;
-        if (!pi && hash(b.id * 3.9) < 0.55 && this.bldEm.length < 1500) this.bldEm.push(x, y + 2.0, z, 1, 4);
+        const [ex, ez] = rotW(x, z);
+        if (!pi && hash(b.id * 3.9) < 0.55 && this.bldEm.length < 1500) this.bldEm.push(ex, y + 2.0, ez, 1, 4);
       }
       else if (name === 'mast' || name === 'flag') { x = b.cx + wx * 0.3; z = b.cz - wz * 0.28; yaw = 0; }
       else if (HEADS.includes(name)) { this.heads.push([b.cx, y, b.cz, b.id, name]); return; }
@@ -763,29 +776,34 @@ export class WorldView {
       else if (name === 'camo') { x = along ? b.cx - wx / 2 - 2.2 : b.cx; z = along ? b.cz : b.cz - wz / 2 - 2.2; y = b.baseY; yaw = along ? H : 0; }
       else if (name === 'pagoda') { x = b.cx; z = b.cz; yaw = 0; }
       else if (name === 'watchtower') { x = b.cx - wx * 0.28; z = b.cz - wz * 0.25; yaw = 0; }
-      else if (name === 'antenna' || name === 'dish' || name === 'stack') { x = b.cx + (name === 'stack' ? wx * 0.32 : 0); z = b.cz + (name === 'stack' ? -wz * 0.28 : 0); yaw = 0; if (name === 'stack' && this.bldEm.length < 1500) this.bldEm.push(x, y + 8.2, z, 0, 5, x, y + 8.0, z, 1, 8); }
-      else if (name === 'coin') { this.dyn.push({ k: 'coin', x: b.cx - wx * 0.22, y, z: b.cz + wz * 0.12, ph: r1 * 6.28, sp: 1.6, s: 1.5, id: b.id }); return; }
+      else if (name === 'antenna' || name === 'dish' || name === 'stack') { x = b.cx + (name === 'stack' ? wx * 0.32 : 0); z = b.cz + (name === 'stack' ? -wz * 0.28 : 0); yaw = 0; const [ex, ez] = rotW(x, z); if (name === 'stack' && this.bldEm.length < 1500) this.bldEm.push(ex, y + 8.2, ez, 0, 5, ex, y + 8.0, ez, 1, 8); }
+      else if (name === 'coin') { const [cx2, cz2] = rotW(b.cx - wx * 0.22, b.cz + wz * 0.12); this.dyn.push({ k: 'coin', x: cx2, y, z: cz2, ph: r1 * 6.28, sp: 1.6, s: 1.5, id: b.id }); return; }
       else if (name === 'stall') { const s = pi % 2 ? 1 : -1; x = along ? b.cx + s * wx * 0.3 : b.cx + wx / 2 + 1.7; z = along ? b.cz + wz / 2 + 1.7 : b.cz + s * wz * 0.3; y = b.baseY; yaw = along ? 0 : H; }
       else if (name === 'canopy') { x = b.cx; z = b.cz + wz / 2 + 0.3; y = b.baseY + 2.0; yaw = 0; }
       else if (name === 'light') { x = b.cx + (pi % 2 ? -1 : 1) * (wx / 2 - 0.4); z = b.cz + (wz / 2 - 0.4); }
-      else if (name === 'dropPad') { x = b.cx; z = b.cz; y = ry + 0.26; yaw = 0; this.dyn.push({ k: 'chute', x: x + 0.6, y: y + 0.05, z: z - 0.4, ph: r1, sp: 0, s: 1, id: b.id }); }
-      else if (name === 'radarBase') { x = b.cx + wx * 0.12; z = b.cz - wz * 0.1; yaw = 0; this.dyn.push({ k: 'radar', x, y: y + 2.15, z, ph: r1 * 6.28, sp: b.type === 'radar' ? 1.5 : 0.5, s: 1, id: b.id }); }
+      else if (name === 'dropPad') { x = b.cx; z = b.cz; y = ry + 0.26; yaw = 0; const [cx2, cz2] = rotW(x + 0.6, z - 0.4); this.dyn.push({ k: 'chute', x: cx2, y: y + 0.05, z: cz2, ph: r1, sp: 0, s: 1, id: b.id }); }
+      else if (name === 'radarBase') { x = b.cx + wx * 0.12; z = b.cz - wz * 0.1; yaw = 0; const [rx2, rz2] = rotW(x, z); this.dyn.push({ k: 'radar', x: rx2, y: y + 2.15, z: rz2, ph: r1 * 6.28, sp: b.type === 'radar' ? 1.5 : 0.5, s: 1, id: b.id }); }
       else if (name === 'dome') { x = b.cx - wx * 0.24; z = b.cz + wz * 0.22; yaw = 0; }
       else if (name === 'array') { x = b.cx + wx * 0.3; z = b.cz + wz * 0.3; yaw = along ? 0 : H; }
       else if (name === 'blink') { x = b.cx - wx / 2 + 0.5; z = b.cz - wz / 2 + 0.5; yaw = 0; }
       else if (name === 'sign') { x = along ? b.cx : b.cx + wx / 2 - 0.7; z = along ? b.cz + wz / 2 - 0.7 : b.cz; yaw = along ? 0 : H; }
       else if (name === 'bay') { x = along ? b.cx : b.cx + wx / 2; z = along ? b.cz + wz / 2 : b.cz; y = b.baseY; yaw = along ? 0 : H; }
       else if (name === 'cargo' || name === 'gantry') { x = along ? b.cx - wx / 2 - 2.6 : b.cx; z = along ? b.cz - 1.0 : b.cz - wz / 2 - 2.6; y = b.baseY; yaw = along ? H : 0; }
-      if (name === 'flag' && this.nowT - (this.builtAt.get(b.id) ?? -1e9) < 1800) { this.raise.push({ x, y, z, yaw, col, id: b.id }); return; }
-      this.put(m, pn[name]++, x, y, z, yaw, 0, 0, col);
+      const [rx, rz] = rotW(x, z);
+      if (name === 'flag' && this.nowT - (this.builtAt.get(b.id) ?? -1e9) < 1800) { this.raise.push({ x: rx, y, z: rz, yaw: yaw - byaw, col, id: b.id }); return; }
+      this.put(m, pn[name]++, rx, y, rz, yaw - byaw, 0, 0, col);
     });
     if (b.type === 'tunnel' && this.bldEm.length < 1500) this.bldEm.push(b.cx, b.baseY + 0.6, b.cz, 2, 3);
     if (b.garrison > 0 && b.state === 0) {
       const gp = b.owner >= 0 ? this.client.players[b.owner] : this.client.players.find((p) => p.team === b.gTeam), gc = [...(gp ? this.team(gp.id) : [0.9, 0.9, 0.9]), 1] as [number, number, number, number];
-      if (pn.flag < 700) this.put(this.props.flag, pn.flag++, b.cx - wx * 0.3, top0, b.cz + wz * 0.28, 0.6, 0, 0, gc);
-      for (const sd of [-1, 1]) if (pn.sandbags < 700) this.put(this.props.sandbags, pn.sandbags++, along ? b.cx + sd * wx * 0.22 : b.cx + wx / 2 + 1.2, b.baseY, along ? b.cz + wz / 2 + 1.2 : b.cz + sd * wz * 0.22, along ? 0 : H, 0, 0, gc);
+      const [fx, fz] = rotW(b.cx - wx * 0.3, b.cz + wz * 0.28);
+      if (pn.flag < 700) this.put(this.props.flag, pn.flag++, fx, top0, fz, 0.6 - byaw, 0, 0, gc);
+      for (const sd of [-1, 1]) if (pn.sandbags < 700) {
+        const [sx2, sz2] = rotW(along ? b.cx + sd * wx * 0.22 : b.cx + wx / 2 + 1.2, along ? b.cz + wz / 2 + 1.2 : b.cz + sd * wz * 0.22);
+        this.put(this.props.sandbags, pn.sandbags++, sx2, b.baseY, sz2, (along ? 0 : H) - byaw, 0, 0, gc);
+      }
     }
-    if (b.type === 'helipad') for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const m = this.props.light; if (pn.light < 700) this.put(m, pn.light++, b.cx + sx * (wx / 2 - 0.35), ry + 0.26, b.cz + sz * (wz / 2 - 0.35), 0, 0, 0, col); }
+    if (b.type === 'helipad') for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const m = this.props.light; if (pn.light < 700) { const [lx, lz] = rotW(b.cx + sx * (wx / 2 - 0.35), b.cz + sz * (wz / 2 - 0.35)); this.put(m, pn.light++, lx, ry + 0.26, lz, -byaw, 0, 0, col); } }
   }
 }
 export type { ViewUnit };

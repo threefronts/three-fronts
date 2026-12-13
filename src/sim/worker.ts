@@ -10,7 +10,7 @@ import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
 let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
 const sent = new Set<number>();
-const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity });
+const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity, yaw: b.yaw });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
 const DT = 1 / 30;
 
@@ -130,7 +130,7 @@ function handle(c: Cmd) {
   if (c.c === 'save') return save();
   if (!w) return;
   switch (c.c) {
-    case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir); break;
+    case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir, c.yaw); break;
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
     case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack); break;
@@ -151,7 +151,7 @@ function handle(c: Cmd) {
     case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
     case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
     case 'pack': w.pack(c.pid, c.bid); break;
-    case 'unpack': w.unpack(c.pid, c.uid, c.x, c.z, !!c.rot, c.dir ?? null); break;
+    case 'unpack': w.unpack(c.pid, c.uid, c.x, c.z, !!c.rot, c.dir ?? null, c.yaw); break;
     case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;
     case 'marker': w.addMarker(c.pid, c.kind, c.x, c.z); break;
     case 'cfg': w.cfg = c.cfg; w.refreshDefs(); w.terrain.waterLevel = c.cfg.terrain.waterLevel; break;

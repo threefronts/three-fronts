@@ -176,20 +176,22 @@ function removeBuilding(w: World, b: Building) {
   w.navDirty = true;
 }
 
-export function orderUnpack(w: World, pid: number, uid: number, x: number, z: number, rot: boolean, dir: number | null) {
+export function orderUnpack(w: World, pid: number, uid: number, x: number, z: number, rot: boolean, dir: number | null, yaw?: number) {
   const u = w.units.find((v) => v.id === uid && v.owner === pid && v.alive && v.kind === 'convoy');
   if (!u?.packed) return;
-  w.orderMove([u], x, z); u.unpackAt = { x, z, rot, dir };
+  w.orderMove([u], x, z); u.unpackAt = { x, z, rot, dir, yaw };
 }
 
 function tryUnpack(w: World, u: Unit) {
-  const at = u.unpackAt!, type = u.packed as BuildingType, d0 = w.cfg.buildings[type], d = at.rot ? { w: d0.d, d: d0.w } : d0;
+  const at = u.unpackAt!, type = u.packed as BuildingType, d0 = w.cfg.buildings[type];
+  const hasYaw = at.yaw !== undefined && Number.isFinite(at.yaw), useRot = !hasYaw && at.rot, angle = hasYaw ? at.yaw! : 0;
+  const d = useRot ? { w: d0.d, d: d0.w } : d0;
   if (Math.hypot(at.x - u.x, at.z - u.z) > 9) return;
   u.unpackAt = null;
-  const r = checkPlacement(w.buildEnv(), d.w, d.d, at.x, at.z);
+  const r = checkPlacement(w.buildEnv(), d.w, d.d, at.x, at.z, angle);
   if (!r.ok) { w.emit({ t: 'unpackFail', x: u.x, z: u.z, owner: u.owner }); if (w.players[u.owner].human) w.say(u.owner, `Cannot unpack here: ${r.reason}`); return; }
-  const p = w.players[u.owner], b = w.addBuilding(type, u.owner, p.team, r.cx, r.cz, at.rot);
-  b.construct = 0; b.buildTime = w.cfg.fx.pack.unpack; b.selfBuild = true; b.hp.fill(b.level); if (at.dir !== null) b.dir = at.dir;
+  const p = w.players[u.owner], b = w.addBuilding(type, u.owner, p.team, r.cx, r.cz, useRot, angle);
+  b.construct = 0; b.buildTime = w.cfg.fx.pack.unpack; b.selfBuild = true; b.hp.fill(b.level); if (at.dir !== null) b.dir = at.dir; else if (hasYaw) b.dir = angle + Math.PI / 2;
   u.alive = false; u.hp = 0;
   w.navDirty = true; w.emit({ t: 'unpack', x: b.cx, z: b.cz, owner: u.owner, k: type });
 }

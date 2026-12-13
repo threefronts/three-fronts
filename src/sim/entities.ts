@@ -19,7 +19,7 @@ export class Unit {
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
   paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0;
-  packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null } | null = null;
+  packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null; yaw?: number } | null = null;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
     this.px = x; this.pz = z; this.scan = (this.id * 0.6180339887) % 1;
@@ -32,11 +32,16 @@ export class Building {
   hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
   garrison: Unit[] = []; queue: { kind: UnitKind; t: number; paid?: number }[] = []; research: { id: string; t: number } | null = null;
   paintT = -99; paintTeam = -1; doneT = -1; selfBuild = false; repeat = false; charges = 0; scrap = 0; forted = false; packed = false; salvT = 0;
-  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; rally: { x: number; z: number } | null = null;
+  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; yaw = 0; rally: { x: number; z: number } | null = null;
   constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
-    public w: number, public d: number, public floors: number, blockHp: number, public capacity: number) {
-    this.gx = Math.round((cx - w * B / 2) / B) * B; this.gz = Math.round((cz - d * B / 2) / B) * B;
-    this.cx = this.gx + w * B / 2; this.cz = this.gz + d * B / 2;
+    public w: number, public d: number, public floors: number, blockHp: number, public capacity: number, yaw = 0) {
+    this.yaw = yaw;
+    if (Math.abs(yaw) < 1e-4) {
+      this.gx = Math.round((cx - w * B / 2) / B) * B; this.gz = Math.round((cz - d * B / 2) / B) * B;
+      this.cx = this.gx + w * B / 2; this.cz = this.gz + d * B / 2;
+    } else {
+      this.gx = cx - w * B / 2; this.gz = cz - d * B / 2;
+    }
     this.total = w * d * floors; this.aliveCount = this.total;
     this.maxBlockHp = blockHp; this.hp = new Float32Array(this.total).fill(blockHp); this.alive = new Uint8Array(this.total).fill(1);
     this.baseY = 0;
@@ -44,7 +49,11 @@ export class Building {
   get x() { return this.cx; }
   get z() { return this.cz; }
   idx(i: number, j: number, k: number) { return (j * this.w + i) * this.floors + k; }
-  blockPos(i: number, j: number, k: number): [number, number, number] { return [this.gx + (i + 0.5) * B, this.baseY + (k + 0.5) * FH, this.gz + (j + 0.5) * B]; }
+  blockPos(i: number, j: number, k: number): [number, number, number] {
+    if (Math.abs(this.yaw) < 1e-4) return [this.gx + (i + 0.5) * B, this.baseY + (k + 0.5) * FH, this.gz + (j + 0.5) * B];
+    const lx = (i + 0.5 - this.w / 2) * B, lz = (j + 0.5 - this.d / 2) * B, cs = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+    return [this.cx + lx * cs - lz * sn, this.baseY + (k + 0.5) * FH, this.cz + lx * sn + lz * cs];
+  }
   get frac() { return this.aliveCount / this.total; }
   get health() { let s = 0; for (let i = 0; i < this.total; i++) s += this.hp[i]; return Math.max(0, s / (this.total * this.maxBlockHp)); }
   get level() { return this.maxBlockHp * Math.min(1, this.construct + 0.001); }

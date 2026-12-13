@@ -59,8 +59,8 @@ async function boot() {
   const ctx: Ctx = {
     client, stage, view, fx, sfx, me: 0, spectate: !!menu.spectate, cfg, sel: new Set(), selB: null, mode: null, hint: '', menuOpen: false,
     hover: { x: 0, z: 0, ok: false, unit: null, bld: null, pt: null }, cursor: null, debug: { showAI: false, showRange: true, showPerf: false, clickSpawn: false, spawnKind: 'tank', spawnN: 5, spawnOwner: 1, showHeight: false },
-    pings: [], box: null, carpet: null, unpack: null, alerts: [], buildType: null, ghost: null, buildRot: false, buildDir: null, buildAnchor: null, rosterOpen: false,
-    startBuild(t) { if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t; ctx.unpack = null; const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; } ctx.buildType = t; ctx.mode = 'build'; ctx.ghost = null; ctx.buildAnchor = null; ctx.buildDir = null; },
+    pings: [], box: null, carpet: null, unpack: null, alerts: [], buildType: null, ghost: null, buildRot: false, buildYaw: 0, buildDir: null, buildAnchor: null, rosterOpen: false,
+    startBuild(t) { if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t; ctx.unpack = null; const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; } ctx.buildType = t; ctx.mode = 'build'; ctx.ghost = null; ctx.buildAnchor = null; ctx.buildDir = null; ctx.buildYaw = 0; },
     pushCfg() { clearTimeout(pushT); pushT = window.setTimeout(() => client.setCfg(ctx.cfg), 80); },
     quit() { backToMenu(); },
     menu(open = true) { hud.setMenu(open); },
@@ -87,7 +87,7 @@ async function boot() {
     client.interpolate(t); if (spec?.directed) director.update(dt, client); else controls.update(dt);
     gy += (client.terrain.heightAt(stage.target.x, stage.target.z) - gy) * Math.min(1, dt * 4);
     stage.updateCamera(dt, gy); view.update(t, dt); weather.update(client.time, dt); if (!ctx.spectate) sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === client.players[ctx.me]?.team, ctx.me, client.players[ctx.me]?.team, stage.yaw); if (!ctx.spectate) sfx.ambient(client, ctx.me, stage.target.x, stage.target.z, stage.zoom); fx.update(dt);
-    view.setGhost(ctx.mode === 'build' && ctx.ghost && ctx.buildType ? { type: ctx.buildType, gx: ctx.ghost.gx, gz: ctx.ghost.gz, w: ctx.buildRot ? cfg.buildings[ctx.buildType].d : cfg.buildings[ctx.buildType].w, d: ctx.buildRot ? cfg.buildings[ctx.buildType].w : cfg.buildings[ctx.buildType].d, ok: ctx.ghost.ok } : null);
+    view.setGhost(ctx.mode === 'build' && ctx.ghost && ctx.buildType ? { type: ctx.buildType, gx: ctx.ghost.gx, gz: ctx.ghost.gz, cx: ctx.ghost.cx, cz: ctx.ghost.cz, w: cfg.buildings[ctx.buildType].w, d: cfg.buildings[ctx.buildType].d, yaw: ctx.ghost.yaw, ok: ctx.ghost.ok } : null);
     overlay.draw(t); minimap.draw(t);
     fps += (1000 / Math.max(1, raw) - fps) * 0.05; frameAvg += (raw - frameAvg) * 0.05;
     const i = lastInfo;

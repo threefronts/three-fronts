@@ -17,7 +17,7 @@ export interface Ctx {
   sel: Set<number>; selB: number | null; mode: Mode; hint: string; menuOpen: boolean;
   hover: { x: number; z: number; ok: boolean; unit: ViewUnit | null; bld: ViewBuilding | null; pt: ViewPoint | null }; cursor: { text: string; col: string; x: number; y: number } | null;
   debug: DebugState; pings: { x: number; z: number; t: number; c: string }[];
-  buildType: BuildingType | null; ghost: PlaceResult | null; buildRot: boolean; buildDir: number | null; buildAnchor: { x: number; z: number } | null; rosterOpen: boolean;
+  buildType: BuildingType | null; ghost: PlaceResult | null; buildRot: boolean; buildYaw: number; buildDir: number | null; buildAnchor: { x: number; z: number } | null; rosterOpen: boolean;
   box: { x0: number; y0: number; x1: number; y1: number } | null; carpet: { x: number; z: number } | null;
   // Convoy being unpacked while in build mode (MEC); recent alerts for the Backspace jump.
   unpack: number | null; alerts: Alert[];

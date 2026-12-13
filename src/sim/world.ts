@@ -74,7 +74,10 @@ export class World {
   buildEnv(): PlaceEnv {
     return {
       terrain: this.terrain, gap: this.cfg.build.gap,
-      rects: this.buildings.filter((b) => !b.collapsed).map((b) => ({ x0: b.gx, z0: b.gz, x1: b.gx + b.w * B, z1: b.gz + b.d * B })),
+      rects: this.buildings.filter((b) => !b.collapsed).map((b) => ({
+        x0: b.gx, z0: b.gz, x1: b.gx + b.w * B, z1: b.gz + b.d * B,
+        cx: b.cx, cz: b.cz, hw: b.w * B / 2, hd: b.d * B / 2, yaw: b.yaw,
+      })),
       points: this.points.map((p) => ({ x: p.x, z: p.z, r: this.cfg.points[p.kind].radius })),
     };
   }
@@ -91,15 +94,20 @@ export class World {
     b.collapseT = 0; this.navDirty = true; return true;
   }
 
-  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false, dir?: number): Building | null {
-    const p = this.players[pid], d0 = this.cfg.buildings[type], d = rot ? { ...d0, w: d0.d, d: d0.w } : d0, cost = Math.round(d.cost * (p?.eff.buildCost ?? 1));
+  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false, dir?: number, yaw?: number): Building | null {
+    const p = this.players[pid], d0 = this.cfg.buildings[type];
+    const hasYaw = yaw !== undefined && Number.isFinite(yaw);
+    const useRot = !hasYaw && rot;
+    const d = useRot ? { ...d0, w: d0.d, d: d0.w } : d0, cost = Math.round(d.cost * (p?.eff.buildCost ?? 1));
+    const angle = hasYaw ? yaw! : 0;
     if (!p || p.defeated || !this.canConstruct(pid, type) || p.money < cost) return null;
     if (buildRequires(p.faction, type, !this.skirmish).some((req) => !this.has(pid, req))) return null;
-    const r = checkPlacement(this.buildEnv(), d.w, d.d, x, z); if (!r.ok) return null;
+    const r = checkPlacement(this.buildEnv(), d.w, d.d, x, z, angle); if (!r.ok) return null;
     const crew = this.pickBuilders(pid, builderIds, r.cx, r.cz); if (!crew.length) return null;
     p.money -= cost; p.spent += cost;
-    const b = this.addBuilding(type, pid, p.team, r.cx, r.cz, rot); b.construct = 0; b.buildTime = d.buildTime * p.eff.buildTime; b.hp.fill(b.level);
+    const b = this.addBuilding(type, pid, p.team, r.cx, r.cz, useRot, angle); b.construct = 0; b.buildTime = d.buildTime * p.eff.buildTime; b.hp.fill(b.level);
     if (dir !== undefined && Number.isFinite(dir)) b.dir = dir;
+    else if (hasYaw) b.dir = angle + Math.PI / 2;
     this.navDirty = true; this.emit({ t: 'construct', x: b.cx, z: b.cz, owner: pid });
     this.orderBuild(crew, b, queue);
     return b;
@@ -135,9 +143,9 @@ export class World {
     const o = u.order; o.type = 'build'; o.building = b; o.target = null; o.x = b.cx; o.z = b.cz; o.field = this.nav.field(0, b.cx, b.cz); u.target = null;
   }
 
-  addBuilding(type: BuildingType, owner: number, team: number, cx: number, cz: number, rot = false) {
+  addBuilding(type: BuildingType, owner: number, team: number, cx: number, cz: number, rot = false, yaw = 0) {
     const d = this.cfg.buildings[type];
-    const b = new Building(type, owner, team, cx, cz, rot ? d.d : d.w, rot ? d.w : d.d, d.floors, d.blockHp * (this.players[owner]?.eff.buildingHp ?? 1), d.capacity);
+    const b = new Building(type, owner, team, cx, cz, rot ? d.d : d.w, rot ? d.w : d.d, d.floors, d.blockHp * (this.players[owner]?.eff.buildingHp ?? 1), d.capacity, yaw);
     this.buildings.push(b); registerBuilding(this, b); return b;
   }
 
@@ -551,7 +559,7 @@ export class World {
   fortRubble(pid: number, bid: number, ids: number[]) { return fortRubble(this, pid, bid, ids); }
   bolt(pid: number, us: Unit[], k: BoltKind) { applyBolt(this, pid, us, k); }
   pack(pid: number, bid: number) { return packBuilding(this, pid, bid); }
-  unpack(pid: number, uid: number, x: number, z: number, rot = false, dir: number | null = null) { orderUnpack(this, pid, uid, x, z, rot, dir); }
+  unpack(pid: number, uid: number, x: number, z: number, rot = false, dir: number | null = null, yaw?: number) { orderUnpack(this, pid, uid, x, z, rot, dir, yaw); }
   setRepeat(pid: number, bid: number, on: boolean) { const b = this.bById.get(bid); if (b && b.owner === pid) b.repeat = on; }
   isPainted(t: Unit | Building, team: number) { return painted(this, t, team); }
 

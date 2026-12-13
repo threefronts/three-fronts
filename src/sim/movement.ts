@@ -45,8 +45,13 @@ function nearestDrop(w: World, u: Unit): Building | null {
 }
 
 function rectDist(b: Building, x: number, z: number) {
-  const dx = Math.max(b.gx - x, 0, x - (b.gx + b.w * 2)), dz = Math.max(b.gz - z, 0, z - (b.gz + b.d * 2));
-  return Math.hypot(dx, dz);
+  if (Math.abs(b.yaw) < 1e-4) {
+    const dx = Math.max(b.gx - x, 0, x - (b.gx + b.w * 2)), dz = Math.max(b.gz - z, 0, z - (b.gz + b.d * 2));
+    return Math.hypot(dx, dz);
+  }
+  const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), ox = x - b.cx, oz = z - b.cz;
+  const lx = ox * cs + oz * sn, lz = -ox * sn + oz * cs;
+  return Math.hypot(Math.max(0, Math.abs(lx) - b.w), Math.max(0, Math.abs(lz) - b.d));
 }
 
 export function stepUnit(w: World, u: Unit, dt: number) {

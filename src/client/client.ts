@@ -12,7 +12,7 @@ export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: num
 // rec: recovery progress 0..1 while its owner can still recover it, else -1.
 export interface ViewWreck { id: number; kind: UnitKind; owner: number; x: number; z: number; y: number; heading: number; t: number; rec: number; scrap: number }
 export interface ViewBuilding {
-  id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number;
+  id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number; yaw: number;
   alive: Uint8Array; dmg: Uint8Array; construct: number; frac: number; garrison: number; state: number; gTeam: number; lastHit: number; dirty: boolean; queue: { kind: UnitKind; t: number }[]; aim: number; rally: { x: number; z: number } | null; hp?: number; research?: { r: string; t: number } | null;
   income: number; repeat: boolean; charged: boolean; painted: boolean; spent: boolean; scrap: boolean;
 }
@@ -73,21 +73,38 @@ export class SimClient {
   placeEnv(cfg: Balance): PlaceEnv {
     return {
       terrain: this.terrain, gap: cfg.build.gap,
-      rects: this.buildings.filter((b) => b.state < 2).map((b) => ({ x0: b.gx, z0: b.gz, x1: b.gx + b.w * B, z1: b.gz + b.d * B })),
+      rects: this.buildings.filter((b) => b.state < 2).map((b) => ({
+        x0: b.gx, z0: b.gz, x1: b.gx + b.w * B, z1: b.gz + b.d * B,
+        cx: b.cx, cz: b.cz, hw: b.w * B / 2, hd: b.d * B / 2, yaw: b.yaw,
+      })),
       points: this.points.map((p) => ({ x: p.x, z: p.z, r: cfg.points[p.kind as 'rig'].radius })),
     };
   }
 
   private addBuilding(b: StaticBuilding, grid = true) {
-    const v: ViewBuilding = { ...b, alive: new Uint8Array(b.w * b.d * b.floors).fill(1), dmg: new Uint8Array(b.w * b.d * b.floors), construct: 1, frac: 1, garrison: 0, state: 0, gTeam: -1, lastHit: -99, dirty: true, queue: [], aim: 0, rally: null, hp: 1, research: null, income: 0, repeat: false, charged: false, painted: false, spent: false, scrap: false };
+    const v: ViewBuilding = { ...b, yaw: b.yaw ?? 0, alive: new Uint8Array(b.w * b.d * b.floors).fill(1), dmg: new Uint8Array(b.w * b.d * b.floors), construct: 1, frac: 1, garrison: 0, state: 0, gTeam: -1, lastHit: -99, dirty: true, queue: [], aim: 0, rally: null, hp: 1, research: null, income: 0, repeat: false, charged: false, painted: false, spent: false, scrap: false };
     this.buildings.push(v); this.bById.set(v.id, v); this.refreshGrid(v);
   }
 
   private refreshGrid(b: ViewBuilding) {
-    for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
-      const c = (b.gz / CELL + j) * this.nc + b.gx / CELL + i; let top = -1e9;
+    const setCell = (c: number, i: number, j: number) => {
+      let top = -1e9;
       for (let k = b.floors - 1; k >= 0; k--) if (b.alive[(j * b.w + i) * b.floors + k]) { top = b.baseY + (k + 1) * 2.2; break; }
       this.bTop[c] = top; this.bId[c] = top > -1e8 || b.state < 2 ? b.id : -1;
+    };
+    if (Math.abs(b.yaw) < 1e-4) {
+      for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) setCell((b.gz / CELL + j) * this.nc + b.gx / CELL + i, i, j);
+      return;
+    }
+    const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), hw = b.w * B / 2, hd = b.d * B / 2;
+    const ex = Math.abs(cs) * hw + Math.abs(sn) * hd, ez = Math.abs(sn) * hw + Math.abs(cs) * hd;
+    const i0 = Math.max(0, Math.floor((b.cx - ex) / CELL)), i1 = Math.min(this.nc - 1, Math.floor((b.cx + ex) / CELL));
+    const j0 = Math.max(0, Math.floor((b.cz - ez) / CELL)), j1 = Math.min(this.nc - 1, Math.floor((b.cz + ez) / CELL));
+    for (let cj = j0; cj <= j1; cj++) for (let ci = i0; ci <= i1; ci++) {
+      const dx = (ci + 0.5) * CELL - b.cx, dz = (cj + 0.5) * CELL - b.cz;
+      const lx = dx * cs + dz * sn, lz = -dx * sn + dz * cs;
+      if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
+      setCell(cj * this.nc + ci, Math.min(b.w - 1, Math.max(0, Math.floor((lx + hw) / B))), Math.min(b.d - 1, Math.max(0, Math.floor((lz + hd) / B))));
     }
   }
 

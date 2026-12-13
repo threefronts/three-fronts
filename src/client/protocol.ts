@@ -16,7 +16,7 @@ export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
   | { c: 'save' }
   | { c: 'load'; data: Uint8Array }
-  | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; q?: boolean }
+  | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
   | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean }
@@ -37,7 +37,7 @@ export type Cmd =
   | { c: 'fort'; pid: number; bid: number; ids: number[] }
   | { c: 'bolt'; pid: number; ids: number[]; k: 'armor' | 'rockets' | 'turbo' }
   | { c: 'pack'; pid: number; bid: number }
-  | { c: 'unpack'; pid: number; uid: number; x: number; z: number; rot?: boolean; dir?: number }
+  | { c: 'unpack'; pid: number; uid: number; x: number; z: number; rot?: boolean; dir?: number; yaw?: number }
   | { c: 'repeat'; pid: number; bid: number; v: boolean }
   | { c: 'marker'; pid: number; kind: 'attack' | 'defend'; x: number; z: number }
   | { c: 'cfg'; cfg: Balance }
@@ -46,7 +46,7 @@ export type Cmd =
   | { c: 'reveal'; x: number; z: number; r: number; secs: number }
   | { c: 'debug'; op: 'money' | 'spawn' | 'kill' | 'ai'; pid?: number; kind?: UnitKind; n?: number; x?: number; z?: number; v?: number; diff?: Difficulty };
 
-export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number }
+export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number; yaw: number }
 export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; made: number; earned: number; pop: number; tally: Tally; reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number }
 export interface PlayerSetup { faction: string; sub: string; slot: number; eff: Effective }
 export interface InitReply { m: 'init'; match: string; setup: PlayerSetup[]; size: number; biome: string; mapName: string; seed: number; buildings: StaticBuilding[]; points: { id: number; kind: string; x: number; z: number; baseY: number }[]; players: PlayerInfo[]; terrain: Float32Array }

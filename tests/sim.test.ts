@@ -380,6 +380,25 @@ describe('builders', () => {
   });
 });
 
+describe('arbitrary-angle building placement', () => {
+  it('places buildings at any yaw, validates OBB overlap, and maps rotated blocks into nav', async () => {
+    const { checkPlacement } = await import('../src/sim/placement');
+    const { blockAt } = await import('../src/sim/buildings');
+    const w = mk(), h = w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!;
+    w.players[0].money = 1e5;
+    const yaw = Math.PI / 5;
+    const b = w.placeBuilding(0, 'barracks', h.cx + 22, h.cz, [], false, false, yaw + Math.PI / 2, yaw)!;
+    expect(b).toBeTruthy();
+    expect(b.yaw).toBeCloseTo(yaw, 5);
+    expect(b.dir).toBeCloseTo(yaw + Math.PI / 2, 5);
+    const [bx, by, bz] = b.blockPos(0, 0, 0);
+    expect(blockAt(w, bx, by, bz)?.[0]).toBe(b);
+    const env = w.buildEnv();
+    expect(checkPlacement(env, b.w, b.d, b.cx + 2, b.cz + 2, yaw).ok).toBe(false);
+    expect(checkPlacement(env, b.w, b.d, h.cx - 22, h.cz, -Math.PI / 6).ok).toBe(true);
+  });
+});
+
 describe('tunnel exit waypoint', () => {
   it('sends evacuated units to the tunnel rally point', () => {
     const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3, undefined, 'valley'); w.emitFx = false;

@@ -157,8 +157,7 @@ export class Controls {
     if (e.button === 0 && c.mode === 'carpet' && c.hover.ok) c.carpet = { x: c.hover.x, z: c.hover.z };
     if (e.button === 0 && c.mode === 'build' && c.ghost?.ok) {
       c.buildAnchor = { x: c.ghost.cx, z: c.ghost.cz };
-      const mid = c.client.size / 2;
-      c.buildDir = Math.atan2(mid - c.ghost.cz, mid - c.ghost.cx);
+      c.buildDir = c.buildYaw + Math.PI / 2;
     }
     if (e.button === 2) { if (c.spectate) return; if (c.mode) { this.cancelMode(); return; } this.command(e.shiftKey); }
   }
@@ -177,9 +176,9 @@ export class Controls {
     const h = c.hover;
     if (c.spectate) { const u = this.pickUnit(e.clientX, e.clientY); c.sel = new Set(u ? [u.id] : []); c.selB = !u && h.bld ? h.bld.id : null; c.box = null; return; }
     if (c.mode === 'build' && c.buildType) {
-      const dir = c.buildDir ?? undefined;
-      if (c.ghost?.ok && c.unpack !== null) { c.client.send({ c: 'unpack', pid: c.me, uid: c.unpack, x: c.ghost.cx, z: c.ghost.cz, rot: c.buildRot, dir }); this.ping(c.ghost.cx, c.ghost.cz, '#d9b46a'); c.mode = null; c.ghost = null; c.unpack = null; }
-      else if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, rot: c.buildRot, dir, q: e.shiftKey, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
+      const yaw = c.buildYaw, dir = c.buildDir ?? (yaw + Math.PI / 2);
+      if (c.ghost?.ok && c.unpack !== null) { c.client.send({ c: 'unpack', pid: c.me, uid: c.unpack, x: c.ghost.cx, z: c.ghost.cz, dir, yaw }); this.ping(c.ghost.cx, c.ghost.cz, '#d9b46a'); c.mode = null; c.ghost = null; c.unpack = null; }
+      else if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, dir, yaw, q: e.shiftKey, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
       c.buildAnchor = null; c.buildDir = null;
       return;
     }
@@ -309,22 +308,16 @@ export class Controls {
       const d = c.cfg.buildings[c.buildType], env = c.client.placeEnv(c.cfg);
       if (c.buildAnchor) {
         const dx = c.hover.x - c.buildAnchor.x, dz = c.hover.z - c.buildAnchor.z;
-        if (Math.hypot(dx, dz) > 2.5) {
+        if (Math.hypot(dx, dz) > 2.0) {
           c.buildDir = Math.atan2(dz, dx);
-          if (d.w !== d.d) {
-            const wantRot = Math.abs(Math.cos(c.buildDir)) > Math.abs(Math.sin(c.buildDir));
-            if (wantRot !== c.buildRot) {
-              const alt = checkPlacement(env, wantRot ? d.d : d.w, wantRot ? d.w : d.d, c.buildAnchor.x, c.buildAnchor.z);
-              if (alt.ok) c.buildRot = wantRot;
-            }
-          }
+          c.buildYaw = c.buildDir - Math.PI / 2;
         }
-        c.ghost = checkPlacement(env, c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.buildAnchor.x, c.buildAnchor.z);
+        c.ghost = checkPlacement(env, d.w, d.d, c.buildAnchor.x, c.buildAnchor.z, c.buildYaw);
       } else {
-        c.ghost = checkPlacement(env, c.buildRot ? d.d : d.w, c.buildRot ? d.w : d.d, c.hover.x, c.hover.z);
+        c.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.buildYaw);
       }
     }
-    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click where the convoy should set up · Esc cancel' : 'Place building: click · hold & drag to set exit angle · Shift keeps placing · Esc cancel')) : c.mode === 'storm' ? 'Sandstorm: click the area to blind' :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'storm' ? 'Sandstorm: click the area to blind' :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
       c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }
