@@ -45,6 +45,8 @@ export function validTarget(w: World, u: Unit, t: Target, force = false) {
   return t.alive && !t.garrison && !t.ride && t.team !== u.team && !stealthed(w, t);
 }
 
+export const spotted = (w: World, team: number, t: Target) => w.visible(team, t.x, t.z) || painted(w, t, team);
+
 export function targetDist(u: Unit, t: Target) {
   const d = Math.hypot(t.x - u.x, t.z - u.z);
   return isBuilding(t) ? Math.max(0.5, d - t.radius * 0.6) : d;
@@ -74,13 +76,12 @@ export function findTarget(w: World, u: Unit): Target | null {
   const r0 = d.range * rangeMult(w, u) * (u.garrison ? w.cfg.garrison.rangeBonus + w.players[u.owner].eff.garrison : 1) * (w.zones.length ? stormMult(w, u, 'range') : 1), maxR = r0 * (1 + w.cfg.terrain.heightRangeBonus);
   const air = u.kind === 'heli', fy = fireY(w, u), hb = w.cfg.terrain.heightRangeBonus, eff = (tY: number) => (air ? r0 : r0 * (1 + hb * clamp((fy - tY) / 8, -1, 1)));
   cands.length = 0;
-  const needVis = u.kind === 'howitzer';
   w.hash.each<Unit>(u.x, u.z, maxR, (e) => {
     if (!e.alive || e.team === u.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
     const dist = Math.hypot(e.x - u.x, e.z - u.z);
     if (dist > maxR || dist < d.minRange) return;
     if (dist > eff(targetY(e))) return;
-    if (needVis && !w.visible(u.team, e.x, e.z) && !painted(w, e, u.team)) return;
+    if (!spotted(w, u.team, e)) return;
     const threat = w.cfg.dmgMult[w.def(e.owner, e.kind).weapon][d.armor] > 0.3 ? 14 : 0;
     cands.push({ t: e, s: 100 - dist + mult[e.armor] * 20 + threat + (1 - e.hp / e.maxHp) * 10 + (e.lastHit > w.time - 3 ? 4 : 0) });
   });
@@ -89,7 +90,7 @@ export function findTarget(w: World, u: Unit): Target | null {
     if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b) || hiddenCache(w, b, u.team)) continue;
     const dist = targetDist(u, b);
     if (dist > maxR || dist < d.minRange || dist > eff(targetY(b))) continue;
-    if (needVis && !w.visible(u.team, b.cx, b.cz) && !painted(w, b, u.team)) continue;
+    if (!spotted(w, u.team, b)) continue;
     cands.push({ t: b, s: 55 - dist + (b.garrison.length ? 40 : 0) + (b.type === 'hq' ? 8 : 0) });
   }
   if (!cands.length) return null;
@@ -173,7 +174,7 @@ export function stepGun(w: World, b: Building, g: Gun, dt: number) {
   if ((b.cd -= dt) > 0) return;
   const y = b.topY + 0.6, mult = w.cfg.dmgMult[g.weapon]; let best: Unit | null = null, bs = -1e9;
   w.hash.each<Unit>(b.cx, b.cz, g.range + 4, (e) => {
-    if (!e.alive || e.team === b.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
+    if (!e.alive || e.team === b.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e) || !spotted(w, b.team, e)) return;
     const d = Math.hypot(e.x - b.cx, e.z - b.cz), s = mult[e.armor] * 30 - d;
     if (d <= g.range && d >= (g.minRange ?? 0) && s > bs) { bs = s; best = e; }
   });

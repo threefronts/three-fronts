@@ -2,7 +2,7 @@ import { Building, Unit } from './entities';
 import { isInf } from './config';
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
-import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
+import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
 import { deploying } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
@@ -85,7 +85,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
           if (!validTarget(w, u, t, true)) { o.type = 'idle'; o.target = null; break; }
           u.target = t;
           const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
-          const seen = d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null);
+          const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
           if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         } else if (d.dmg > 0) {
           const gy = surfaceH(w, o.x, o.z), gd = Math.hypot(o.x - u.x, o.z - u.z), inRange = gd <= effRange(w, u, gy) * 0.95 && gd >= d.minRange;
@@ -107,7 +107,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
         u.target = t;
         const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
-        const seen = d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null);
+        const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
         if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         break;
       }
@@ -158,7 +158,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       if (isInf(u.kind) && !moving) u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt);
       u.turret = u.heading;
     }
-    if (inRange && aligned && u.cd <= 0 && (!moving || u.kind !== 'howitzer') && !deploying(w, u)) fire(w, u, t);
+    if (inRange && aligned && u.cd <= 0 && spotted(w, u.team, t) && (!moving || u.kind !== 'howitzer') && !deploying(w, u)) fire(w, u, t);
   } else if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
   else u.turret = u.heading;
 

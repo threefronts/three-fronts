@@ -15,7 +15,7 @@ describe('transports and medics', () => {
     const v = w.spawnUnit('apc', 0, x, z), sq = [0, 1, 2].map((i) => w.spawnUnit('squad', 0, x + 8 + i * 2, z + 4));
     w.orderBoard(sq, v); run(w, 6);
     expect(v.riders.length).toBe(3); expect(sq.every((u) => u.ride === v)).toBe(true);
-    const foe = w.spawnUnit('squad', 1, x + 10, z); run(w, 0.1);
+    const foe = w.spawnUnit('squad', 1, x + 10, z); w.visT = 1; run(w, 0.1);
     expect(findTarget(w, foe)).toBe(v);
     w.killUnit(foe, -1);
     w.orderMove([v], x + 40, z); w.orderUnload([v]); expect(v.order.type).toBe('unload');

@@ -3,7 +3,7 @@ import { cloneBalance } from '../src/sim/config';
 import { World } from '../src/sim/world';
 import { getMap } from '../src/sim/maps';
 import { unreachable } from '../src/sim/connect';
-import { explode } from '../src/sim/combat';
+import { explode, findTarget } from '../src/sim/combat';
 import { runGame } from '../scripts/simulate';
 
 const mk = (map = 'valley') => { const w = new World([{ name: 'a', human: true, team: 0 }, { name: 'b', human: false, team: 1 }], 3, undefined, map); w.emitFx = false; return w; };
@@ -486,5 +486,17 @@ describe('tunnel exit waypoint', () => {
     const u = w.units.find((x) => x.owner === 0 && x.kind === 'squad')!; w.enterGarrison(u, t);
     w.setRally(0, t.id, hq.cx + 40, hq.cz + 30); w.unload(0, t.id);
     expect(u.garrison).toBeNull(); expect(u.order.type).toBe('move'); expect(u.order.x).toBeCloseTo(hq.cx + 40);
+  });
+});
+
+describe('fog of war', () => {
+  it('artillery only engages targets its team can see', () => {
+    const w = mk(), x = w.size / 2, z = w.size / 2, see = () => { w.visT = 1; w.step(1 / 30); };
+    const h = w.spawnUnit('howitzer', 0, x, z), foe = w.spawnUnit('tank', 1, x + 80, z); see();
+    expect(findTarget(w, h)).toBeNull();
+    w.orderAttack([h], foe); for (let i = 0; i < 60; i++) w.step(1 / 30);
+    expect(w.projectiles.length).toBe(0); expect(h.x).toBeGreaterThan(x);
+    w.spawnUnit('jeep', 0, x + 60, z); see();
+    expect(findTarget(w, h)).toBe(foe);
   });
 });
