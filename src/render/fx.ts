@@ -191,7 +191,7 @@ export class Fx {
   handle(ev: GameEvent) {
     const cam = this.stage.target;
     switch (ev.t) {
-      case 'expl': { { const big = ev.w === 'shell' || ev.w === 'bomb'; FLASH.push(ev.x, ev.y + 1.5, ev.z, Math.max(6, ev.r * (big ? 3.2 : 2.4)), [1, 0.62, 0.28], big ? 2.4 : 1.4); }
+      case 'expl': { this.stage.addHeat(ev.x, ev.y + 1.5, ev.z, Math.max(5, ev.r * 2.2), 1.2); { const big = ev.w === 'shell' || ev.w === 'bomb'; FLASH.push(ev.x, ev.y + 1.5, ev.z, Math.max(6, ev.r * (big ? 3.2 : 2.4)), [1, 0.62, 0.28], big ? 2.4 : 1.4); }
         const r = Math.max(1.5, ev.r), big = r >= 5, heavy = ev.w === 'shell' || ev.w === 'bomb', dc = this.dustC;
         this.glow.spawn(ev.x, ev.y + 0.6, ev.z, 0, 0, 0, 0.08, r * 1.6, r * 2.4, [1, 0.9, 0.7, 0.85], [1, 0.6, 0.2, 0]);
         for (let k = 0, n = big ? 12 : 8, a0 = Math.random(); k < n; k++) { const a = (k + a0) / n * 6.283, sp = r * (k % 2 ? 9 : 14); this.glow.spawn(ev.x, ev.y + 0.8, ev.z, Math.cos(a) * sp, r * 2, Math.sin(a) * sp, 0.17, r * 0.55, r * 0.25, [1, 0.95, 0.55, 1], [1, 0.45, 0.05, 0], 0.82); }
@@ -217,6 +217,7 @@ export class Fx {
       }
       case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.bulletImpact(ev.x1, ev.y1, ev.z1); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); break;
       case 'muzzle': {
+        if (ev.w === 'cannon' || ev.w === 'shell') this.stage.addHeat(ev.x, ev.y, ev.z, 4, 0.5);
         if (ev.w === 'cannon' || ev.w === 'shell') FLASH.push(ev.x, ev.y, ev.z, ev.w === 'shell' ? 9 : 7, [1, 0.75, 0.4], 1.1);
         const w = ev.w, ch = Math.cos(ev.h), sh = Math.sin(ev.h), L = w === 'shell' ? 4.6 : w === 'cannon' ? 4.2 : w === 'rocket' ? 1.4 : 0.9;
         const x = ev.x + ch * L, z = ev.z + sh * L, y = ev.y;

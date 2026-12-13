@@ -23,9 +23,9 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 
 // Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.26 }, uContrast: { value: 1.13 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.5 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa; uniform vec2 uRes; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -39,10 +39,14 @@ const GradeShader = {
       vec3 b = a*0.5 + 0.25*(S(uv + dir*-0.5) + S(uv + dir*0.5));
       float lb = dot(min(b,1.5), L); return (lb < lmin || lb > lmax) ? a : b;
     }
-    void main(){ vec4 c = vec4(uFxaa > 0.5 ? fxaa(vUv) : S(vUv), 1.0);
+    void main(){
+      vec2 uv = vUv;
+      for (int i = 0; i < 6; i++) { vec4 h = uHeat[i]; if (h.w > 0.001) { vec2 d = (vUv - h.xy) * vec2(uRes.x / uRes.y, 1.0); float k = h.w * smoothstep(h.z, 0.0, length(d));
+        uv += k * 0.006 * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 70.0 + uTime * 7.0)); } }
+      vec4 c = vec4(uFxaa > 0.5 ? fxaa(uv) : S(uv), 1.0);
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
-        c.rgb = (c.rgb + S(vUv + r*vec2(0.9,0.5)) + S(vUv + r*vec2(-0.9,-0.5)) + S(vUv + r*vec2(-0.5,0.9)) + S(vUv + r*vec2(0.5,-0.9))) / 5.0; }
+        c.rgb = (c.rgb + S(uv + r*vec2(0.9,0.5)) + S(uv + r*vec2(-0.9,-0.5)) + S(uv + r*vec2(-0.5,0.9)) + S(uv + r*vec2(0.5,-0.9))) / 5.0; }
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
       { float q = min(l, 1.0) * 4.0, bq = (floor(q) + smoothstep(0.38, 0.62, fract(q))) / 4.0; c.rgb *= clamp(bq / max(l, 0.02), 0.82, 1.25) * step(l, 1.0) + (1.0 - step(l, 1.0)); l = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); }
       { float h = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.17)); c.rgb *= 1.0 - 0.1 * h * (1.0 - smoothstep(0.03, 0.2, l)); }
@@ -50,7 +54,9 @@ const GradeShader = {
         c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
       c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
       float hl = smoothstep(0.05, 0.7, l);
-      c.rgb *= mix(vec3(0.94,0.99,1.05), vec3(1.04,1.0,0.93), hl);
+      c.rgb *= mix(vec3(0.88,0.92,1.13), vec3(1.06,1.0,0.9), hl);
+      { float far = uHaze * smoothstep(0.5, 1.0, vUv.y) * (1.0 - 0.6 * uNight); c.rgb = mix(c.rgb, vec3(l) * vec3(0.92, 1.0, 1.1) + 0.05, far * 0.4); }
+      c.rgb *= 1.0 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.045;
       c.rgb = mix(c.rgb, c.rgb*vec3(0.97,1.0,1.04), uNight*0.3*(1.0 - hl));
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - (uVig + 0.08*uNight)*smoothstep(0.2, 0.85, dot(d,d)*2.2);
       gl_FragColor = vec4(max(c.rgb, 0.0), c.a);
@@ -108,6 +114,18 @@ export class Stage {
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
   private rt: THREE.WebGLRenderTarget | null = null; private scenePass: ScenePass | null = null; bloom: UnrealBloomPass | null = null; grade: THREE.ShaderMaterial | null = null; private gradeQ: FullScreenQuad | null = null;
   private tiltBase = 0;
+  private heat: { x: number; y: number; z: number; r: number; t0: number; life: number }[] = []; private hv = new THREE.Vector3();
+  addHeat(x: number, y: number, z: number, r: number, life: number) { this.heat.push({ x, y, z, r, t0: performance.now() / 1000, life }); if (this.heat.length > 12) this.heat.shift(); }
+  private updateHeat(g: THREE.ShaderMaterial, now: number) {
+    g.uniforms.uTime.value = now; const U = g.uniforms.uHeat.value as THREE.Vector4[]; let n = 0;
+    this.heat = this.heat.filter((h) => now - h.t0 < h.life);
+    for (let i = this.heat.length - 1; i >= 0 && n < U.length; i--) {
+      const h = this.heat[i], f = 1 - (now - h.t0) / h.life; this.hv.set(h.x, h.y, h.z).project(this.camera);
+      if (Math.abs(this.hv.x) > 1.3 || Math.abs(this.hv.y) > 1.3) continue;
+      U[n++].set((this.hv.x + 1) / 2, (this.hv.y + 1) / 2, h.r / this.zoom, f * f);
+    }
+    for (; n < U.length; n++) U[n].set(0, 0, 0, 0);
+  }
   quality: Quality = 'high'; autoScale = true; private cfg = { ...QUALITY.high, fxaa: false, tilt: true }; ratio = 1; targetRatio = 1;
   target = new THREE.Vector3(60, 0, 60); yaw = Math.PI / 4; yawGoal = Math.PI / 4; zoom = 70; zoomGoal = 70; pitch = 0.66;
   shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
@@ -231,7 +249,7 @@ export class Stage {
     if (!rt || !g || !this.scenePass || !this.gradeQ) { r.render(this.scene, this.camera); return; }
     this.trimUploads(); this.scenePass.render(r, rt);
     const bl = !!this.bloom?.enabled; if (bl) this.bloom!.render(r, rt, rt, 0, false);
-    g.uniforms.tDiffuse.value = rt.texture; g.uniforms.tBloom.value = bl ? this.bloom!.renderTargetsHorizontal[0].texture : null; g.uniforms.uBloom.value = bl ? 1 : 0;
+    this.updateHeat(g, performance.now() / 1000); g.uniforms.tDiffuse.value = rt.texture; g.uniforms.tBloom.value = bl ? this.bloom!.renderTargetsHorizontal[0].texture : null; g.uniforms.uBloom.value = bl ? 1 : 0;
     r.setRenderTarget(null); this.gradeQ.render(r);
     for (const o of this.hid) o.visible = true; this.hid.length = 0;
     this.ft.push(frameMs); if (this.ft.length > 40) this.ft.shift();

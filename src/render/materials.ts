@@ -48,7 +48,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             vec3 strata = mix(vec3(0.36,0.17,0.09), vec3(0.58,0.32,0.17), smoothstep(0.3,0.7, fract(vH*0.28 + n2.r*0.25)));
             col = mix(sand, strata, smoothstep(0.22,0.46, slope + (n2.r-0.5)*0.12));
             col = mix(col, vec3(0.1,0.2,0.06)*(0.8+0.5*n3.g), smoothstep(uWater+2.6, uWater+0.9, vH)*0.7);
-            col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3)*0.75);
+            col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3 + (n2.b-0.5)*0.35)*0.75);
             col *= mix(vec3(1.0), vec3(0.92, 0.74, 0.55), uNight);
           } else if (uBiome == 2) {
             vec3 grass = mix(vec3(0.05,0.1,0.03), vec3(0.1,0.15,0.045), smoothstep(0.42,0.58,n1.r)) * (0.93 + 0.14*n3.g);
@@ -82,7 +82,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             vec3 dry = mix(vec3(0.17,0.12,0.06), vec3(0.24,0.18,0.09), smoothstep(0.4,0.6,n2.g));
             col = mix(grass, dry, smoothstep(0.52,0.6,n1.g + (vH-8.0)*0.03 + (macro-0.5)*0.5)*0.8);
             col = mix(col, rock, smoothstep(0.26,0.5, slope + (n2.r-0.5)*0.15));
-            col = mix(col, vec3(0.2,0.17,0.11)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3)*0.8);
+            col = mix(col, vec3(0.2,0.17,0.11)*(0.85+0.3*n3.r), smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3 + (n2.b-0.5)*0.35)*0.8);
           }
           float shoreEdge = smoothstep(uWater+1.6, uWater+0.3, vH + (n3.r-0.5)*0.9);
           col = mix(col, vec3(0.38,0.32,0.18)*(0.85+0.3*n3.r), wet*0.85);
@@ -91,6 +91,9 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           col = mix(col, mix(vec3(0.1,0.07,0.045), vec3(0.2,0.15,0.11), n3.r), clamp(T.b*1.3,0.0,1.0));
           float sc = smoothstep(0.08,0.85, T.g + (n3.b-0.5)*0.45);
           col = mix(col, vec3(0.006,0.005,0.005), sc*0.9);
+          { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
+            float hs = smoothstep(0.14, 0.34, slope), hline = step(0.62, fract((vXZ.x + vXZ.y) * 0.8 + n2.r * 0.7));
+            col *= (1.0 - 0.16 * hs * hline * dt * (1.0 - gPave)) * (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
           float avg = (terr(vXZ+vec2(2.0,0.0)).r + terr(vXZ-vec2(2.0,0.0)).r + terr(vXZ+vec2(0.0,2.0)).r + terr(vXZ-vec2(0.0,2.0)).r)*0.25;
           diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
           gPave *= 1.0 - sc;
