@@ -41,7 +41,7 @@ const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
 
 export class Hud {
   root = document.getElementById('hud')!; private last = 0; private ended = false;
-  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement;
+  private top!: HTMLElement; private sel!: HTMLElement; private chat!: HTMLElement; private queue!: HTMLElement; private hint!: HTMLElement; private perf!: HTMLElement; private roster!: HTMLElement; private qbar!: HTMLElement; private gbar!: HTMLElement;
   private upSep!: HTMLElement; private btns = new Map<string, HTMLButtonElement>(); private buildGrps: { el: HTMLElement; types: BuildingType[] }[] = []; private grp = new Map<string, HTMLElement[]>(); private tipEl!: HTMLElement; private graph!: HTMLCanvasElement; private hist: number[] = [];
   mmCanvas!: HTMLCanvasElement;
 
@@ -49,11 +49,12 @@ export class Hud {
     this.root.innerHTML = `
       <div id="top" class="panel"></div><button id="menuBtn" class="panel" title="Menu (Esc)"><i></i><i></i><i></i></button><div id="hint"></div>
       <div id="roster" class="panel"></div>
-      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units (Shift+A)">⚔ Army <b>0</b> <kbd>⇧A</kbd></button></div><div id="mm" class="panel"><canvas></canvas></div>
+      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units (Shift+A)">⚔ Army <b>0</b> <kbd>⇧A</kbd></button><button data-o="wounded" title="Select wounded units">✚ Wnd <b>0</b></button></div><div id="mm" class="panel"><canvas></canvas></div>
+      <div id="qbar" class="panel"></div><div id="gbar" class="panel"></div>
       <div id="sel" class="panel"></div><div id="chat" class="panel"></div><div id="queue" class="panel"></div>
       <div id="prod" class="panel"></div><div id="tip"></div><div id="perf" class="panel"><div></div><canvas width="388" height="76"></canvas></div>`;
     const g = (id: string) => this.root.querySelector('#' + id) as HTMLElement;
-    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf'); this.roster = g('roster');
+    this.tipEl = g('tip'); this.top = g('top'); this.sel = g('sel'); this.chat = g('chat'); this.queue = g('queue'); this.hint = g('hint'); this.perf = g('perf'); this.roster = g('roster'); this.qbar = g('qbar'); this.gbar = g('gbar');
     this.sel.addEventListener('click', (e) => {
       const ul = +((e.target as HTMLElement).dataset?.unload ?? -1); if (ul >= 0) { ctx.client.send({ c: 'unload', pid: ctx.me, bid: ul }); return; }
       const rp = +((e.target as HTMLElement).dataset?.repeat ?? -1); if (rp >= 0) { ctx.client.send({ c: 'repeat', pid: ctx.me, bid: rp, v: !ctx.client.bById.get(rp)?.repeat }); return; }
@@ -67,7 +68,11 @@ export class Hud {
       this.sellArm = -1; ctx.client.send({ c: 'sell', pid: ctx.me, bid: id }); ctx.selB = null;
     });
     g('menuBtn').onclick = () => ctx.menu(true);
-    g('ovw').onclick = (e) => { const o = (e.target as HTMLElement).closest('button')?.dataset.o; if (o === 'hq') ctx.controls?.centerBase(); else if (o === 'idle') ctx.controls?.nextIdle(); else if (o === 'army') ctx.controls?.selectArmy(); };
+    g('ovw').onclick = (e) => { const o = (e.target as HTMLElement).closest('button')?.dataset.o; if (o === 'hq') ctx.controls?.centerBase(); else if (o === 'idle') ctx.controls?.nextIdle(); else if (o === 'army') ctx.controls?.selectArmy(); else if (o === 'wounded') ctx.controls?.selectWounded(); };
+    this.qbar.onclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.qb) ctx.controls?.cycleBuilding(b.dataset.qb as BuildingType, false); };
+    this.qbar.ondblclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.qb) ctx.controls?.cycleBuilding(b.dataset.qb as BuildingType, true); };
+    this.gbar.onclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.gn) ctx.controls?.recallGroup(+b.dataset.gn, false); };
+    this.gbar.ondblclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.gn) ctx.controls?.recallGroup(+b.dataset.gn, true); };
     g('queue').onclick = (e) => { const s = (e.target as HTMLElement).closest('[data-bid]') as HTMLElement | null; if (s) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: +s.dataset.bid!, index: +s.dataset.i! }); const r = (e.target as HTMLElement).closest('[data-rb]') as HTMLElement | null; if (r) ctx.client.send({ c: 'cancelResearch', pid: ctx.me, bid: +r.dataset.rb! }); };
     this.mmCanvas = g('mm').querySelector('canvas')!; this.graph = this.perf.querySelector('canvas')!;
     const prod = g('prod'); let cur = 'power', host: HTMLElement = prod;
@@ -292,7 +297,25 @@ export class Hud {
     } else put(this.sel, `<h4>No selection</h4><div style="opacity:.6">Drag to box-select · Ctrl+A all units</div>`);
 
     const ov = this.root.querySelector('#ovw') as HTMLElement, idle = cl.units.filter((u) => u.owner === c.me && u.kind === 'builder' && u.idle).length, army = cl.units.filter((u) => u.owner === c.me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck').length;
-    txt(ov.children[1].querySelector('b') as HTMLElement, String(idle)); ov.children[1].classList.toggle('hot', idle > 0); txt(ov.children[2].querySelector('b') as HTMLElement, String(army));
+    const wounded = cl.units.filter((u) => u.owner === c.me && !u.garrison && u.hp < u.maxHp * 0.85).length;
+    txt(ov.children[1].querySelector('b') as HTMLElement, String(idle)); ov.children[1].classList.toggle('hot', idle > 0);
+    txt(ov.children[2].querySelector('b') as HTMLElement, String(army));
+    txt(ov.children[3].querySelector('b') as HTMLElement, String(wounded)); ov.children[3].classList.toggle('hot', wounded > 0);
+
+    const qbTypes: BuildingType[] = ['hq', 'barracks', 'factory', 'helipad', 'techlab'];
+    const qbHtml = qbTypes.map((t) => {
+      const own = cl.buildings.filter((b) => b.owner === c.me && b.type === t && b.construct >= 1 && b.state === 0);
+      if (!own.length) return '';
+      const busy = own.some((b) => b.queue.length > 0 || b.research);
+      const act = !!tb && tb.type === t;
+      return `<button data-qb="${t}" class="${act ? 'on' : ''}${busy ? ' busy' : ''}" title="${nameOf(c, t)} (${own.length}) · Click to cycle, double-click to center">${ICONS[t] ?? ''}<b>${own.length}</b></button>`;
+    }).join('');
+    this.qbar.style.display = qbHtml ? 'flex' : 'none';
+    put(this.qbar, qbHtml);
+
+    const grps = c.controls?.getGroups() ?? [];
+    this.gbar.style.display = grps.length ? 'flex' : 'none';
+    put(this.gbar, grps.map((g) => `<button data-gn="${g.n}" title="Group ${g.n} (${g.count} units) · Click to select, double-click to center"><kbd>${g.n}</kbd>${ICONS[g.kind] ?? ''}<b>${g.count}</b></button>`).join(''));
     const lines: { owner: number; text: string; n: number }[] = [];
     for (const l of cl.chat.slice(-20)) { const p = lines[lines.length - 1]; if (p && p.owner === l.owner && p.text === l.text) p.n++; else lines.push({ owner: l.owner, text: l.text, n: 1 }); }
     lines.splice(0, lines.length - 5);

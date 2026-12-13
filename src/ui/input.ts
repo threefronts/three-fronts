@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ViewBuilding, ViewPoint, ViewUnit, ViewWreck } from '../client/client';
-import { B, HERO, isHero, isInf, type UnitKind } from '../sim/config';
+import { B, HERO, isHero, isInf, type BuildingType, type UnitKind } from '../sim/config';
 import type { Ctx } from './ctx';
 import { KEYS, UNIT_NAMES, buildFor, classic, factionOf, nameOf, unitDef, unitPrice } from './ctx';
 import { checkPlacement } from '../sim/placement';
@@ -129,15 +129,43 @@ export class Controls {
     }
   }
 
-  private groups = new Map<number, number[]>(); private groupN = -1; private groupT = 0;
+  private groups = new Map<number, number[]>(); private groupN = -1; private groupT = 0; private bCycle = new Map<string, number>();
   private group(n: number, assign: boolean) {
     const c = this.ctx, own = (id: number) => c.client.unitById.get(id)?.owner === c.me;
     if (assign) { const ids = [...c.sel].filter(own); if (ids.length) { this.groups.set(n, ids); this.flash(`Group ${n} set · ${ids.length} units`); } return; }
+    this.recallGroup(n, false);
+  }
+  recallGroup(n: number, forceCenter = false) {
+    const c = this.ctx, own = (id: number) => c.client.unitById.get(id)?.owner === c.me;
     const ids = (this.groups.get(n) ?? []).filter(own); this.groups.set(n, ids); if (!ids.length) return;
     c.sel = new Set(ids); c.selB = null; this.ack('select');
     const now = performance.now();
-    if (this.groupN === n && now - this.groupT < 400) { const us = ids.map((id) => c.client.unitById.get(id)!); c.stage.target.x = us.reduce((a, u) => a + u.x, 0) / us.length; c.stage.target.z = us.reduce((a, u) => a + u.z, 0) / us.length; }
+    if (forceCenter || (this.groupN === n && now - this.groupT < 400)) { const us = ids.map((id) => c.client.unitById.get(id)!); c.stage.target.x = us.reduce((a, u) => a + u.x, 0) / us.length; c.stage.target.z = us.reduce((a, u) => a + u.z, 0) / us.length; }
     this.groupN = n; this.groupT = now;
+  }
+  getGroups(): { n: number; count: number; kind: UnitKind }[] {
+    const c = this.ctx, out: { n: number; count: number; kind: UnitKind }[] = [];
+    for (let n = 1; n <= 9; n++) {
+      const ids = this.groups.get(n); if (!ids?.length) continue;
+      let count = 0; let kind: UnitKind | null = null;
+      for (const id of ids) { const u = c.client.unitById.get(id); if (u && u.owner === c.me) { count++; if (!kind) kind = u.kind; } }
+      if (count && kind) out.push({ n, count, kind });
+    }
+    return out;
+  }
+  woundedUnits() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && !u.garrison && u.hp < u.maxHp * 0.85); }
+  selectWounded() {
+    const c = this.ctx, w = this.woundedUnits(); if (!w.length) return;
+    c.sel = new Set(w.map((u) => u.id)); c.selB = null; this.ack('select');
+  }
+  cycleBuilding(type: BuildingType, center = false) {
+    const c = this.ctx, list = c.client.buildings.filter((b) => b.owner === c.me && b.type === type && b.construct >= 1 && b.state === 0);
+    if (!list.length) return;
+    const idx = (this.bCycle.get(type) ?? 0) % list.length;
+    const b = list[idx];
+    this.bCycle.set(type, idx + 1);
+    c.sel.clear(); c.selB = b.id; c.mode = null; this.ack('select');
+    if (center) { c.stage.target.x = b.cx; c.stage.target.z = b.cz; }
   }
 
   private idleIdx = 0;

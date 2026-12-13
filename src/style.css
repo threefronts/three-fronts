@@ -291,6 +291,15 @@ body.spec #hud > :not(#mm):not(#spec) { display:none; }
 #ovw button { display:flex; align-items:center; gap:5px; padding:5px 8px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--ink); font:700 11px var(--font); letter-spacing:.06em; text-transform:uppercase; cursor:pointer; box-shadow:2px 2px 0 #000; }
 #ovw button:hover { border-color:var(--acc); color:var(--acc2); } #ovw button b { color:var(--acc2); } #ovw kbd { font-size:9px; min-width:14px; line-height:13px; }
 #ovw button.hot { border-color:var(--acc); background:var(--acc-d); animation:hot 1.4s ease-in-out infinite; } @keyframes hot { 50% { box-shadow:2px 2px 0 #000, 0 0 12px var(--acc); } }
+#qbar, #gbar { bottom:214px; display:none; gap:4px; padding:4px 6px; align-items:center; }
+#qbar { left:524px; }
+#gbar { left:760px; }
+#qbar button, #gbar button { position:relative; display:flex; align-items:center; gap:4px; padding:4px 7px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--ink); font:700 11px var(--font); cursor:pointer; box-shadow:2px 2px 0 #000; }
+#qbar button svg, #gbar button svg { width:16px; height:16px; color:var(--acc2); }
+#qbar button:hover, #gbar button:hover, #qbar button.on { border-color:var(--acc); color:var(--acc2); background:var(--acc-d); }
+#qbar button.busy::after { content:''; position:absolute; top:2px; right:2px; width:5px; height:5px; border-radius:50%; background:var(--info); box-shadow:0 0 6px var(--info); }
+#qbar button b, #gbar button b { color:var(--acc2); font-size:10.5px; }
+#gbar kbd { font-size:9px; min-width:13px; line-height:13px; }
 #queue .qi span { cursor:pointer; } #queue .qi span:hover { border-color:var(--bad); color:var(--bad); }
 #screen .card.loading { width:min(620px,92vw); text-align:left; padding:28px 34px; }
 .loading .lk { display:block; color:var(--acc2); letter-spacing:.2em; text-transform:uppercase; font-size:11px; }
