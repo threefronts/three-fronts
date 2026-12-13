@@ -1,11 +1,10 @@
-import type { MissionDef } from './mission';
-import { MISSIONS } from './missions';
-import { setDifficulty, store } from './progress';
-import { offeredSides, sideLabelW } from './side';
-import { DIFFICULTY } from './story';
+import type { MissionDef } from '../../campaign/mission';
+import { MISSIONS } from '../../campaign/missions';
+import { setDifficulty, store } from '../../campaign/progress';
+import { offeredSides, sideLabelW } from '../../campaign/side';
+import { DIFFICULTY } from '../../campaign/story';
 import './mapextra.css';
 
-// World-map additions: side-op markers after the main list, and the campaign difficulty picker in the briefing.
 export const mapList = (): MissionDef[] => [...MISSIONS, ...offeredSides(store().done)];
 export const sideStatus = (m: MissionDef) => (store().sides[m.id] === 'won' ? 'done' : 'open');
 export const sideMarks = () => mapList().slice(MISSIONS.length).map((m, k) => {

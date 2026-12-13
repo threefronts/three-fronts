@@ -6,12 +6,11 @@ import { Fx } from '../render/fx';
 import { loadBalance } from '../debug/panel';
 import { attractSetup, layout } from './session';
 import { Director } from './director';
-import { onQuality, storedQuality } from './settings';
+import { gfx, onQuality, storedQuality } from './settings';
 
 const ROUND_SIM_S = 240, FAST_FORWARD_S = 60, END_HOLD_MS = 5000, FADE_MS = 1400;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// Drops everything the previous round put into the scene (meshes, geometry, materials); lights and the sun target stay.
 function clearScene(stage: Stage) {
   const keep = new Set<THREE.Object3D>([stage.sun, stage.sun.target, stage.hemi]);
   for (const o of [...stage.scene.children]) {
@@ -21,11 +20,9 @@ function clearScene(stage: Stage) {
   }
 }
 
-// AI-vs-AI battle rendered behind the title and lobby. No HUD, no audio, no fog. Rounds loop with a fade.
 type Progress = (p: number, s: string) => void;
-// Resolves once the first backdrop round is built and compiled; rounds after that loop on their own.
 export function startAttract(canvas: HTMLCanvasElement, prog: Progress = () => {}): Promise<void> {
-  const stage = new Stage(canvas), gl = canvas;
+  const stage = new Stage(canvas, gfx), gl = canvas;
   stage.setQuality(storedQuality() ?? 'medium'); onQuality((q) => stage.setQuality(q));
   gl.classList.add('fade');
   let cl!: SimClient, view!: WorldView, fx!: Fx, dir!: Director, ffwd = true, gy = 0, busy = true, endAt = 0;

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { ViewBuilding, ViewPoint, ViewUnit, ViewWreck } from '../client/client';
 import { B, HERO, isHero, isInf, type BuildingType, type UnitKind } from '../sim/config';
 import type { Ctx } from './ctx';
-import { KEYS, UNIT_NAMES, buildFor, classic, factionOf, nameOf, unitDef, unitPrice } from './ctx';
+import { UNIT_NAMES } from '../sim/names';
+import { classic, factionOf, nameOf, unitDef, unitPrice } from './ctx';
+import { KEYS, buildFor } from './keys';
 import { checkPlacement } from '../sim/placement';
 import { buildBlock } from './hud';
 
@@ -73,11 +75,11 @@ export class Controls {
   private rubbleAt(x: number, z: number) { return this.ctx.client.buildings.find((b) => b.state === 2 && !b.spent && x >= b.gx && x <= b.gx + b.w * B && z >= b.gz && z <= b.gz + b.d * B && this.ctx.client.explored(b.cx, b.cz)); }
   private habit(fid: string) { return !classic(this.ctx) && factionOf(this.ctx)?.id === fid; }
   private recoverableWreck(sx: number, sy: number) { const w = this.pickWreck(sx, sy); return w && w.owner === this.ctx.me && w.rec >= 0 ? w : null; }
-  private cancelMode() { const c = this.ctx; c.mode = null; c.carpet = null; c.ghost = null; c.buildAnchor = null; c.buildDir = null; c.unpack = null; }
+  private cancelMode() { const c = this.ctx; c.mode = null; c.carpet = null; c.build.ghost = null; c.build.anchor = null; c.build.dir = null; c.build.convoy = null; }
 
   private alertIdx = 0;
   jumpAlert() {
-    const c = this.ctx, now = c.client.time, list = c.alerts.filter((a) => now - a.t < 45).reverse(); if (!list.length) { this.flash('No recent alerts'); return; }
+    const c = this.ctx, now = c.client.time, list = c.recentAlerts.filter((a) => now - a.t < 45).reverse(); if (!list.length) { this.flash('No recent alerts'); return; }
     const a = list[this.alertIdx++ % list.length]; c.stage.target.x = a.x; c.stage.target.z = a.z; this.flash(a.text);
   }
   private armyIdx = 0;
@@ -187,9 +189,9 @@ export class Controls {
     if (e.button === 1) { this.mmb = true; e.preventDefault(); return; }
     this.updateHover();
     if (e.button === 0 && c.mode === 'carpet' && c.hover.ok) c.carpet = { x: c.hover.x, z: c.hover.z };
-    if (e.button === 0 && c.mode === 'build' && c.ghost?.ok) {
-      c.buildAnchor = { x: c.ghost.cx, z: c.ghost.cz };
-      c.buildDir = c.buildYaw + Math.PI / 2;
+    if (e.button === 0 && c.mode === 'build' && c.build.ghost?.ok) {
+      c.build.anchor = { x: c.build.ghost.cx, z: c.build.ghost.cz };
+      c.build.dir = c.build.yaw + Math.PI / 2;
     }
     if (e.button === 2) { if (c.spectate) return; if (c.mode) { this.cancelMode(); return; } this.command(e.shiftKey, e.ctrlKey || e.metaKey); }
   }
@@ -203,15 +205,15 @@ export class Controls {
 
   private onUp(e: MouseEvent) {
     const c = this.ctx; const b = e.button, fromMap = this.down === b; this.down = -1; if (b === 1) { this.mmb = false; return; }
-    if (b !== 0 || !fromMap) { c.box = null; c.buildAnchor = null; c.buildDir = null; return; }
+    if (b !== 0 || !fromMap) { c.box = null; c.build.anchor = null; c.build.dir = null; return; }
     this.mx = e.clientX; this.my = e.clientY; this.updateHover();
     const h = c.hover;
     if (c.spectate) { const u = this.pickUnit(e.clientX, e.clientY); c.sel = new Set(u ? [u.id] : []); c.selB = !u && h.bld ? h.bld.id : null; c.box = null; return; }
-    if (c.mode === 'build' && c.buildType) {
-      const yaw = c.buildYaw, dir = c.buildDir ?? (yaw + Math.PI / 2);
-      if (c.ghost?.ok && c.unpack !== null) { c.client.send({ c: 'unpack', pid: c.me, uid: c.unpack, x: c.ghost.cx, z: c.ghost.cz, dir, yaw }); this.ping(c.ghost.cx, c.ghost.cz, '#d9b46a'); c.mode = null; c.ghost = null; c.unpack = null; }
-      else if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, dir, yaw, q: e.shiftKey, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
-      c.buildAnchor = null; c.buildDir = null;
+    if (c.mode === 'build' && c.build.type) {
+      const yaw = c.build.yaw, dir = c.build.dir ?? (yaw + Math.PI / 2);
+      if (c.build.ghost?.ok && c.build.convoy !== null) { c.client.send({ c: 'unpack', pid: c.me, uid: c.build.convoy, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw }); this.ping(c.build.ghost.cx, c.build.ghost.cz, '#d9b46a'); c.mode = null; c.build.ghost = null; c.build.convoy = null; }
+      else if (c.build.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.build.type, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw, q: e.shiftKey, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.build.ghost = null; } }
+      c.build.anchor = null; c.build.dir = null;
       return;
     }
     if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true, q: e.shiftKey }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
@@ -258,7 +260,6 @@ export class Controls {
   }
 
   private onScreen(u: ViewUnit) { const p = this.ctx.stage.project(u.x, u.y, u.z, this.pr); return p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight; }
-  // UI click/confirm when at least one of my units is selected.
   private ack(what: 'select' | 'move' | 'attack') {
     const c = this.ctx;
     if ([...c.sel].some((id) => c.client.unitById.get(id)?.owner === c.me)) c.sfx.ack(what);
@@ -323,7 +324,6 @@ export class Controls {
     return inR === armed.length ? `${verb} · in range` : inR ? `${verb} · ${inR}/${armed.length} in range` : `${verb} · move closer`;
   }
 
-  // Campaign missions with a play rect keep the camera inside it; everything else spans the whole map.
   private clampCam() {
     const s = this.ctx.stage, size = this.ctx.client.size, [x0, z0, x1, z1] = this.ctx.client.mission?.env?.play ?? [0, 0, size, size];
     s.target.x = Math.min(x1, Math.max(x0, s.target.x)); s.target.z = Math.min(z1, Math.max(z0, s.target.z));
@@ -349,22 +349,22 @@ export class Controls {
     }
     this.updateHover();
     const c = this.ctx; const ch = this.cursorHint(); c.cursor = ch && { ...ch, x: this.mx, y: this.my };
-    const blocked = c.buildType && c.unpack === null ? buildBlock(c, c.buildType) : '';
-    if (blocked) { c.ghost = null; c.buildAnchor = null; c.buildDir = null; }
-    else if (c.mode === 'build' && c.buildType && c.hover.ok) {
-      const d = c.cfg.buildings[c.buildType], env = c.client.placeEnv(c.cfg);
-      if (c.buildAnchor) {
-        const dx = c.hover.x - c.buildAnchor.x, dz = c.hover.z - c.buildAnchor.z;
+    const blocked = c.build.type && c.build.convoy === null ? buildBlock(c, c.build.type) : '';
+    if (blocked) { c.build.ghost = null; c.build.anchor = null; c.build.dir = null; }
+    else if (c.mode === 'build' && c.build.type && c.hover.ok) {
+      const d = c.cfg.buildings[c.build.type], env = c.client.placeEnv(c.cfg);
+      if (c.build.anchor) {
+        const dx = c.hover.x - c.build.anchor.x, dz = c.hover.z - c.build.anchor.z;
         if (Math.hypot(dx, dz) > 2.0) {
-          c.buildDir = Math.atan2(dz, dx);
-          c.buildYaw = c.buildDir - Math.PI / 2;
+          c.build.dir = Math.atan2(dz, dx);
+          c.build.yaw = c.build.dir - Math.PI / 2;
         }
-        c.ghost = checkPlacement(env, d.w, d.d, c.buildAnchor.x, c.buildAnchor.z, c.buildYaw);
+        c.build.ghost = checkPlacement(env, d.w, d.d, c.build.anchor.x, c.build.anchor.z, c.build.yaw);
       } else {
-        c.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.buildYaw);
+        c.build.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.build.yaw);
       }
     }
-    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'guard' ? 'Guard: click a point or friendly unit/building to defend (Esc cancel)' : c.mode === 'storm' ? 'Sandstorm: click the area to blind' : c.mode === 'flare' ? 'Illumination Flare: click target area to light up the night' : c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+    c.hint = c.mode === 'build' ? (blocked || (c.build.ghost && !c.build.ghost.ok ? c.build.ghost.reason : c.build.convoy !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'guard' ? 'Guard: click a point or friendly unit/building to defend (Esc cancel)' : c.mode === 'storm' ? 'Sandstorm: click the area to blind' : c.mode === 'flare' ? 'Illumination Flare: click target area to light up the night' : c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
       c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }

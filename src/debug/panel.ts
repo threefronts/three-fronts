@@ -7,7 +7,7 @@ export const STORE = 'bf.balance.v2';
 
 export function loadBalance(): Balance {
   const base = structuredClone(DEFAULT_BALANCE);
-  try { const s = localStorage.getItem(STORE); if (s) merge(base, JSON.parse(s)); } catch { /* ignore corrupt */ }
+  try { const s = localStorage.getItem(STORE); if (s) merge(base, JSON.parse(s)); } catch {}
   return base;
 }
 function merge(a: any, b: any) { for (const k in b) if (k in a) { if (Array.isArray(a[k])) { if (Array.isArray(b[k])) a[k] = b[k]; } else if (typeof a[k] === 'object' && a[k]) merge(a[k], b[k]); else if (typeof a[k] === typeof b[k]) a[k] = b[k]; } }

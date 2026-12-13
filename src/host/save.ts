@@ -1,10 +1,10 @@
 import { AIPlayer, installAI } from '../ai/brain';
 import { getMission, Run, type RunState } from '../campaign/mission';
-import { cloneBalance, POWERS, type Balance, type Difficulty } from './config';
-import { Building, CapturePoint, Unit, emptyTally, habitDefaults, nextUid } from './entities';
-import { getMap, buildTerrain } from './maps';
-import { CELL, type Field, type NavClass, type NavGrid } from './nav';
-import { World, type PlayerSpec } from './world';
+import { cloneBalance, POWERS, type Balance, type Difficulty } from '../sim/config';
+import { Building, CapturePoint, Unit, emptyTally, habitDefaults, nextUid } from '../sim/entities';
+import { getMap, buildTerrain } from '../sim/maps';
+import { CELL, type Field, type NavClass, type NavGrid } from '../sim/nav';
+import { World, type PlayerSpec } from '../sim/world';
 
 export const SAVE_VERSION = 1;
 type J = any;
@@ -42,11 +42,10 @@ function enc(v: unknown, c: Enc): J {
 }
 const body = (o: object, c: Enc, skip?: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k]) => !skip?.has(k)).map(([k, x]) => [k, enc(x, c)]));
 
-// Saves written before a balance/state field existed get its default, so older saves keep loading.
-function fillMissing(target: J, defaults: J) {
+function backfillDefaults(target: J, defaults: J) {
   for (const [k, v] of Object.entries(defaults)) {
     if (target[k] === undefined) target[k] = structuredClone(v);
-    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object') fillMissing(target[k], v);
+    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object') backfillDefaults(target[k], v);
   }
   return target;
 }
@@ -66,13 +65,14 @@ function dec(v: J, r: Refs): J {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dec(x, r)]));
 }
 
-// Flow fields are rebuilt from their goal on load; recomputing stale ones in the live world too keeps both copies bit-identical.
-function freshField(nav: NavGrid, cls: NavClass, tx: number, tz: number) {
+// Recomputed on the live world too so both copies stay bit-identical.
+function recomputeField(nav: NavGrid, cls: NavClass, tx: number, tz: number) {
   const cache = nav.cache, budget = nav.budget; nav.cache = new Map(); nav.budget = Infinity;
   const f = nav.field(cls, (tx + 0.5) * CELL, (tz + 0.5) * CELL); nav.cache = cache; nav.budget = budget; return f;
 }
 const xor = (a: Float32Array, b: Float32Array) => { const x = new Uint32Array(new Float32Array(a).buffer), y = new Uint32Array(b.buffer, b.byteOffset, b.length); for (let i = 0; i < x.length; i++) x[i] ^= y[i]; return x; };
 const unxor = (base: Float32Array, d: Uint32Array) => { const x = new Uint32Array(base.buffer, base.byteOffset, base.length); for (let i = 0; i < x.length; i++) x[i] ^= d[i]; return base; };
+const FIELD_REFRESH_BUDGET_MS = 120;
 const bases = new WeakMap<World, { wl: number; h: Float32Array; paved: Float32Array }>();
 function baseTerrain(w: World, wl: number) {
   let b = bases.get(w); if (b?.wl === wl) return b;
@@ -83,11 +83,10 @@ export const primeSave = (w: World) => void baseTerrain(w, w.terrain.waterLevel)
 
 export function saveWorld(w: World, mission: Run | null = null): SaveData {
   const c: Enc = { fields: [], fi: new Map() }, nav = w.nav;
-  // Past a short budget stale fields are dropped instead (units re-path as on a fresh order), so a save never stalls the sim for long.
   const t0 = performance.now(), drop = new Set<Field>();
   for (const f of new Set([...nav.cache.values(), ...w.units.map((u) => u.order.field).filter((f): f is Field => !!f)])) {
     if (f.version === nav.version) continue;
-    const g = performance.now() - t0 < 120 ? freshField(nav, f.cls, f.tx, f.tz) : null;
+    const g = performance.now() - t0 < FIELD_REFRESH_BUDGET_MS ? recomputeField(nav, f.cls, f.tx, f.tz) : null;
     if (g) Object.assign(f, { dist: g.dist, version: g.version, tx: g.tx, tz: g.tz }); else drop.add(f);
   }
   for (const [k, f] of nav.cache) if (drop.has(f)) nav.cache.delete(k);
@@ -116,7 +115,7 @@ export function saveWorld(w: World, mission: Run | null = null): SaveData {
 
 export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   if (d.v !== SAVE_VERSION) throw new Error(`Unsupported save version ${d.v}`);
-  const w = new World(d.specs, d.seed, fillMissing(structuredClone(d.cfg), cloneBalance()), d.map);
+  const w = new World(d.specs, d.seed, backfillDefaults(structuredClone(d.cfg), cloneBalance()), d.map);
   installAI(w, d.ais.map((a) => ({ pid: a.pid as number, diff: a.diff as Difficulty })));
   const r: Refs = { u: new Map(), b: new Map(), p: new Map(), f: [] };
   const shells = <T extends { id: number }>(list: J[], proto: object, m: Map<number, T>) => list.map((o) => { const e = Object.create(proto) as T; m.set(o.id, e); return e; });
@@ -125,12 +124,12 @@ export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   t.h = unxor(h, dec(T.h, r)); t.paved = unxor(paved, dec(T.paved, r)); t.scorch = dec(T.scorch, r); t.rubble = dec(T.rubble, r);
   t.waterLevel = T.wl; t.markDirty(); t.version = T.version;
   nav.blocked = dec(N.blocked, r); nav.slope = dec(N.slope, r); nav.bld = dec(N.bld, r); nav.top = dec(N.top, r); nav.version = N.version;
-  r.f = d.fields.map((f) => freshField(nav, f.cls, f.tx, f.tz));
+  r.f = d.fields.map((f) => recomputeField(nav, f.cls, f.tx, f.tz));
   nav.cache = new Map(N.cache.filter(([, i]: [string, number]) => r.f[i]).map(([k, i]: [string, number]) => [k, r.f[i]!]));
   const fill = (es: object[], src: J[]) => es.forEach((e, i) => Object.assign(e, dec(src[i], r)));
   fill(units, d.units); fill(wrecks, d.wrecks); fill(buildings, d.buildings); fill(points, d.points);
   Object.assign(w, dec(d.world, r), { units, wrecks, buildings, points, bById: new Map(buildings.map((b) => [b.id, b])), events: [] });
-  for (const p of w.players) { p.made ??= 0; p.earned ??= 0; p.tally ??= emptyTally(); fillMissing(p, habitDefaults(w.cfg.fx.requisition.period)); for (const k of POWERS) p.cd[k] ??= 0; }
+  for (const p of w.players) { p.made ??= 0; p.earned ??= 0; p.tally ??= emptyTally(); backfillDefaults(p, habitDefaults(w.cfg.fx.requisition.period)); for (const k of POWERS) p.cd[k] ??= 0; }
   const protoU = new Unit('squad', 0, 0, 0, 0, 1, 'inf'), protoB = new Building('barracks', 0, 0, 0, 0, 1, 1, 1, 1, 0);
   fresh(units, { ...protoU, order: undefined, id: undefined } as J); fresh(wrecks, { ...protoU, order: undefined, id: undefined } as J); fresh(buildings, { ...protoB, id: undefined, hp: undefined, alive: undefined } as J);
   w.zones ??= []; w.habitT ??= 0;

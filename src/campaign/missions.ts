@@ -3,15 +3,15 @@ import { DEFAULT_BALANCE, type BuildingType, type UnitKind } from '../sim/config
 import type { Unit } from '../sim/entities';
 import { getFaction } from '../sim/factions';
 import {
-  allyStands, army, built, builtAll, capture, destroy, escort, hold, hqDown, infantry, inOrder, kills, noAlarm, protect, reach, researched, sabotage, survive, timed, within,
+  allyStands, army, built, builtAll, capture, centerOf, destroy, escort, hold, hqDown, infantry, inOrder, kills, noAlarm, protect, reach, researched, sabotage, survive, timed, within,
   type Goal, type MissionDef, type Run,
 } from './mission';
-import './maps';
+import './handMaps';
 import { designDefs } from './fromDesign';
 import { ORDER } from './story';
 
 const P = 'primary', S = 'secondary', X = 'bonus';
-// Looked up rather than imported so missions keep working if the hero table changes shape or disappears.
+// Read defensively so missions survive a hero table that changes shape or disappears.
 const HEROES = (C as { HERO?: Record<string, UnitKind> }).HERO ?? {};
 const heroOf = (faction: string) => (HEROES[faction] && HEROES[faction] in DEFAULT_BALANCE.units ? HEROES[faction] : undefined);
 const heroGoal = (faction: string): Goal[] => (heroOf(faction) ? [{ id: 'hero', tier: S, text: 'Keep your hero alive', ...protect('hero') }] : []);
@@ -24,9 +24,8 @@ const towardCenter = (r: Run, d: number, spread: number, i: number) => {
 const base = (r: Run, types: BuildingType[]) => types.forEach((t, i) => r.place(t, r.me, ...towardCenter(r, 34, 0.75, i - (types.length - 1) / 2)));
 const army0 = (r: Run, comp: Partial<Record<UnitKind, number>>) => Object.entries(comp).forEach(([k, n], i) => r.spawn(k as UnitKind, r.me, ...towardCenter(r, 22, 0.5, i - 1), n));
 const hqOf = (r: Run, pid: number): [number, number] => [r.w.players[pid].baseX, r.w.players[pid].baseZ];
-const center = (us: Unit[]): [number, number] => [us.reduce((s, u) => s + u.x, 0) / (us.length || 1), us.reduce((s, u) => s + u.z, 0) / (us.length || 1)];
 
-const BUILT: MissionDef[] = [
+const HAND_BUILT: MissionDef[] = [
   {
     id: 'usa1', campaign: 'usa', name: 'First Light', kind: 'Assault', faction: 'aegis', sub: 'armor', map: 'm_ashford', seed: 11, daynight: 'day', money: 1200,
     date: '04 MAY · 06:10', location: { x: 238, y: 168, label: 'Ashford Valley' },
@@ -97,7 +96,7 @@ const BUILT: MissionDef[] = [
     stealth: {
       watchers: ['pat1', 'pat2', 'pat3', 'powguard'], range: 34, cone: 110, towers: ['towers'], towerRange: 44,
       onAlarm(r) {
-        const f = r.foes[0], c = center(r.live('team') as Unit[]);
+        const f = r.foes[0], c = centerOf(r.live('team') as Unit[], [0, 0]);
         r.wave(f, { squad: 4 }, [236, 80], c); r.cam(...c, 'The garrison is roused. A reaction force is on its way!');
         for (const t of ['pat1', 'pat2', 'pat3']) r.w.orderMove(r.live(t) as Unit[], ...c, true);
       },
@@ -168,7 +167,7 @@ const BUILT: MissionDef[] = [
     patrols: { isl: [[244, 60], [264, 96], [236, 126], [206, 82]], cw: [[120, 92], [176, 92]] },
     stealth: {
       watchers: ['isl', 'cw'], range: 30, cone: 100, towers: ['radar'], towerRange: 46, active: (r) => !!r.flags.cmdo && r.st[2] === 'active',
-      onAlarm(r) { r.wave(r.foes[0], { tank: 1, squad: 2 }, [230, 92], center(r.live('cmdo') as Unit[])); r.say('Commandos compromised! The island garrison is moving.'); },
+      onAlarm(r) { r.wave(r.foes[0], { tank: 1, squad: 2 }, [230, 92], centerOf(r.live('cmdo') as Unit[], [0, 0])); r.say('Commandos compromised! The island garrison is moving.'); },
     },
     goals: () => [
       { id: 'escort', tier: P, text: 'Escort the survey team to the southern shore rig', ...escort('vip', 228, 236), at: [228, 236], hint: 'The survey team (Builder) waits by your HQ. Keep it alive.' },
@@ -228,5 +227,4 @@ const BUILT: MissionDef[] = [
     },
   },
 ];
-// The braided campaign: hand-built missions first, design-stage ones compiled from story.ts, in date order.
-export const MISSIONS: MissionDef[] = ORDER.flatMap((id) => BUILT.find((m) => m.id === id) ?? designDefs().find((m) => m.id === id) ?? []);
+export const MISSIONS: MissionDef[] = ORDER.flatMap((id) => HAND_BUILT.find((m) => m.id === id) ?? designDefs().find((m) => m.id === id) ?? []);

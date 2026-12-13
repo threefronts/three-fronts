@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { csLineIds, resolveWhere, shotCam } from '../src/campaign/cutscene';
-import { holds, linesFor, placesOf } from '../src/campaign/dialog';
+import { csLineIds, resolveWhere, shotCam } from '../src/ui/campaign/cutscene';
+import { holds, linesFor, placesOf } from '../src/ui/campaign/dialog';
 import { NORMAL, type CampCtx } from '../src/campaign/difficulty';
 import { getMission, missionSetup, missionWorld, type Run } from '../src/campaign/mission';
 import { MISSIONS } from '../src/campaign/missions';
@@ -8,7 +8,7 @@ import { offeredSides, sideDefs, sideEffects } from '../src/campaign/side';
 import { ALL_LINES, CUTSCENES, LINES, SIDE_MISSIONS, STORY, type MissionId } from '../src/campaign/story';
 import { cloneBalance } from '../src/sim/config';
 import type { Building, Unit } from '../src/sim/entities';
-import { loadWorld, pack, saveWorld, unpack } from '../src/sim/save';
+import { loadWorld, pack, saveWorld, unpack } from '../src/host/save';
 import type { World } from '../src/sim/world';
 
 const run = (w: World, secs: number, stop = () => false) => { for (let t = 0; t < secs * 30 && !stop(); t++) w.step(1 / 30); };

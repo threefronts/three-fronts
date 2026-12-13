@@ -4,11 +4,10 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SHARED } from './materials';
 import { cloneBalance, type Balance } from '../sim/config';
 import { daylight } from '../sim/daycycle';
-import { gfx } from '../ui/settings';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export interface Gfx { aa: string; shadow: string; bloom: string; scale: string; tilt: string; adaptive: boolean }
 
-// Art style: three-tone cel lighting for every lit material, patched once into three's shared light chunks.
 const CEL = 'float celBand(float x){ return 0.5*smoothstep(0.0, 0.07, x) + 0.5*smoothstep(0.42, 0.5, x); }\n';
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );';
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\(([^;]*?)\) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? smoothstep( 0.35, 0.65, getShadow($1) ) : 1.0;');
@@ -21,7 +20,6 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
   ultra: { shadow: 4096, bloom: true, msaa: 4, maxRatio: 2 },
 };
 
-// Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
   uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
@@ -76,8 +74,6 @@ const GradeShader = {
 export const FX_LAYER = 1;
 export const SOFT = { tDepth: { value: null as THREE.Texture | null }, uSoftRes: { value: new THREE.Vector2(1, 1) }, uDepthR: { value: 1499 } };
 const FSQ_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-// Opaque scene, then ink from its depth, then particles (FX_LAYER) on top: ink drawn after smoke would show buildings through it as wireframe boxes. The depth copy lets ink and soft particles read depth without a framebuffer feedback loop on non-MSAA targets.
-// The ink is a fullscreen quad drawn first in the FX-layer render (lowest renderOrder), so ink + particles share one pass and one MSAA resolve.
 class ScenePass {
   depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false });
   private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, 0.0, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
@@ -149,7 +145,7 @@ export class Stage {
   viewDir = new THREE.Vector3();
   cycle: Balance['cycle'] = cloneBalance().cycle; timeOfDay = 1; private sunRaw = new THREE.Vector3(); private tmpC = new THREE.Color();
 
-  constructor(public canvas: HTMLCanvasElement) {
+  constructor(public canvas: HTMLCanvasElement, private readonly gfx: () => Gfx) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
@@ -189,7 +185,7 @@ export class Stage {
   invalidateShadows() { this.shadowDirty = true; }
 
   setQuality(q: Quality) {
-    this.quality = q; const p = QUALITY[q], g = gfx(), pick = <T,>(v: string, auto: T, f: (v: string) => T) => (v === 'auto' ? auto : f(v));
+    this.quality = q; const p = QUALITY[q], g = this.gfx(), pick = <T,>(v: string, auto: T, f: (v: string) => T) => (v === 'auto' ? auto : f(v));
     const c = {
       shadow: pick(g.shadow, p.shadow, Number), bloom: pick(g.bloom, p.bloom, (v) => v === 'on'), maxRatio: pick(g.scale, p.maxRatio, Number),
       msaa: pick(g.aa, p.msaa, (v) => (v === 'off' || v === 'fxaa' ? 0 : Math.min(+v, this.renderer.capabilities.maxSamples))),
@@ -274,38 +270,37 @@ export class Stage {
     this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
   }
 
-  // Instanced attributes are re-flagged at full capacity every frame; limiting the upload to the drawn instance range
-  // (max count over meshes sharing an attribute) cuts bufferSubData from capacity-sized to live-sized.
-  // Per-attribute frame stamp + reused list instead of a Map rebuilt each frame: ~2.8k attributes made that 80-160 KB of garbage per frame.
   private trimF = 0; private trimL: TrimAttr[] = []; private trimG = new WeakMap<THREE.BufferGeometry, { f: number; list: TrimAttr[] }>(); private hid: THREE.Object3D[] = []; private trimR = new WeakMap<THREE.BufferAttribute, { start: number; count: number }>();
   private trimUploads() {
     const f = ++this.trimF, L = this.trimL; let len = 0;
     const add = (a: TrimAttr | null | undefined, n: number) => { if (!a) return; if (a.trimF !== f) { a.trimF = f; a.trimN = n; L[len++] = a; } else if (n > a.trimN!) a.trimN = n; };
     for (const m of this.instances) {
-      // An empty InstancedMesh still costs program/uniform/VAO setup in every pass (shadow included) before three skips the draw: hidden for this frame only.
-      if (m.count === 0 && m.visible) { m.visible = false; this.hid.push(m); }
+      if (m.count === 0 && m.visible) this.hideForFrame(m);
       add(m.instanceMatrix, m.count); add(m.instanceColor, m.count);
-      // for-in over (dictionary-mode) attribute maps allocated per call; the cached list may be stale for a few seconds, which only costs a full-size upload.
-      let g = this.trimG.get(m.geometry);
-      if (!g || f - g.f > 240) {
+      let entry = this.trimG.get(m.geometry);
+      if (!entry || f - entry.f > 240) {
         const at = m.geometry.attributes, list: TrimAttr[] = [];
         for (const k in at) if ((at[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) list.push(at[k] as TrimAttr);
-        this.trimG.set(m.geometry, g = { f, list });
+        this.trimG.set(m.geometry, entry = { f, list });
       }
-      for (const a of g.list) add(a, m.count);
+      for (const a of entry.list) add(a, m.count);
     }
-    // Ranges an owner set itself this frame (not ours from an earlier frame) are left alone.
     for (let i = 0; i < len; i++) {
-      const a = L[i], n = a.trimN!, own = this.trimR.get(a), rs = a.updateRanges; if (rs.length && !(rs.length === 1 && rs[0] === own)) continue;
+      const a = L[i], n = a.trimN!, own = this.trimR.get(a), rs = a.updateRanges;
+      const ownedElsewhere = rs.length > 0 && !(rs.length === 1 && rs[0] === own);
+      if (ownedElsewhere) continue;
       const r = own ?? { start: 0, count: 0 }; r.count = Math.max(1, n) * a.itemSize; if (!rs.length) rs.push(r); if (!own) this.trimR.set(a, r);
     }
     if (L.length > len) L.length = len;
   }
 
+  private hideForFrame(m: THREE.Object3D) { m.visible = false; this.hid.push(m); }
+
+  private applyPendingResize() { if (this.resizePending) { this.resizePending = false; this.resize(); } }
+
   private frameN = 0; private resizePending = false;
   render(frameMs: number, now: number) {
-    // Resizing clears the canvas, so it must happen before drawing, never after.
-    if (this.resizePending) { this.resizePending = false; this.resize(); }
+    this.applyPendingResize();
     const shadowFrame = (this.frameN++ % 3) === 0;
     this.renderer.shadowMap.needsUpdate = this.shadowOn && this.shadowDirty && shadowFrame;
     if (this.renderer.shadowMap.needsUpdate) this.shadowDirty = false;

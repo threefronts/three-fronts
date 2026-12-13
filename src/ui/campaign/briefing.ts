@@ -1,15 +1,15 @@
-import { DEFAULT_BALANCE } from '../sim/config';
-import { getFaction } from '../sim/factions';
-import { getMap } from '../sim/maps';
-import { Rng } from '../sim/rng';
-import { ICONS } from '../ui/icons';
-import type { MissionDef } from './mission';
-import { MISSIONS } from './missions';
-import { status, unlockList } from './progress';
-import { STORY } from './story';
-import { labelLeft, labelW } from './side';
-import { continueButton } from '../ui/saves';
-import { renderPreview } from '../ui/preview';
+import { DEFAULT_BALANCE } from '../../sim/config';
+import { getFaction } from '../../sim/factions';
+import { getMap } from '../../sim/maps';
+import { Rng } from '../../sim/rng';
+import { ICONS } from '../icons';
+import type { MissionDef } from '../../campaign/mission';
+import { MISSIONS } from '../../campaign/missions';
+import { status, unlockList } from '../../campaign/progress';
+import { STORY } from '../../campaign/story';
+import { labelLeft, labelW } from '../../campaign/side';
+import { continueButton } from '../saves';
+import { renderPreview } from '../preview';
 import { diffHtml, mapList, sideMarks, sideStatus, wireDiff } from './mapextra';
 import './briefing.css';
 
@@ -18,7 +18,6 @@ const TIER = { primary: 'Primary', secondary: 'Secondary', bonus: 'Bonus' } as c
 const STAR = '<svg viewBox="0 0 512 512" width="30" height="30" fill="currentColor"><path d="M256 38l64 150 162 14-123 106 37 158-140-84-140 84 37-158L30 202l162-14z"/></svg>';
 type VB = [number, number, number, number];
 
-// Landmasses are anchored on the mission clusters so every marker sits on land; the rest is seeded filler.
 const LANDS: [number, number, number, number][] = [[250, 190, 150, 105], [330, 262, 60, 46], [150, 318, 48, 40], [592, 244, 92, 82], [520, 132, 84, 38], [776, 176, 128, 96], [848, 300, 58, 44], [690, 378, 46, 26], [388, 420, 62, 24], [86, 108, 34, 26], [946, 84, 26, 32], [460, 330, 20, 14], [905, 420, 34, 20]];
 const REGIONS: [number, number, string][] = [[178, 132, 'WESTERN MARCH'], [610, 312, 'DUNE PROVINCES'], [830, 86, 'IRON HIGHLANDS'], [452, 292, 'GREY SEA'], [700, 455, 'SOUTHERN DEEP']];
 function blob(rng: Rng, [cx, cy, rx, ry]: number[]) {
@@ -40,7 +39,6 @@ function worldSvg() {
       ${st === 'done' ? '<path class="wm-chk" d="M-4 0l3 3 5-6"/>' : st === 'locked' ? '<path class="wm-lock" d="M-3-1v-2a3 3 0 0 1 6 0v2M-4-1h8v6h-8z"/>' : ''}
       <g class="wm-lbl"><rect x="${left ? -13 - lw : 13}" y="-9" width="${lw}" height="18" rx="1"/><text x="${left ? -19 : 19}" y="4"${left ? ' text-anchor="end"' : ''}><tspan class="n">${i + 1}</tspan> ${m.name.toUpperCase()}</text></g></g>`;
   }).join('');
-  // One route per faction thread, plus the three finales converging on the joint finale.
   const at = (id: string) => MISSIONS.findIndex((m) => m.id === id);
   const route = STORY.campaigns.flatMap((c) => (c.requires ? c.requires.map((r) => [r, c.missions[0]]) : c.missions.slice(1).map((id, k) => [c.missions[k], id]))).filter(([from, to]) => at(from) >= 0 && at(to) >= 0).map(([from, to]) => {
     const i = at(from), a = MISSIONS[i].location, b = MISSIONS[at(to)].location, mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.18, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.18;

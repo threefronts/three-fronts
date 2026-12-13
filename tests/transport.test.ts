@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { installAI } from '../src/ai/brain';
 import { cloneBalance } from '../src/sim/config';
 import { findTarget } from '../src/sim/combat';
-import { loadWorld, pack, saveWorld, unpack } from '../src/sim/save';
+import { loadWorld, pack, saveWorld, unpack } from '../src/host/save';
 import { World } from '../src/sim/world';
 
 const mk = () => { const w = new World([{ name: 'a', human: true, team: 0, faction: 'aegis' }, { name: 'b', human: true, team: 1, faction: 'dominion' }], 3, cloneBalance(), 'valley'); w.emitFx = false; return w; };

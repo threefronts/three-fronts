@@ -175,7 +175,6 @@ export function stepUnit(w: World, u: Unit, dt: number) {
 
 const hullR = (w: World, u: Unit) => (isInf(u.kind) ? 1.3 : w.def(u.owner, u.kind).size * 0.75);
 
-// Overlap-weighted push away from neighbours; hull radius per unit so a tank (3.8 long) cannot sit inside another.
 function separation(w: World, u: Unit): [number, number] {
   let sx = 0, sz = 0; const r = hullR(w, u), inf = isInf(u.kind);
   w.hash.each<Unit>(u.x, u.z, r + 3.4, (e) => {

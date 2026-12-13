@@ -3,7 +3,6 @@ import type { Run } from './mission';
 import { DIFFICULTY, type DifficultyMods, type Effects } from './story';
 
 export type DiffId = DifficultyMods['id'];
-// What the campaign hands a mission at start: difficulty, carry-over flags, merged side-mission effects and the consequence lines to play.
 export interface CampCtx { diff: DiffId; flags: string[]; fx: Effects; lines: string[] }
 export const NORMAL: CampCtx = { diff: 'normal', flags: [], fx: {}, lines: [] };
 export const diffOf = (id?: string) => DIFFICULTY.find((d) => d.id === id) ?? DIFFICULTY[1];

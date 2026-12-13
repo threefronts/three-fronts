@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_MAPS2 } from '../src/campaign/maps2';
+import { DESIGN_MAPS } from '../src/campaign/designMaps';
 import { getMap } from '../src/sim/maps';
 import { unreachable } from '../src/sim/connect';
 import { World } from '../src/sim/world';
@@ -7,7 +7,7 @@ import { World } from '../src/sim/world';
 const mk = (id: string) => new World(getMap(id).slots.map((_, i) => ({ name: 'p' + i, human: i === 0, team: i, slot: i })), 7, undefined, id);
 
 describe('campaign maps 2', () => {
-  for (const m of CAMPAIGN_MAPS2) it(`${m.id} builds, is connected and deterministic`, () => {
+  for (const m of DESIGN_MAPS) it(`${m.id} builds, is connected and deterministic`, () => {
     expect(getMap(m.id).id).toBe(m.id);
     expect(m.hidden).toBe(true);
     expect(m.size).toBeGreaterThanOrEqual(288); expect(m.size).toBeLessThanOrEqual(400);

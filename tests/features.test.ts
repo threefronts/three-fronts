@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { NORMAL } from '../src/campaign/difficulty';
 import { along, length, livePlaces } from '../src/campaign/features';
-import { earn, holdNear, ownIn, race, restraint } from '../src/campaign/features2';
+import { earn, holdNear, ownIn, race, restraint } from '../src/campaign/objectives';
 import { designDefs, missionFromDesign } from '../src/campaign/fromDesign';
 import { getMission, missionSetup, missionWorld, type Run } from '../src/campaign/mission';
 import { daylight } from '../src/sim/daycycle';
 import type { Building, Unit } from '../src/sim/entities';
-import { loadWorld, pack, saveWorld, unpack } from '../src/sim/save';
+import { loadWorld, pack, saveWorld, unpack } from '../src/host/save';
 import type { World } from '../src/sim/world';
 
 const T = 240000;

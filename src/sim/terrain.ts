@@ -4,8 +4,7 @@ export class Terrain {
   readonly n: number;
   h: Float32Array; scorch: Float32Array; rubble: Float32Array; paved: Float32Array; craters: Float32Array;
   dirty = true; version = 0; waterLevel: number;
-  // Changed vertex bounds [x0, z0, x1, z1]: rect is drained by snapshot terrain sends, navRect by NavGrid.rebuild.
-  rect = [0, 0, 1e9, 1e9]; navRect = [0, 0, 1e9, 1e9];
+  snapshotRect = [0, 0, 1e9, 1e9]; navRect = [0, 0, 1e9, 1e9];
   constructor(public readonly size = 256, waterLevel = 2.4) {
     this.n = size + 1; this.waterLevel = waterLevel;
     const c = this.n * this.n;
@@ -29,7 +28,7 @@ export class Terrain {
 
   markDirty(x0 = 0, z0 = 0, x1 = this.size, z1 = this.size) {
     this.dirty = true; this.version++;
-    for (const r of [this.rect, this.navRect]) { r[0] = Math.min(r[0], x0); r[1] = Math.min(r[1], z0); r[2] = Math.max(r[2], x1); r[3] = Math.max(r[3], z1); }
+    for (const r of [this.snapshotRect, this.navRect]) { r[0] = Math.min(r[0], x0); r[1] = Math.min(r[1], z0); r[2] = Math.max(r[2], x1); r[3] = Math.max(r[3], z1); }
   }
 
   heightAt(x: number, z: number): number {

@@ -56,12 +56,11 @@ export class Overlay {
     g.fillStyle = col; g.fillText(s, x, y);
   }
 
-  // Alerts for the Backspace jump and short flashes for faction-habit moments.
   private hitSeen = new Map<number, number>();
   private collectAlerts() {
     const c = this.ctx, cl = c.client, myTeam = cl.players[c.me]?.team ?? 0, t = cl.time, push = (x: number, z: number, text: string, gap = 6) => {
-      if (c.alerts.some((a) => t - a.t < gap && Math.hypot(a.x - x, a.z - z) < 30)) return;
-      c.alerts.push({ x, z, t, text }); if (c.alerts.length > 20) c.alerts.shift();
+      if (c.recentAlerts.some((a) => t - a.t < gap && Math.hypot(a.x - x, a.z - z) < 30)) return;
+      c.recentAlerts.push({ x, z, t, text }); if (c.recentAlerts.length > 20) c.recentAlerts.shift();
     };
     for (const e of cl.events) {
       const mine = e.owner === c.me, foe = e.owner !== undefined && cl.players[e.owner] && cl.players[e.owner].team !== myTeam;
@@ -207,7 +206,7 @@ export class Overlay {
     }
 
     if (c.cursor) this.pill(c.cursor.text, c.cursor.x + 18 + this.textW(c.cursor.text) / 2, c.cursor.y + 28, c.cursor.col, 11);
-    if (c.mode === 'build' && c.ghost && c.buildType) this.drawGhost(c.ghost, c.cfg.buildings[c.buildType]);
+    if (c.mode === 'build' && c.build.ghost && c.build.type) this.drawGhost(c.build.ghost, c.cfg.buildings[c.build.type]);
     if (c.mode === 'barrage' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.barrage.radius, 'rgba(255,90,60,.08)', 'rgba(255,90,60,.9)', 2, 48);
     if ((c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal') && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers[c.mode].radius, 'rgba(110,220,255,.08)', 'rgba(110,220,255,.9)', 2, 48);
     if (c.mode === 'carpet' && c.hover.ok) {
@@ -232,7 +231,7 @@ export class Overlay {
     g.fillStyle = r.ok ? 'rgba(90,230,130,.3)' : 'rgba(255,80,60,.34)'; g.fill(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 4; g.stroke(); g.strokeStyle = r.ok ? '#7dffa6' : '#ff6b5a'; g.lineWidth = 2; g.setLineDash(r.ok ? [] : [6, 4]); g.stroke(); g.setLineDash([]);
     const cx = r.cx, cz = r.cz;
     if (r.ok) {
-      const ang = c.buildDir ?? (r.yaw + Math.PI / 2);
+      const ang = c.build.dir ?? (r.yaw + Math.PI / 2);
       const dx = Math.cos(ang), dz = Math.sin(ang), len = Math.max(d.w, d.d) + 6;
       const [sx, sz] = toW(0, hd);
       const ex = cx + dx * len, ez = cz + dz * len;
@@ -240,11 +239,11 @@ export class Overlay {
       const vx = p1.x - p0.x, vy = p1.y - p0.y, vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
       g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y);
       g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.stroke();
-      g.strokeStyle = c.buildAnchor ? '#ffd978' : '#7dffa6'; g.lineWidth = 2.5; g.stroke();
+      g.strokeStyle = c.build.anchor ? '#ffd978' : '#7dffa6'; g.lineWidth = 2.5; g.stroke();
       g.beginPath(); g.moveTo(p1.x, p1.y);
       g.lineTo(p1.x - ux * 10 - uy * 6, p1.y - uy * 10 + ux * 6);
       g.lineTo(p1.x - ux * 10 + uy * 6, p1.y - uy * 10 - ux * 6);
-      g.closePath(); g.fillStyle = c.buildAnchor ? '#ffd978' : '#7dffa6'; g.fill();
+      g.closePath(); g.fillStyle = c.build.anchor ? '#ffd978' : '#7dffa6'; g.fill();
       this.drawPlacementRings(cx, cz);
     } else { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
   }
@@ -267,7 +266,7 @@ export class Overlay {
   }
 
   private drawPlacementRings(cx: number, cz: number) {
-    const c = this.ctx, bt = c.buildType; if (!bt) return;
+    const c = this.ctx, bt = c.build.type; if (!bt) return;
     const bd = c.cfg.buildings[bt];
     if (bd.gun) {
       this.drawRing(cx, cz, bd.gun.range, 'rgba(255,112,86,.85)');

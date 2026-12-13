@@ -15,7 +15,6 @@ export function toggleDeploy(w: World, us: Unit[]) {
   for (const u of hs) if (on) { if (u.deployT < 0) { u.deployT = 0; u.order.type = 'idle'; u.order.field = null; } } else u.deployT = -1;
 }
 
-// Heals the most-hurt friendly infantry in reach; an idle medic walks to wounded troops nearby.
 function medic(w: World, h: Unit) {
   const M = w.cfg.abilities.medic, hurt: Unit[] = [];
   w.hash.each<Unit>(h.x, h.z, M.seek, (e) => { if (e !== h && e.alive && e.team === h.team && isInf(e.kind) && e.hp < e.maxHp && Math.hypot(e.x - h.x, e.z - h.z) <= M.seek) hurt.push(e); });

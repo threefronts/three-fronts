@@ -5,7 +5,8 @@ import { PLAYER_COLORS } from '../sim/world';
 import type { Quality } from '../render/stage';
 import { renderPreview } from './preview';
 import { cselect } from './select';
-import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
+import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings } from './settings';
+import type { DayMode } from '../sim/daycycle';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }

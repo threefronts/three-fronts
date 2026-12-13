@@ -1,12 +1,11 @@
-import type { Ctx } from '../ui/ctx';
+import type { Ctx } from '../ctx';
 import { Cutscenes, csLineIds, type ShotEnv } from './cutscene';
-import { getMission, type MissionInfo } from './mission';
-import { unlockList } from './progress';
-import { isSide } from './side';
-import { CUTSCENES, LINES, SIDE_LINES, SIDE_MISSIONS, STORY, type Cond, type Cutscene, type Line, type MissionId, type Pt } from './story';
+import { getMission, type MissionInfo } from '../../campaign/mission';
+import { unlockList } from '../../campaign/progress';
+import { isSide } from '../../campaign/side';
+import { CUTSCENES, LINES, SIDE_LINES, SIDE_MISSIONS, STORY, type Cond, type Cutscene, type Line, type MissionId, type Pt } from '../../campaign/story';
 import { mountVoice, voice, LINE } from './voice';
 
-// A condition is a carry-over flag, a run flag or pick:<faction>; '!' negates.
 export const holds = (when: Cond[] | undefined, flags: Set<string>, run: Record<string, number> = {}, pick?: string) =>
   (when ?? []).every((c) => { const neg = c[0] === '!', k = neg ? c.slice(1) : c, v = k.startsWith('pick:') ? k.slice(5) === pick : flags.has(k) || !!run[k]; return neg ? !v : v; });
 const STORY_LINES = [...LINES, ...SIDE_LINES];
@@ -16,8 +15,7 @@ export const timersOf = (mission: string) => [...new Set(STORY_LINES.filter((l) 
 export const placesOf = (mission: string) => STORY.missions.find((m) => m.id === mission)?.places ?? {};
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-// Side missions have no authored cutscenes: a short establishing shot on the first marked objective, then the team.
-function sideIntro(id: string, env: ShotEnv, team: Pt): Cutscene {
+function sideMissionIntro(id: string, env: ShotEnv, team: Pt): Cutscene {
   const sm = SIDE_MISSIONS.find((s) => s.id === id)!, at = sm.objectives.find((o) => o.at)?.at ?? team, f = (p: Pt) => ({ fx: p[0] / env.size, fz: p[1] / env.size });
   return { id: `cs.${id}.intro`, mission: id as MissionId, kind: 'intro', trigger: 'intro', letterbox: true, letterboxFade: 0.8, fadeFromBlack: 1.2, skippable: true, pauseSim: true, shots: [
     { at: f(at), zoom: 75, zoomTo: 60, yaw: 20, yawTo: 50, pitch: 46, dur: 5, ease: 'inOut', caption: `${sm.name} — ${sm.kind}`, lines: linesFor(id, 'intro').map((l) => l.id) },
@@ -25,7 +23,6 @@ function sideIntro(id: string, env: ShotEnv, team: Pt): Cutscene {
   ] };
 }
 
-// Client half of the mission script: turns the worker's trigger stream into dialog, beats, intro and outro.
 export class StoryRunner {
   voice = voice(); cs: Cutscenes; private seq = 0; private live = false; private buf: string[] = []; private timers = new Set<number>(); private idleAt = performance.now(); private hinted = false;
   private say: ReturnType<typeof mountVoice>;
@@ -50,7 +47,7 @@ export class StoryRunner {
     if (!fresh) { this.live = true; return; }
     this.ctx.client.send({ c: 'pause', v: true });
     while (document.querySelector('#screen .loading')) await sleep(100);
-    const env = this.env(), intro = isSide(i.id) ? sideIntro(i.id, env, this.team()) : cutscenesOf(i.id).find((c) => c.kind === 'intro');
+    const env = this.env(), intro = isSide(i.id) ? sideMissionIntro(i.id, env, this.team()) : cutscenesOf(i.id).find((c) => c.kind === 'intro');
     if (intro) await this.cs.play(intro, env, this.ok); else this.ctx.client.send({ c: 'pause', v: false });
     if (this.ctx.client.paused) this.ctx.client.send({ c: 'pause', v: false });
     this.live = true; for (const k of this.buf.splice(0)) this.dispatch(k);
@@ -76,7 +73,6 @@ export class StoryRunner {
     for (const l of linesFor(this.id, k, this.ok)) if (!skip.includes(l.id)) { if (l.delay) setTimeout(() => this.voice.say(l), l.delay * 1000); else this.voice.say(l); }
   }
 
-  // Resolves once the outro has played, so the end card follows it.
   async outro(i: MissionInfo) {
     for (let k = 0; k < 100 && this.cs.active; k++) await sleep(100);
     const kind = i.result === 'won' ? 'outro-win' : 'outro-lose', trig = i.result === 'won' ? 'win' : 'lose', cs = cutscenesOf(i.id).find((c) => c.kind === kind);

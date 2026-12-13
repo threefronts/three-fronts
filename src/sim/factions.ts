@@ -42,12 +42,10 @@ export const FACTIONS: Faction[] = [
 export const getFaction = (id: string) => FACTIONS.find((f) => f.id === id) ?? FACTIONS[0];
 export const getSub = (f: Faction, id: string) => f.subs.find((s) => s.id === id) ?? f.subs[0];
 
-// Skirmish uses each faction's own palette; campaign missions (classic) keep the shared roster their objectives were written for.
 export function paletteOf(fid: string, classic = false): BuildingType[] {
   const f = getFaction(fid);
   return classic ? CLASSIC.filter((t) => (!DEFENSES.includes(t) || t === f.defense) && (FACTION_ONLY[t] ?? fid) === fid) : f.palette;
 }
-// The faction's own building for a generic plan step (market, radar, ...), or null when it has no equivalent.
 export function localBuilding(fid: string, t: BuildingType, classic = false): BuildingType | null {
   const f = getFaction(fid), local = DEFENSES.includes(t) ? f.defense : t;
   if (paletteOf(fid, classic).includes(local)) return local;

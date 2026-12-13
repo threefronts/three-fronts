@@ -1,5 +1,6 @@
 import { cselect } from './select';
-import { GFX_OPTS, gfx, saveGfx, type Gfx } from './settings';
+import type { Gfx } from '../render/stage';
+import { GFX_OPTS, gfx, saveGfx } from './settings';
 
 const ROWS: [Exclude<keyof Gfx, 'adaptive'>, string][] = [['aa', 'Antialiasing'], ['shadow', 'Shadows'], ['bloom', 'Bloom'], ['scale', 'Max render scale'], ['tilt', 'Tilt-shift blur']];
 

@@ -19,7 +19,6 @@ const kinds = (r: Record<string, number>) => Object.keys(r).filter((k) => r[k] >
 const heroKey = (k: string) => isHero(k as UnitKind);
 const lostIn = (m: Match) => sum(m.tally.lost);
 
-// Folds a match into the totals. Only a final match counts games, wins and time; a live match adds just its counters.
 export function addMatch(t: Totals, m: Match): Totals {
   const x = m.tally;
   const out: Totals = {
@@ -59,11 +58,9 @@ export const MEDALS: Medal[] = [
 ];
 
 export const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
-// A medal with fewer than three tiers starts at Silver or Gold, so its label always means the same rank.
 export const tierLabel = (md: Medal, i: number) => TIER_NAMES[TIER_NAMES.length - md.tiers.length + i];
 export const reached = (md: Medal, v: number) => md.tiers.filter((x) => v >= x).length;
 
-// Evaluates every medal against totals (plus an optional match), returns the new tier counts and the medals raised above `have`.
 export function judge(t: Totals, m: Match, have: Record<string, number>): { medals: Record<string, number>; earned: Earned[] } {
   const medals: Record<string, number> = {}, earned: Earned[] = [];
   for (const md of MEDALS) {

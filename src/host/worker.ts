@@ -1,11 +1,11 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
 import { installMission, type Run } from '../campaign/mission';
-import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from '../client/protocol';
-import { World } from './world';
-import { Building, Unit } from './entities';
-import { deployed, stealthed } from './abilities';
-import { BOLT, dugIn, hiddenCache, painted, recoverable } from './habits';
+import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
+import { World } from '../sim/world';
+import { Building, Unit } from '../sim/entities';
+import { deployed, stealthed } from '../sim/abilities';
+import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
 let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
@@ -19,9 +19,8 @@ const ownView = (b: Building) => viewer < 0 || b.team === viewer || (b.owner < 0
 const seen = (world: World, b: Building) => ownView(b) || ((world.visible(viewer, b.cx, b.cz) || world.visible(viewer, b.gx, b.gz) || world.visible(viewer, b.gx + b.w * 2, b.gz + b.d * 2)) && !hiddenCache(world, b, viewer));
 const shown = (b: Building) => b.owner < 0 || seen(w!, b);
 
-// Packs only the changed vertex rect (drained), so a crater resends a few KB instead of the whole map.
 function packTerrain(world: World, full = true) {
-  const t = world.terrain, N = t.n, r = t.rect, x0 = full ? 0 : Math.max(0, r[0]), z0 = full ? 0 : Math.max(0, r[1]), x1 = full ? N - 1 : Math.min(N - 1, r[2]), z1 = full ? N - 1 : Math.min(N - 1, r[3]);
+  const t = world.terrain, N = t.n, r = t.snapshotRect, x0 = full ? 0 : Math.max(0, r[0]), z0 = full ? 0 : Math.max(0, r[1]), x1 = full ? N - 1 : Math.min(N - 1, r[2]), z1 = full ? N - 1 : Math.min(N - 1, r[3]);
   const W = x1 - x0 + 1, out = new Float32Array(W * (z1 - z0 + 1) * 4);
   for (let j = z0, o = 0; j <= z1; j++) for (let k = j * N + x0, e = k + W; k < e; k++, o += 4) { out[o] = t.h[k]; out[o + 1] = t.scorch[k]; out[o + 2] = t.rubble[k]; out[o + 3] = t.paved[k]; }
   r[0] = r[1] = Infinity; r[2] = r[3] = -Infinity; t.dirty = false;
@@ -72,10 +71,10 @@ function snapshot(world: World): Snap {
     units[o + 6] = u.heading; units[o + 7] = u.turret; units[o + 8] = u.hp; units[o + 9] = u.maxHp; units[o + 10] = u.garrison ? u.garrison.id : u.ride ? u.ride.id : 0;
     units[o + 11] = u.flash > 0 ? 1 : 0; units[o + 12] = u.target ? (u.target as any).id : 0; units[o + 13] = u.rank; units[o + 14] = u.order.type === 'idle' && !u.garrison ? 1 : 0;
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
-    units[o + 16] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
+    units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
       | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0);
-    units[o + 17] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
+    units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
   ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; wrecks[o + 8] = recoverable(world, u) ? u.recover / world.cfg.fx.recovery.time : -1; wrecks[o + 9] = u.scrap ?? 0; });
@@ -122,8 +121,7 @@ function fogGrid(world: World) {
 
 function ids(world: World, list: number[]) { const set = new Set(list); return world.units.filter((u) => set.has(u.id) && u.alive); }
 
-// Garrisoned and carried units leave only through an explicit unload, never as a side effect of a group order.
-const free = (world: World, list: number[]) => ids(world, list).filter((u) => !u.garrison && !u.ride);
+const unattached = (world: World, list: number[]) => ids(world, list).filter((u) => !u.garrison && !u.ride);
 
 function handle(c: Cmd) {
   if (c.c === 'init') return init(c);
@@ -134,12 +132,12 @@ function handle(c: Cmd) {
     case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir, c.yaw); break;
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
-    case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack, !!c.q); break;
-    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(free(w, c.ids), t); break; }
+    case 'move': w.orderMove(unattached(w, c.ids), c.x, c.z, c.attack, !!c.q); break;
+    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(unattached(w, c.ids), t); break; }
     case 'hold': w.orderHold(ids(w, c.ids)); break;
-    case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(free(w, c.ids), c.x, c.z, t ?? null); break; }
-    case 'scatter': w.orderScatter(free(w, c.ids)); break;
-    case 'forceFire': { const b = c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(free(w, c.ids), c.x, c.z, b); break; }
+    case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(unattached(w, c.ids), c.x, c.z, t ?? null); break; }
+    case 'scatter': w.orderScatter(unattached(w, c.ids)); break;
+    case 'forceFire': { const b = c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(unattached(w, c.ids), c.x, c.z, b); break; }
     case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
     case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;
@@ -152,7 +150,7 @@ function handle(c: Cmd) {
     case 'research': w.research(c.pid, c.id, c.bid); break;
     case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
     case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;
-    case 'recover': w.recover(free(w, c.ids), c.wid); break;
+    case 'recover': w.recover(unattached(w, c.ids), c.wid); break;
     case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
     case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
     case 'pack': w.pack(c.pid, c.bid); break;

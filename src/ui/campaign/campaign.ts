@@ -1,11 +1,11 @@
-import type { Ctx } from '../ui/ctx';
-import type { LobbyResult } from '../ui/lobby';
-import { backToMenu, launch } from '../ui/session';
-import { gameSettings, storedQuality } from '../ui/settings';
+import type { Ctx } from '../ctx';
+import type { LobbyResult } from '../lobby';
+import { backToCampaign, launch } from '../session';
+import { gameSettings, storedQuality } from '../settings';
 import { pickMission } from './briefing';
 import { pickFaction } from './picker';
-import { fmt, getMission, nextMission, type MissionInfo, type Tier } from './mission';
-import { finish, unlockList } from './progress';
+import { fmt, getMission, nextMission, type MissionInfo, type Tier } from '../../campaign/mission';
+import { finish, unlockList } from '../../campaign/progress';
 import { StoryRunner } from './dialog';
 
 const TIER: Record<Tier, string> = { primary: 'Primary', secondary: 'Secondary', bonus: 'Bonus' };
@@ -62,7 +62,7 @@ function endCard(i: MissionInfo) {
     ${next ? `<button class="cta" data-a="next"><span>NEXT: ${next.name.toUpperCase()}</span></button>` : ''}<button class="${next ? 'ghost' : 'cta'}" data-a="retry">${next ? 'RETRY' : '<span>RETRY</span>'}</button><button class="ghost" data-a="menu">CAMPAIGN MAP</button><button class="ghost" data-a="watch">KEEP WATCHING</button></div>`;
   el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
-    if (a === 'next') launch(missionLobby(next!.id)); else if (a === 'retry') launch(missionLobby(i.id)); else if (a === 'menu') { sessionStorage.setItem('bf.toCampaign', '1'); backToMenu(); } else { el.remove(); document.getElementById('screen')!.style.display = 'none'; }
+    if (a === 'next') launch(missionLobby(next!.id)); else if (a === 'retry') launch(missionLobby(i.id)); else if (a === 'menu') backToCampaign(); else { el.remove(); document.getElementById('screen')!.style.display = 'none'; }
   }));
   document.body.appendChild(el);
 }

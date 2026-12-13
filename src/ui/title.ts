@@ -3,7 +3,7 @@ import { cselect } from './select';
 import { saveQuality, storedQuality } from './settings';
 import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
-import { keysHtml } from './ctx';
+import { keysHtml } from './keys';
 import { careerHtml } from './career';
 
 export function showTitle(): Promise<'play' | 'campaign'> {

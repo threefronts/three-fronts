@@ -177,8 +177,7 @@ export class PointView {
     M.matrixLo = M.matrixHi = M.teamLo = M.teamHi = -1;
   }
   emitters() { return this.emit; }
-  // color: owner's colour; capColor: colour of the team currently capturing (shown blinking while the capture is in progress).
-  update(now: number, points: ViewPoint[], color: (p: ViewPoint) => [number, number, number], capColor: (p: ViewPoint) => [number, number, number]): boolean {
+  update(now: number, points: ViewPoint[], ownerColor: (p: ViewPoint) => [number, number, number], capturingColor: (p: ViewPoint) => [number, number, number]): boolean {
     const t = now / 1000; let structureSig = '', emitSig = '';
     for (const p of points) {
       const frac = p.maxStock > 0 ? Math.max(0, Math.min(1, p.stock / p.maxStock)) : 1;
@@ -194,14 +193,14 @@ export class PointView {
     for (const k of MOVING_POINTS) this.M[k].n = 0;
     const staticIndex: Record<string, number> = {};
     for (const p of points) {
-      let [r, g, b] = color(p); const x = p.x, y = p.baseY, z = p.z, h = (p.id * 0.37) % 1;
+      let [r, g, b] = ownerColor(p); const x = p.x, y = p.baseY, z = p.z, h = (p.id * 0.37) % 1;
       if (p.kind !== 'supply') {
         const k = `${p.owner}:${p.ownerPlayer}`, o = this.own.get(p.id);
         if (!o) this.own.set(p.id, { k, at: -1e9 }); else if (o.k !== k) { o.k = k; o.at = now; }
         const age = (now - (o?.at ?? -1e9)) / 1000;
         if (age < 3) { const f = 1 - age / 3, k2 = 1 + 2.6 * f * (0.5 + 0.5 * Math.sin(age * 18)); r *= k2; g *= k2; b *= k2; }
         else if (p.prog > 0.02 && p.capTeam >= 0) {
-          const [cr, cg, cb] = capColor(p), w = 0.5 + 0.5 * Math.sin(t * (6 + 14 * p.prog)), k2 = 1 + 1.2 * w;
+          const [cr, cg, cb] = capturingColor(p), w = 0.5 + 0.5 * Math.sin(t * (6 + 14 * p.prog)), k2 = 1 + 1.2 * w;
           r = (r + (cr - r) * w) * k2; g = (g + (cg - g) * w) * k2; b = (b + (cb - b) * w) * k2;
         }
       }

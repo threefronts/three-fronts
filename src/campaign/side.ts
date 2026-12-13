@@ -3,23 +3,22 @@ import { Building, type Unit } from '../sim/entities';
 import { getFaction } from '../sim/factions';
 import type { CampCtx } from './difficulty';
 import {
-  allyStands, built, builtAll, capture, destroy, escort, hold, hqDown, losses, noAlarm, protect, reach, sabotage, survive, timed, within,
-  type Goal, type MissionDef, type Pred, type Run, type Status,
+  allyStands, built, builtAll, capture, centerOf, destroy, done, escort, hold, hqDown, losses, noAlarm, protect, reach, sabotage, survive, timed, within,
+  type Goal, type MissionDef, type Pred, type Run,
 } from './mission';
-import { holdNear } from './features2';
+import { shield } from './features';
+import { holdNear } from './objectives';
 import { MISSIONS } from './missions';
 import { SIDE_MISSIONS, STORY, type At, type Effects, type ObjectiveSpec, type Pt, type SideId, type SideMission } from './story';
 
 export type SideResult = 'won' | 'lost';
 
-// Place names resolve against the story places of the main mission that owns the map, so side missions reuse them.
-const placesOf = (map: string) => STORY.missions.find((s) => s.id === MISSIONS.find((m) => m.map === map)?.id)?.places ?? {};
+const placesOfMapOwner = (map: string) => STORY.missions.find((s) => s.id === MISSIONS.find((m) => m.map === map)?.id)?.places ?? {};
 export const where = (r: Run, at: At): Pt => {
   if (typeof at !== 'string') return at;
-  const p = placesOf(r.m.map)[at]; if (p) return p;
+  const p = placesOfMapOwner(r.m.map)[at]; if (p) return p;
   return at === 'hq' ? [r.p.baseX, r.p.baseZ] : [r.w.size / 2, r.w.size / 2];
 };
-const done = (ok: boolean): Status | undefined => (ok ? 'done' : undefined);
 const near = (us: (Unit | Building)[], [x, z]: Pt, rad: number) => (us as Unit[]).filter((u) => Math.hypot(u.x - x, u.z - z) < rad);
 
 export const reachAll = (pts: Pt[], rad = 14): Pred => ({
@@ -34,7 +33,6 @@ export const intercept = (tag: string, x: number, z: number, rad: number): Pred 
   test: (r) => (r.total(tag) && !r.live(tag).length ? 'done' : near(r.live(tag), [x, z], rad).length ? 'failed' : undefined),
   prog: (r) => { const u = r.live(tag)[0] as Unit | undefined; return u ? `${Math.round(Math.hypot(u.x - x, u.z - z))}m to go` : ''; },
 });
-// Charges are spots, not entities: a team member standing on one for `secs` soaks it.
 export const defuse = (spots: Pt[], team: string, secs = 4): Pred => ({
   test: (r) => {
     spots.forEach((p, i) => { if (r.mem & (1 << i)) return; const k = `df${i}`; r.flags[k] = near(r.live(team), p, 5).length ? (r.flags[k] ?? 0) + r.dt : 0; if (r.flags[k] >= secs) { r.mem |= 1 << i; r.unmark(p); r.say('Charge soaked.'); } });
@@ -82,13 +80,13 @@ export const goalOf = (o: ObjectiveSpec): Goal => {
 export const goalsOf = (m: MissionDef, camp: CampCtx) => [...m.goals(), ...(camp.fx.extraObjective ? [goalOf(camp.fx.extraObjective)] : [])];
 
 const ENEMY: Record<string, string> = { aegis: 'US Forces', dominion: 'PLA Garrison', militia: 'Coalition Raiders' };
-// World-map label layout (shared with briefing.ts): a neighbour just to the right on about the same line pushes a mission label left.
 export const labelW = (m: MissionDef) => m.name.length * 6.3 + 30;
-export const labelLeft = (m: MissionDef) => m.location.x > 760 || MISSIONS.some((o) => o.location.x > m.location.x && o.location.x - m.location.x < labelW(m) + 20 && Math.abs(o.location.y - m.location.y) < 22);
+const neighbourToRight = (m: MissionDef) => MISSIONS.some((o) => o.location.x > m.location.x && o.location.x - m.location.x < labelW(m) + 20 && Math.abs(o.location.y - m.location.y) < 22);
+export const labelLeft = (m: MissionDef) => m.location.x > 760 || neighbourToRight(m);
 const box = (x: number, y: number, w: number, left: boolean) => [left ? x - 13 - w : x - 12, left ? x + 12 : x + 13 + w, y - 12, y + 12];
 const hit = (a: number[], b: number[]) => a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3];
 export const sideLabelW = (name: string) => (name.length + 5) * 6.6 + 12;
-// Side markers take the first slot above/below their next mission that clears every mission marker+label and every side marker that can be on offer at the same time.
+const SIDE_SLOT_DY = [-30, 30, -54, 54, -78, 78, -102, 102];
 let spots: Record<string, { x: number; y: number }> | undefined;
 const spotOf = (id: string) => (spots ??= (() => {
   const ix = (id: string) => MISSIONS.findIndex((m) => m.id === id), win = (sm: SideMission) => [Math.max(...[sm.after].flat().map(ix)), ix(sm.next)];
@@ -96,11 +94,12 @@ const spotOf = (id: string) => (spots ??= (() => {
   for (const sm of SIDE_MISSIONS) {
     const { x, y } = MISSIONS.find((m) => m.id === sm.next)?.location ?? { x: 500, y: 250 }, w = sideLabelW(sm.name), [a, b] = win(sm);
     const taken = [...fixed, ...placed.filter(([o]) => { const [c, d] = win(o); return a < d && c < b; }).map(([, bx]) => bx)];
-    const [cx, cy] = [-30, 30, -54, 54, -78, 78, -102, 102].map((dy) => [x, y + dy]).find(([px, py]) => !taken.some((t) => hit(box(px, py, w, false), t))) ?? [x, y + 30];
+    const [cx, cy] = SIDE_SLOT_DY.map((dy) => [x, y + dy]).find(([px, py]) => !taken.some((t) => hit(box(px, py, w, false), t))) ?? [x, y + 30];
     placed.push([sm, box(cx, cy, w, false)]); out[sm.id] = { x: cx, y: cy };
   }
   return out;
 })())[id];
+const noFightersLeft = (r: Run) => r.total('team') > 0 && !(r.live('team') as Unit[]).some((u) => u.kind !== 'builder');
 const sideDef = (sm: SideMission): MissionDef => {
   const fac = sm.faction === 'pick' ? 'aegis' : sm.faction, next = MISSIONS.find((m) => m.id === sm.next);
   return {
@@ -113,7 +112,7 @@ const sideDef = (sm: SideMission): MissionDef => {
     stealth: sm.stealth && {
       ...sm.stealth,
       onAlarm(r) {
-        const us = r.live('team') as Unit[], c: Pt = us.length ? [us.reduce((s, u) => s + u.x, 0) / us.length, us.reduce((s, u) => s + u.z, 0) / us.length] : [r.p.baseX, r.p.baseZ];
+        const c = centerOf(r.live('team') as Unit[], [r.p.baseX, r.p.baseZ]);
         for (const t of sm.stealth!.watchers) r.w.orderMove(r.live(t) as Unit[], ...c, true);
         r.say('They know we are here!');
       },
@@ -126,29 +125,25 @@ const sideDef = (sm: SideMission): MissionDef => {
       for (const u of sm.enemy.units) r.spawn(u.kind, f, ...where(r, u.at), u.n, u.tag);
       for (const b of sm.enemy.buildings) r.place(b.type, f, ...where(r, b.at), b.tag);
       for (const o of sm.objectives) if (o.pred === 'defuse') for (const p of spotsOf(o.at ?? [0, 0])) r.mark(...p, 'defend');
-      SCRIPTS[sm.id]?.setup?.(r);
+      SIDE_BEATS[sm.id]?.setup?.(r);
     },
     tick(r) {
       const f = r.foes[0];
       sm.enemy.waves?.forEach((wv, i) => r.once(`wave${i}`, r.w.time >= wv.at, () => { r.wave(f, Object.fromEntries(wv.units.map((u) => [u.kind, u.n])), wv.from, where(r, wv.to)); r.say('Enemy reinforcements are moving in!'); }));
       sm.enemy.orders?.forEach((o, i) => r.once(`order${i}`, r.w.time >= o.at, () => r.w.orderMove(r.live(o.tag) as Unit[], ...where(r, o.to))));
-      SCRIPTS[sm.id]?.tick?.(r);
+      SIDE_BEATS[sm.id]?.tick?.(r);
     },
-    // Builders alone cannot finish any side op, so losing every fighter ends it instead of soft-locking.
-    lose: (r) => (r.total('team') && !(r.live('team') as Unit[]).some((u) => u.kind !== 'builder') ? 'Your team was lost.' : undefined),
+    lose: (r) => (noFightersLeft(r) ? 'Your team was lost.' : undefined),
   };
 };
-// The few beats the declarative spec cannot express.
-const SCRIPTS: Partial<Record<SideId, { setup?(r: Run): void; tick?(r: Run): void }>> = {
+const SIDE_BEATS: Partial<Record<SideId, { setup?(r: Run): void; tick?(r: Run): void }>> = {
   sm_littlehawk: { tick: (r) => r.once('scouts', r.total('guard') > 0 && !r.live('guard').length, () => { r.spawn('squad', r.me, 66, 56, 3, 'scouts'); r.say('Rafi\'s scouts are free. Lead them out.'); }) },
-  // The defector is hiding: nobody can hurt him until the team reaches him.
-  sm_witness: { setup: (r) => { for (const u of r.live('vip') as Unit[]) u.inv = true; }, tick: (r) => r.once('found', r.st[0] === 'done', () => { for (const u of r.live('vip') as Unit[]) u.inv = false; }) },
+  sm_witness: { setup: (r) => shield(r.live('vip') as Unit[]), tick: (r) => r.once('found', r.st[0] === 'done', () => shield(r.live('vip') as Unit[], false)) },
 };
 let defs: MissionDef[] | undefined;
 export const sideDefs = () => (defs ??= SIDE_MISSIONS.map(sideDef));
 export const isSide = (id: string) => id.startsWith('sm_');
 
-// Every side mission feeding `next`: won → onSuccess, lost → onFail, never played → onSkip.
 export function sideEffects(next: string, results: Record<string, SideResult>): { fx: Effects; lines: string[] } {
   const fx: Effects = {}, lines: string[] = [];
   for (const sm of SIDE_MISSIONS.filter((s) => s.next === next)) {
@@ -182,7 +177,6 @@ export function applyEffects(r: Run) {
   for (const g of fx.objectiveSkipped ?? []) { const i = typeof g === 'number' ? g : r.goals.findIndex((x) => x.id === g); if (i >= 0) { r.s.st[i] = 'done'; r.s.rev[i] = 0; } }
 }
 
-// Timed carry-over: supply drops and allied reinforcements arrive on the mission clock.
 export function effectsTick(r: Run) {
   const fx = r.fx, sd = fx.supplyDrop;
   if (sd) r.once('fxDrop', r.w.time >= sd.at, () => { const [x, z] = where(r, sd.where); r.p.money += sd.money ?? 0; for (const u of sd.units ?? []) r.drop(u.kind as UnitKind, u.n, x, z); r.say(`Supply drop${sd.money ? `: +$${sd.money}` : ''}.`); });

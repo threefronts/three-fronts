@@ -2,10 +2,8 @@ import { isHero, type UnitKind } from '../sim/config';
 import { Building, newOrder, type Unit } from '../sim/entities';
 import type { Run } from './mission';
 
-// Declarative mission engine features. All state lives in r.flags / r.s.tags (saved with the run) or in saved sim fields
-// (terrain.waterLevel, cfg.cycle, World.visionK, Unit.inv), so a save restores them exactly and every step stays deterministic.
+// All state lives in saved fields (flags, tags, terrain, cfg, World, Unit), so a save restores it exactly.
 type P = [number, number];
-// When something happens: mission time (s), a fired trigger key ('objective:0:done', 'event:x', 'win'), 'flag:<run flag>', or [when, delay].
 export type On = number | string | [string, number];
 export interface FloodSpec { first: number; period: number; dur: number; warn?: number; rise: number; dmg: number; slow?: number; zone?: [number, number, number, number] }
 export interface WeatherSpec { first?: number; every: number; dur: number; vision: number; key?: string; text?: string }
@@ -14,10 +12,8 @@ export interface TrainSpec {
   stops?: { at: P; tag: string }[]; branch?: { at: number; flag: string; path: P[] }; keys?: { start?: string; stop?: string; gone?: string };
 }
 export type Rect = [number, number, number, number];
-// Scripted support on a fixed clock: a drop of units at a friendly point, or a shelling run on a point.
 export interface SupportSpec { kind: 'drop' | 'strike'; every: number; first?: number; at: P; n?: number; unit?: UnitKind; max?: number; text?: string }
 export interface MutateSpec { on: On; blow: [number, number, number]; text?: string }
-// Playable rect for own units (they cannot step out of it); `grow` widens it once `on` fires.
 export interface PlaySpec { rect: Rect; grow?: { on: On; rect: Rect; text?: string } }
 export interface Features {
   flood?: FloodSpec; weather?: WeatherSpec[]; dawn?: { at: On; ramp?: number }; trains?: TrainSpec[];
@@ -34,7 +30,6 @@ export interface Features {
 }
 export interface Env { water?: number; vision?: number; cycle?: Run['w']['cfg']['cycle']; flood?: number; play?: Rect }
 
-// Shared by usa4 and chn4 so both banks of Wending Dam flood on the same mission clock.
 export const WENDING_FLOOD: FloodSpec = { first: 150, period: 150, dur: 25, warn: 10, rise: 4.5, dmg: 0.08, slow: 0.5 };
 
 export const seen = (r: Run, k: string) => (k.startsWith('flag:') ? r.flags[k.slice(5)] : r.flags[`@${k}`]);
@@ -59,7 +54,6 @@ export function handOver(r: Run, us: Unit[], owner: number) {
 }
 export const shield = (us: Unit[], on = true) => { for (const u of us) u.inv = on; };
 
-// Arc-length helpers for train paths.
 const segs = (path: P[]) => path.slice(1).map((b, i) => Math.hypot(b[0] - path[i][0], b[1] - path[i][1]));
 export const length = (path: P[]) => segs(path).reduce((a, b) => a + b, 0);
 export function along(path: P[], d: number): [number, number, number] {
@@ -89,7 +83,7 @@ function trainStart(r: Run, t: TrainSpec) {
   t.cars.forEach((c, i) => { const [x, z] = along(t.path, -i * (t.gap ?? 7)); const u = r.spawn(c.kind, t.owner, x, z, 1, t.tag); if (c.tag) r.tag(c.tag, u); });
   trainFrame(r, t, 0); r.once(t.keys?.start ?? t.tag, true, () => {});
 }
-// Cars are ordinary units pinned to the rail each sim step; trucks are held still with deployT so the idle→harvest rule cannot pull them off.
+// Trucks: deployT keeps the idle→harvest rule from pulling them off the rail.
 function trainFrame(r: Run, t: TrainSpec, dt: number) {
   const st = `${t.tag}:st`, dk = `${t.tag}:d`; if (r.flags[st] !== 1) return;
   const path = route(r, t), L = length(path), gap = t.gap ?? 7, j = t.branch ? length(t.path.slice(0, t.branch.at + 1)) : 0;
@@ -141,7 +135,6 @@ function caravans(r: Run, c: NonNullable<Features['caravans']>[number]) {
   }
 }
 
-// Every mission step (0.25 s).
 export function featuresTick(r: Run) {
   const F = r.m.features; if (!F) return;
   const s = r.s, w = r.w, from = r.flags['@seq'] ?? 0;
@@ -191,7 +184,6 @@ export function featuresTick(r: Run) {
   if (F.play?.grow) { const g = F.play.grow; r.once('play:grow', when(r, g.on), () => { const [x0, z0, x1, z1] = g.rect; r.w.reveals.push({ team: r.team, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.max(x1 - x0, z1 - z0) / 2, until: 1e9 }); if (g.text) r.say(g.text); }); }
 }
 
-// Every sim step (1/30 s): things that must move smoothly or cannot leak between mission steps.
 export function featuresFrame(r: Run, dt: number) {
   const F = r.m.features; if (!F) return;
   for (const t of F.trains ?? []) trainFrame(r, t, dt);
@@ -212,7 +204,6 @@ export function featuresFrame(r: Run, dt: number) {
 
 export const playRect = (r: Run): Rect | undefined => { const p = r.m.features?.play; if (!p) return undefined; const g = p.grow; return g && when(r, g.on) ? g.rect : p.rect; };
 export const featuresEnv = (r: Run): Env | undefined => (r.m.features ? { water: r.w.terrain.waterLevel, vision: r.w.visionK, cycle: r.w.cfg.cycle, flood: r.flags.flood ?? 0, play: playRect(r) } : undefined);
-// Places that move with the battle: 'beach' = the player's landing slot, 'train' = the lead car of the first train still running.
 export function livePlaces(r: Run): Record<string, P> {
   const out: Record<string, P> = { beach: [r.p.baseX, r.p.baseZ] }, t = r.m.features?.trains?.[0], at = t && trainPos(r, t.tag);
   if (at) out.train = at;

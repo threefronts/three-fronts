@@ -1,7 +1,7 @@
-import type { GameEvent } from '../sim/world';
-import type { UnitKind } from '../sim/config';
-import type { Ctx } from '../ui/ctx';
-import { ALL_LINES, GAME_LINES, SPEAKERS, UNIT_CLASS, type FactionId, type GameEventKey, type Line, type SpeakerId, type VoiceClass } from './story';
+import type { GameEvent } from '../../sim/world';
+import type { UnitKind } from '../../sim/config';
+import type { Ctx } from '../ctx';
+import { ALL_LINES, GAME_LINES, SPEAKERS, UNIT_CLASS, type FactionId, type GameEventKey, type Line, type SpeakerId, type VoiceClass } from '../../campaign/story';
 import './voice.css';
 
 export const LINE = new Map(ALL_LINES.map((l) => [l.id, l]));
@@ -10,11 +10,10 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
 const estimate = (l: Line) => 0.6 + l.text.split(/\s+/).length / (2.5 * (SPEAKERS[l.speaker]?.rate ?? 1));
 
-// Pre-generated takes in public/voice win over speech synthesis; a missing file is checked once per line and remembered.
-const files = new Map<string, Promise<boolean>>();
-const hasFile = (id: string) => {
-  let p = files.get(id);
-  if (!p) files.set(id, (p = fetch(`${import.meta.env.BASE_URL}voice/${id}.mp3`, { method: 'HEAD' }).then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('audio'), () => false)));
+const recordedTakes = new Map<string, Promise<boolean>>();
+const hasRecordedTake = (id: string) => {
+  let p = recordedTakes.get(id);
+  if (!p) recordedTakes.set(id, (p = fetch(`${import.meta.env.BASE_URL}voice/${id}.mp3`, { method: 'HEAD' }).then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('audio'), () => false)));
   return p;
 };
 const FEMALE = /female|samantha|victoria|karen|moira|tessa|fiona|zira|susan|allison|ava|serena|kate|veena|jenny|aria|libby|sonia|natasha/i;
@@ -24,7 +23,6 @@ function voiceFor(id: SpeakerId) {
   const list = pool.length ? pool : vs; return list[hash(id) % list.length];
 }
 
-// One radio channel: priority 3 jumps the queue, interrupt cuts the current line, priority 1 chatter is dropped when busy.
 export class Voice {
   q: { l: Line; sub: boolean }[] = []; cur: Line | null = null; played = new Set<string>(); duck: ((on: boolean) => void) | null = null;
   private stopCur: (() => void) | null = null; private el: HTMLDivElement; private ac: AudioContext | null = null; private hideT = 0;
@@ -51,9 +49,9 @@ export class Voice {
     if (this.cur || !this.q.length) return;
     const { l, sub } = this.q.shift()!; this.cur = l;
     if (sub) this.show(l);
-    this.duck?.(true); this.squelch();
+    this.duck?.(true); this.radioSquelch();
     await this.speak(l);
-    this.squelch(0.6); this.cur = null; this.stopCur = null;
+    this.radioSquelch(0.6); this.cur = null; this.stopCur = null;
     clearTimeout(this.hideT); this.hideT = window.setTimeout(() => this.el.classList.remove('on'), 600);
     if (!this.q.length) this.duck?.(false);
     await sleep(220); this.next();
@@ -66,7 +64,7 @@ export class Voice {
   private async speak(l: Line) {
     const est = estimate(l), vol = +(localStorage.getItem('bf.vol') ?? 0.7);
     let end: Promise<unknown> = sleep(est * 1000);
-    if (await hasFile(l.id)) {
+    if (await hasRecordedTake(l.id)) {
       const a = new Audio(`${import.meta.env.BASE_URL}voice/${l.id}.mp3`); a.volume = Math.min(1, vol * 1.3);
       end = new Promise((r) => { a.onended = a.onerror = r; void a.play().catch(r); }); this.stopCur = () => { a.pause(); a.dispatchEvent(new Event('ended')); };
     } else if (typeof speechSynthesis !== 'undefined' && vol > 0) {
@@ -79,8 +77,7 @@ export class Voice {
     }
     await Promise.race([end, new Promise<void>((r) => { const s = this.stopCur; this.stopCur = () => { s?.(); r(); }; })]);
   }
-  // Radio squelch: a short band-passed noise burst at the start and end of each transmission.
-  private squelch(g = 1) {
+  private radioSquelch(g = 1) {
     try {
       const vol = +(localStorage.getItem('bf.vol') ?? 0.7); if (vol <= 0) return;
       const ac = (this.ac ??= new AudioContext()); if (ac.state !== 'running') { void ac.resume(); return; }
@@ -89,14 +86,13 @@ export class Voice {
       const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gn = ac.createGain();
       src.buffer = b; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 1.4; gn.gain.value = 0.18 * vol * g;
       src.connect(bp).connect(gn).connect(ac.destination); src.start();
-    } catch { /* audio unavailable */ }
+    } catch {}
   }
 }
 
 let shared: Voice | null = null;
 export const voice = () => (shared ??= new Voice());
 
-// ---------- regular game voice ----------
 const POOL = new Map<string, Line[]>();
 for (const l of GAME_LINES) { const k = l.id.split('.').slice(2, 5).join('.'); POOL.set(k, [...(POOL.get(k) ?? []), l]); }
 const GAP: Partial<Record<GameEventKey, number>> = { select: 1.2, move: 1.2, attack: 1.2, underFire: 8, baseUnderAttack: 25, unitLost: 10, powerIncoming: 8, promoted: 10, lowFunds: 60, unitReady: 4, constructionComplete: 3, pointCaptured: 6, pointLost: 6 };

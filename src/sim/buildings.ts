@@ -133,8 +133,8 @@ export function damageBlocks(w: World, b: Building, x: number, y: number, z: num
   if (b.frac < w.cfg.combat.collapseFraction && b.collapseT < 0) b.collapseT = 0;
 }
 
-// Float32 block hp drifts while construction adds hp every tick, hence the 0.5 hp slack.
-export const damaged = (b: Building) => { if (b.aliveCount < b.total) return true; const L = b.level - 0.5; for (let i = 0; i < b.total; i++) if (b.hp[i] < L) return true; return false; };
+const HP_DRIFT_SLACK = 0.5;
+export const damaged = (b: Building) => { if (b.aliveCount < b.total) return true; const L = b.level - HP_DRIFT_SLACK; for (let i = 0; i < b.total; i++) if (b.hp[i] < L) return true; return false; };
 export const needsWork = (b: Building) => !b.dead && (!b.done || damaged(b));
 
 export function repairBlocks(w: World, b: Building, amount: number) {

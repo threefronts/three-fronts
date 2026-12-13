@@ -16,18 +16,16 @@ const to = (t: Terrain, s: Sh, h: H, m = 6) => over(t, s, m, (k, e, x, z) => { t
 const add = (t: Terrain, s: Sh, dh: number, m: number) => over(t, s, m, (k, e) => { t.h[k] += dh * (1 - smooth(0, m, e)); });
 const pave = (t: Terrain, s: Sh, v: number) => over(t, s, 0.01, (k) => { if (t.paved[k] < v) t.paved[k] = v; });
 const rubble = (t: Terrain, s: Sh, v = 0.55) => over(t, s, 6, (k, e) => { t.rubble[k] = Math.max(t.rubble[k], v * (1 - smooth(0, 6, e))); });
-// Paved 0.152 is invisible on temperate ground but keeps the renderer's seeded trees out: open fields with fixed tree clumps.
-const clear = (t: Terrain, s: Sh, clumps: P[], r = 11) => over(t, s, 0.01, (k, _e, x, z) => { if (t.paved[k] >= 0.152) return; const q = (r + jit(x, z) * 0.6) ** 2; if (clumps.every(([cx, cz]) => (x - cx) ** 2 + (z - cz) ** 2 > q)) t.paved[k] = 0.152; });
+const clearTrees = (t: Terrain, s: Sh, clumps: P[], r = 11) => over(t, s, 0.01, (k, _e, x, z) => { if (t.paved[k] >= TREE_FREE_PAVE) return; const q = (r + jit(x, z) * 0.6) ** 2; if (clumps.every(([cx, cz]) => (x - cx) ** 2 + (z - cz) ** 2 > q)) t.paved[k] = TREE_FREE_PAVE; });
 const jit = (x: number, z: number) => Math.sin(x * 0.051 + Math.cos(z * 0.037) * 2) * 5 + Math.sin(z * 0.083 + x * 0.029) * 3;
-// Seed noise only as ±1.8 texture: layout stays fixed and fair, the seed just varies the ground.
-const relief = (t: Terrain, fn: (x: number, z: number, v: number) => number) => { const N = t.n; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] = fn(i, j, clamp((t.h[k] - 11) * 0.12, -1.2, 1.2) * 1.5); } };
+const relief = (t: Terrain, fn: (x: number, z: number, v: number) => number) => { const N = t.n; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] = fn(i, j, clamp((t.h[k] - 11) * 0.12, -SEED_RANGE, SEED_RANGE) * SEED_TEXTURE); } };
 const pol = (c: number, r: number, a: number): P => [c + Math.cos(a) * r, c + Math.sin(a) * r];
 const rnd = ([x, z]: P): P => [Math.round(x), Math.round(z)];
+const SEED_RANGE = 1.2, SEED_TEXTURE = 1.5, TREE_FREE_PAVE = 0.152;
 const H0 = 8, TAU = Math.PI * 2;
 const edge = (S: number, x: number, z: number) => (1 - smooth(0, 10, Math.min(x, z, S - x, S - z))) * 6;
 const ridge = (t: Terrain, a: P, b: P, dh = 2.6) => add(t, L(a, b), dh, 9);
-// Boulders are steep enough to block both nav classes: hard cover and flow breakers, never walls.
-const rocks = (t: Terrain, c: P, n = 6, r = 8) => { add(t, O(c, r), 1.2, 7); for (let i = 0; i < n; i++) { const [x, z] = pol(0, i ? r * (0.6 + 0.4 * (i % 2)) : 0, i * TAU / (n - 1)); add(t, O([c[0] + x, c[1] + z], 1.3), 3.2, 2.4); } };
+const boulders = (t: Terrain, c: P, n = 6, r = 8) => { add(t, O(c, r), 1.2, 7); for (let i = 0; i < n; i++) { const [x, z] = pol(0, i ? r * (0.6 + 0.4 * (i % 2)) : 0, i * TAU / (n - 1)); add(t, O([c[0] + x, c[1] + z], 1.3), 3.2, 2.4); } };
 const pond = (t: Terrain, c: P, r = 5) => to(t, O(c, r), t.waterLevel - 1.2, 7);
 
 const def = (m: MapDef): MapDef => ({
@@ -42,7 +40,7 @@ const def = (m: MapDef): MapDef => ({
 const A6 = Array.from({ length: 6 }, (_, j) => -Math.PI / 2 + j * Math.PI / 3), A4 = [0, 1, 2, 3].map((k) => Math.PI / 4 + k * Math.PI / 2);
 const ruin = (c: P, a: number, pool: Prop[0][] = ['house', 'shop', 'house'], fl = 1): Prop[] => pool.map((ty, i) => { const [x, z] = pol(0, 11, a + i * TAU / pool.length); return [ty, c[0] + x, c[1] + z, fl, i % 2 === 1] as Prop; });
 
-export const MAPS3: MapDef[] = [
+export const SCULPTED_MAPS: MapDef[] = [
   def({ id: 'plain6', name: 'Broken Plain', desc: 'Six bases around a vast open desert plain. Rigs, a power plant and ruined outposts pull every army into the middle.', size: 640, maxPlayers: 6, biome: 'desert',
     slots: [0, 3, 1, 4, 2, 5].map((j) => rnd(pol(320, 240, A6[j]))),
     points: [['plant', 320, 320], ...A6.flatMap((a) => [['rig', ...rnd(pol(320, 82, a + Math.PI / 6))], ['supply', ...rnd(pol(320, 226, a + Math.PI / 6))]] as [PointKind, number, number][])],
@@ -51,7 +49,7 @@ export const MAPS3: MapDef[] = [
       for (const a of A6) {
         const b = a + Math.PI / 6;
         ridge(t, pol(320, 172, a - 0.11), pol(320, 172, a + 0.11));
-        for (const s of [-1, 1]) { rocks(t, pol(320, 138, a + s * 0.21)); ridge(t, pol(320, 128, b + s * 0.14), pol(320, 150, b + s * 0.2), 2); }
+        for (const s of [-1, 1]) { boulders(t, pol(320, 138, a + s * 0.21)); ridge(t, pol(320, 128, b + s * 0.14), pol(320, 150, b + s * 0.2), 2); }
         pond(t, pol(320, 176, b)); rubble(t, O(pol(320, 112, b), 12));
       }
       rubble(t, O([320, 320], 26), 0.35);
@@ -67,7 +65,7 @@ export const MAPS3: MapDef[] = [
         const g = (p: P) => H0 - 2 + 2 * smooth(60, 140, Math.hypot(p[0] - 280, p[1] - 280));
         to(t, L(pol(280, 56, a), pol(280, 146, a), 7), (x, z) => g([x, z]), 5);
         ridge(t, pol(280, 168, a - 0.13), pol(280, 168, a + 0.13));
-        for (const s of [-1, 1]) rocks(t, pol(280, 182, a + s * 0.32));
+        for (const s of [-1, 1]) boulders(t, pol(280, 182, a + s * 0.32));
         rubble(t, O(pol(280, 232, a + Math.PI / 4), 14));
       }
       rubble(t, O([280, 280], 24), 0.3);
@@ -79,10 +77,10 @@ export const MAPS3: MapDef[] = [
     points: [['rig', 224, 224], ['rig', 146, 224], ['rig', 302, 224], ['supply', 62, 224], ['supply', 386, 224]],
     sculpt(t) {
       relief(t, (x, z, v) => { const dx = Math.abs(x - 224), dz = Math.abs(z - 224), f = smooth(100, 140, dx); return H0 + v + f * (1.8 + 1.6 * Math.sin(dz * 0.11) * Math.cos(dx * 0.17)) + edge(448, x, z); });
-      for (const z of [166, 282]) { ridge(t, [162, z], [200, z]); ridge(t, [248, z], [286, z]); rocks(t, [224, z], 5, 7); }
-      for (const [x, z] of [[120, 150], [328, 150], [120, 298], [328, 298]] as P[]) rocks(t, [x, z], 5, 7);
+      for (const z of [166, 282]) { ridge(t, [162, z], [200, z]); ridge(t, [248, z], [286, z]); boulders(t, [224, z], 5, 7); }
+      for (const [x, z] of [[120, 150], [328, 150], [120, 298], [328, 298]] as P[]) boulders(t, [x, z], 5, 7);
       rubble(t, O([224, 224], 30), 0.3);
-      clear(t, R(118, 16, 330, 432), [[174, 129], [274, 129], [174, 319], [274, 319], [129, 184], [319, 184], [129, 264], [319, 264]]);
+      clearTrees(t, R(118, 16, 330, 432), [[174, 129], [274, 129], [174, 319], [274, 319], [129, 184], [319, 184], [129, 264], [319, 264]]);
     },
     props: [['hall', 224, 194, 2], ['hall', 224, 254, 2], ...([[184, 196], [264, 252], [184, 252], [264, 196]] as P[]).map(([x, z]) => ['house', x, z, 1] as Prop),
       ...([[84, 196], [364, 252], [84, 252], [364, 196]] as P[]).map(([x, z]) => ['house', x, z] as Prop)] }),
@@ -93,10 +91,10 @@ export const MAPS3: MapDef[] = [
     sculpt(t) {
       relief(t, (x, z, v) => H0 + v + edge(512, x, z));
       for (const [a, b, f] of [[[256, -20], [256, 140], 70], [[256, 372], [256, 532], 442]] as [P, P, number][]) { to(t, L(a, b, 7), t.waterLevel - 1.2, 7); to(t, O([256, f], 14), t.waterLevel + 0.6, 16); }
-      for (const s of [-1, 1]) for (const q of [-1, 1]) { ridge(t, [256 + s * 58, 256 + q * 34], [256 + s * 58, 256 + q * 78]); rocks(t, [256 + s * 110, 256 + q * 70]); }
+      for (const s of [-1, 1]) for (const q of [-1, 1]) { ridge(t, [256 + s * 58, 256 + q * 34], [256 + s * 58, 256 + q * 78]); boulders(t, [256 + s * 110, 256 + q * 70]); }
       pave(t, L([206, 256], [306, 256], 2.6), 0.42); pave(t, L([256, 206], [256, 306], 2.6), 0.42); pave(t, O([256, 256], 13), 0.42); rubble(t, O([256, 256], 44), 0.35);
       for (const s of [[72, 96], [440, 416], [72, 416], [440, 96]] as P[]) { pave(t, L(s, [s[0] < 256 ? 206 : 306, 256], 1.4), 0.3); pave(t, L(s, [s[0] < 256 ? 204 : 308, s[1] < 256 ? 60 : 452], 1.4), 0.3); }
-      clear(t, R(0, 0, 512, 512), [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => ([[226, 24], [228, 122], [186, 150], [104, 196], [130, 250]] as P[]).map(([x, z]) => [a ? 512 - x : x, b ? 512 - z : z] as P)), 12);
+      clearTrees(t, R(0, 0, 512, 512), [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => ([[226, 24], [228, 122], [186, 150], [104, 196], [130, 250]] as P[]).map(([x, z]) => [a ? 512 - x : x, b ? 512 - z : z] as P)), 12);
     },
     props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20, 256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
 ];

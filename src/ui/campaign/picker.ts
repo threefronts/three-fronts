@@ -1,9 +1,8 @@
-import { getFaction } from '../sim/factions';
-import { pickOf } from './fromDesign';
-import { campCtx, setPick } from './progress';
+import { getFaction } from '../../sim/factions';
+import { pickOf } from '../../campaign/fromDesign';
+import { campCtx, setPick } from '../../campaign/progress';
 
 const FACTIONS = ['aegis', 'dominion', 'militia'];
-// Shown before a pickFaction mission launches; the choice is stored as the carry-over flag `pick:<faction>`.
 export function pickFaction(id: string): Promise<string | null> {
   const cur = pickOf(campCtx(id)), el = document.createElement('div');
   el.id = 'mend';

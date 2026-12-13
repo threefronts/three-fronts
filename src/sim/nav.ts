@@ -39,12 +39,10 @@ export class NavGrid {
     this.blocked = [new Uint8Array(nc * nc), new Uint8Array(nc * nc)]; this.slope = new Float32Array(nc * nc);
     this.bld = new Int32Array(nc * nc).fill(-1); this.top = new Float32Array(nc * nc).fill(-1e9);
   }
-
-  // Cells whose bld changed outside a terrain edit; rebuild() only revisits cells near changed vertices or these.
-  private cellRect = [0, 0, 1e9, 1e9]; private wl = NaN;
-  touch(k: number) { const i = k % this.nc, j = (k / this.nc) | 0, r = this.cellRect; r[0] = Math.min(r[0], i); r[1] = Math.min(r[1], j); r[2] = Math.max(r[2], i); r[3] = Math.max(r[3], j); }
+  private bldDirtyRect = [0, 0, 1e9, 1e9]; private wl = NaN;
+  touch(k: number) { const i = k % this.nc, j = (k / this.nc) | 0, r = this.bldDirtyRect; r[0] = Math.min(r[0], i); r[1] = Math.min(r[1], j); r[2] = Math.max(r[2], i); r[3] = Math.max(r[3], j); }
   rebuild() {
-    const t = this.terrain, NC = this.nc, tr = t.navRect, cr = this.cellRect, full = t.waterLevel !== this.wl;
+    const t = this.terrain, NC = this.nc, tr = t.navRect, cr = this.bldDirtyRect, full = t.waterLevel !== this.wl;
     const i0 = full ? 0 : Math.max(0, Math.min(Math.floor((tr[0] - 3) / CELL) - 1, cr[0])), j0 = full ? 0 : Math.max(0, Math.min(Math.floor((tr[1] - 3) / CELL) - 1, cr[1]));
     const i1 = full ? NC - 1 : Math.min(NC - 1, Math.max(Math.ceil((tr[2] + 1) / CELL) + 1, cr[2])), j1 = full ? NC - 1 : Math.min(NC - 1, Math.max(Math.ceil((tr[3] + 1) / CELL) + 1, cr[3]));
     tr[0] = tr[1] = cr[0] = cr[1] = Infinity; tr[2] = tr[3] = cr[2] = cr[3] = -Infinity; this.wl = t.waterLevel;
@@ -102,9 +100,7 @@ export class NavGrid {
     this.cache.set(key, f);
     return f;
   }
-
-  // Dial's bucket queue: every edge costs >= 1, so cells sharing a unit-wide bucket cannot relax each other and pop order inside a
-  // bucket is irrelevant; settled values are bit-identical to the binary heap. Relies on rebuild() blocking the border ring.
+  // Bucket queue is exact (every edge costs >= 1), so pop order within a bucket is irrelevant; relies on rebuild() blocking the border ring.
   private bHead = new Int32Array(16); private bNext = new Int32Array(0); private bVal = new Int32Array(0); private done = new Uint32Array(0); private stamp = 0;
   private dial(dist: Float32Array, bl: Uint8Array, g: number): boolean {
     const NC = this.nc, N = NC * NC, sl = this.slope, head = this.bHead.fill(-1), M = 15;

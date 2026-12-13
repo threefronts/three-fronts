@@ -4,7 +4,6 @@ import type { Stage } from '../render/stage';
 
 const HOT_TTL = 12;
 
-// Cinematic camera: drifts toward recent combat, otherwise toward a random living base. Everything is eased, so it never snaps.
 export class Director {
   private goal = new THREE.Vector3(); private hot: { x: number; z: number; t: number }[] = []; private left = 0;
   constructor(private stage: Stage) {}

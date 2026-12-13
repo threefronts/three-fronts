@@ -4,10 +4,10 @@ import { getFaction } from '../sim/factions';
 import { checkPlacement } from '../sim/placement';
 import { Building, type CapturePoint, type Unit } from '../sim/entities';
 import { World, type PlayerSpec, type Ticker } from '../sim/world';
-import { dayNightCycle, type DayMode } from '../ui/settings';
+import { dayNightCycle, type DayMode } from '../sim/daycycle';
 import type { Allow } from './allow';
 import { applyDifficulty, diffOf, NORMAL, type CampCtx } from './difficulty';
-import { blow } from './maps';
+import { blow } from './handMaps';
 import { MISSIONS } from './missions';
 import { featuresEnv, featuresFrame, featuresTick, livePlaces, type Env, type Features } from './features';
 import { designDefs } from './fromDesign';
@@ -39,7 +39,6 @@ export interface MissionInfo {
   result?: 'won' | 'lost'; reason?: string; allow?: Allow;
   trig?: [number, string][]; flags?: Record<string, number>; earned?: string[]; camp?: CampCtx; env?: Env; places?: Record<string, P>;
 }
-// Everything a running mission knows lives here as plain JSON so a save game can store and restore it.
 export interface RunState {
   st: Status[]; rev: number[]; mem: number[]; flags: Record<string, number>; tags: Record<string, number[]>;
   banners: { text: string; t: number }[]; cam: { x: number; z: number; t: number } | null; alert: number; acc: number;
@@ -79,7 +78,6 @@ export class Run implements Ticker {
   }
   get camp() { return this.s.camp; }
   get fx() { return this.s.camp.fx; }
-  // Deadlines of timed()/within() stretch with difficulty and side-mission carry-over.
   lim(secs: number) { return secs * diffOf(this.camp.diff).timerSlack + (this.fx.timerSlack ?? 0); }
   fire(k: string) {
     const s = this.s; s.trig.push([++s.seq, k]); if (s.trig.length > 40) s.trig.shift();
@@ -105,7 +103,7 @@ export class Run implements Ticker {
     if ((s.acc += dt) < STEP) return;
     this.dt = s.acc; s.acc = 0; this.index();
     if (this.p.heroLost > s.hl) { s.hl = this.p.heroLost; this.fire('event:heroLost'); }
-    this.sleep(); effectsTick(this); featuresTick(this); this.m.tick?.(this); this.patrol(); this.stealth(); this.reveal(); this.eval();
+    this.applyWakeTimers(); effectsTick(this); featuresTick(this); this.m.tick?.(this); this.patrol(); this.detect(); this.reveal(); this.evaluate();
     if (w.winner === -2) {
       const fail = this.goals.findIndex((g, i) => g.tier === 'primary' && s.st[i] === 'failed'), lose = this.m.lose?.(this);
       if (this.p.defeated) s.reason = 'Your headquarters was destroyed.';
@@ -116,11 +114,10 @@ export class Run implements Ticker {
     }
     if (w.winner === -2) return;
     s.won = w.winner === this.team; s.over = true;
-    this.eval(); this.fire(s.won ? 'win' : 'lose'); this.say(s.won ? 'Mission complete.' : 'Mission failed.');
+    this.evaluate(); this.fire(s.won ? 'win' : 'lose'); this.say(s.won ? 'Mission complete.' : 'Mission failed.');
   }
 
-  // An AI side with `wake` stays dormant (think timer held back, savings capped) until then or until r.wake(pid) is called.
-  private sleep() {
+  private applyWakeTimers() {
     this.m.others.forEach((o, i) => {
       const k = `wake${i + 1}`; if (!o.wake || this.flags[k]) return;
       const ai = this.w.ais.find((a) => (a as { pid?: number }).pid === i + 1 && 'acc' in a) as { acc: number } | undefined; if (!ai) return;
@@ -141,7 +138,7 @@ export class Run implements Ticker {
       if (!first && g.hint) this.say(g.hint);
     });
   }
-  private eval() {
+  private evaluate() {
     this.goals.forEach((g, i) => {
       if (this.s.st[i] !== 'active' || !this.visible(i)) return;
       this.i = i; const st = g.test(this); if (!st || st === 'active') return;
@@ -157,8 +154,7 @@ export class Run implements Ticker {
       if (us.every((u) => Math.hypot(u.x - x, u.z - z) < 10 || u.order.type === 'idle')) { this.flags[k] = ((this.flags[k] ?? 0) + 1) % route.length; this.w.orderMove(us, ...route[this.flags[k]]); }
     }
   }
-  // Detection: patrol units see a forward cone, towers sweep a searchlight; being seen fills the alert meter, at 100 the alarm trips.
-  private stealth() {
+  private detect() {
     const st = this.m.stealth; if (!st || this.flags.alarm || (st.active && !st.active(this))) { if (st && !this.flags.alarm) this.s.alert = Math.max(0, this.s.alert - 10 * this.dt); return; }
     const mine = this.units().filter((u) => !u.garrison), cone = st.cone * Math.PI / 360, sweep = this.w.time * 0.7;
     let seen = 0;
@@ -231,7 +227,6 @@ export class Run implements Ticker {
   unmark(at?: P) { this.w.markers = this.w.markers.filter((m) => m.id < MARK || (at && Math.hypot(m.x - at[0], m.z - at[1]) > 1)); }
   blow(x: number, z: number, r: number) { blow(this.w.terrain, x, z, r); this.w.nav.rebuild(); }
   remove(us: Unit[]) { for (const u of us) u.alive = false; }
-  // Demolition charges: a team member standing at a target building for `secs` brings it down.
   charges(target: string, team: string, secs = 6) {
     const us = this.live(team) as Unit[];
     for (const b of this.live(target) as Building[]) {
@@ -244,11 +239,10 @@ export class Run implements Ticker {
 }
 
 const dead = (r: Run, tag: string) => r.total(tag) - r.live(tag).length;
-const done = (ok: boolean): Status | undefined => (ok ? 'done' : undefined);
-// guard: a must-not-happen goal (protect, never-alarm) that counts as met while still active.
+export const done = (ok: boolean): Status | undefined => (ok ? 'done' : undefined);
+export const centerOf = (us: Unit[], fallback: P): P => (us.length ? [us.reduce((s, u) => s + u.x, 0) / us.length, us.reduce((s, u) => s + u.z, 0) / us.length] : fallback);
 export type Pred = { test: Test; prog?: (r: Run) => string; guard?: boolean };
 
-// Objective predicates: each returns the test (+ progress text) half of a Goal; per-goal memory is r.mem, time since reveal is w.time - r.t0.
 export const built = (type: BuildingType, n = 1): Pred => ({ test: (r) => done(r.count(type) >= n), prog: (r) => `${Math.min(n, r.count(type))}/${n}` });
 export const builtAll = (types: BuildingType[]): Pred => ({ test: (r) => done(types.every((t) => r.count(t) > 0)), prog: (r) => `${types.filter((t) => r.count(t) > 0).length}/${types.length}` });
 export const army = (n: number, kinds?: UnitKind[]): Pred => {
@@ -297,12 +291,12 @@ export const allyStands = (): Pred => ({ test: (r) => (r.w.players.some((p) => p
 export const researched = (id?: string): Pred => ({ test: (r) => done(id ? r.p.upgrades.has(id) : r.p.upgrades.size > 0) });
 export const hasUpgrade = (cfg: Balance, id: string) => !!(cfg.upgrades as Record<string, unknown>)[id];
 
-// Allied AIs keep their authored level; only hostile ones follow the difficulty table.
+const aiDifficultyFor = (o: Side, ai: Difficulty, D: ReturnType<typeof diffOf>) => ((o.team ?? 1) === 0 ? ai : D.ai[ai]);
 export function missionSetup(id: string, camp: CampCtx = NORMAL): { specs: PlayerSpec[]; ai: { pid: number; diff: Difficulty }[] } {
   const m = spec(getMission(id)!, camp), D = diffOf(camp.diff);
   return {
     specs: [{ name: 'You', human: true, team: 0, faction: m.faction, sub: m.sub, slot: m.slot ?? 0 }, ...m.others.map((o, i) => ({ name: o.name, human: false, team: o.team ?? 1, faction: o.faction, sub: o.sub ?? getFaction(o.faction).subs[0].id, slot: o.slot ?? i + 1 }))],
-    ai: m.others.flatMap((o, i) => (o.ai ? [{ pid: i + 1, diff: (o.team ?? 1) === 0 ? o.ai : D.ai[o.ai] }] : [])),
+    ai: m.others.flatMap((o, i) => (o.ai ? [{ pid: i + 1, diff: aiDifficultyFor(o, o.ai, D) }] : [])),
   };
 }
 

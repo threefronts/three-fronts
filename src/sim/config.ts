@@ -11,7 +11,6 @@ export const BUILD_GROUPS: { id: 'prod' | 'econ' | 'def'; title: string; types: 
   { id: 'def', title: 'Defenses', types: [...DEFENSES, 'flak', 'emplacement', 'tunnel'] },
 ];
 export const BUILDABLE: BuildingType[] = BUILD_GROUPS.flatMap((g) => g.types);
-// Classic (campaign) roster: every faction shares these, plus its own defense and tunnel rule.
 export const CLASSIC: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
 export const FACTION_ONLY: Partial<Record<BuildingType, string>> = { tunnel: 'militia' };
 export const PACKABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'market'];
@@ -30,7 +29,6 @@ export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['hord
 const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc', 'ironside', 'hunter', 'vbied'];
 const each = (ks: UnitKind[], m: UnitMods) => Object.fromEntries(ks.map((k) => [k, m])) as FactionMods['units'];
 export interface UpgradeDef { name: string; desc: string; cost: number; time: number; building: BuildingType; icon: string; requires?: string; faction?: string; mods: FactionMods; hosts?: Partial<Record<string, BuildingType>> }
-// Factions without the default research building study the upgrade elsewhere (skirmish palettes swap some buildings).
 export const upgradeHost = (u: UpgradeDef, faction: string, classic = false): BuildingType => (classic ? u.building : u.hosts?.[faction] ?? u.building);
 export function upgradeLock(cfg: Balance, id: string, faction: string, ups: { has(id: string): boolean }, has: (t: BuildingType) => boolean, name: (t: string) => string = (t) => t, classic = false): string {
   const u = cfg.upgrades[id]; if (!u || (u.faction && u.faction !== faction)) return 'Unavailable';
@@ -191,3 +189,7 @@ export const cloneBalance = (): Balance => structuredClone(DEFAULT_BALANCE);
 export const B = 2;
 export const FH = 2.2;
 export const GRAV = 20;
+
+const PRICE_STEP = 5;
+export const discountedCost = (cfg: Balance, cost: number, kind: UnitKind, heroLost: boolean, moraleMult: number) =>
+  isHero(kind) && heroLost ? Math.round(cost * cfg.hero.rebuildCost) : moraleMult !== 1 ? Math.round(cost * moraleMult / PRICE_STEP) * PRICE_STEP : cost;

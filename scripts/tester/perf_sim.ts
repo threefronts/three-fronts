@@ -37,7 +37,7 @@ let world: World | null = null;
 wrap(World.prototype, 'stepVision', 'vision'); wrap(World.prototype, 'stepPoints', 'points'); wrap(World.prototype, 'economy', 'economy');
 wrap(AIPlayer.prototype, 'update', 'ai'); wrap(NavGrid.prototype, 'field', 'nav.field'); wrap(NavGrid.prototype, 'rebuild', 'nav.rebuild');
 
-await import('../../src/sim/worker');
+await import('../../src/host/worker');
 const send = (c: any) => g.onmessage({ data: c });
 const DT = 1000 / 30;
 

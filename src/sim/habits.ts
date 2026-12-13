@@ -1,5 +1,3 @@
-// Faction habits: the rules (not just numbers) that give each faction its own playstyle. Skirmish only;
-// campaign missions keep the classic shared rules their objectives were written for.
 import { B, PACKABLE, isHero, isInf, type BuildingType } from './config';
 import { Building, Unit, newOrder } from './entities';
 import { buildRequires, paletteOf } from './factions';
@@ -12,8 +10,6 @@ export type BoltKind = keyof typeof BOLT;
 export interface Zone { kind: 'storm' | 'flare'; team: number; owner: number; x: number; z: number; r: number; until: number }
 
 export const habit = (w: World, pid: number, faction: string) => w.skirmish && w.players[pid]?.faction === faction;
-
-// ---- United States: nobody left behind ----
 
 export const painted = (w: World, t: Unit | Building, team: number) => t.paintT > w.time && t.paintTeam === team;
 
@@ -41,7 +37,6 @@ export function orderRecover(w: World, us: Unit[], wreckId: number) {
   }
 }
 
-// Builder step for a 'recover' order: drive to the wreck, pay once, then work it back to life.
 export function stepRecover(w: World, u: Unit, dt: number): [number, number] | null {
   const wreck = u.order.target as Unit | null;
   if (!wreck || wreck.alive || !w.wrecks.includes(wreck) || !recoverable(w, wreck)) { u.order.type = 'idle'; u.order.target = null; return null; }
@@ -93,8 +88,6 @@ function salvage(w: World, b: Building, dt: number) {
   w.emit({ t: 'cash', x: best.x, z: best.z, v, owner: b.owner }); w.emit({ t: 'salvaged', x: best.x, z: best.z, owner: b.owner, k: best.kind });
 }
 
-// ---- China: the collective holds the ground ----
-
 export const dugIn = (w: World, u: Unit) => u.stillT >= w.cfg.fx.dig.time;
 export const surging = (w: World, pid: number) => (w.players[pid]?.surgeT ?? 0) > 0;
 
@@ -137,8 +130,6 @@ function stepMorale(w: World, dt: number) {
   }
 }
 
-// ---- Middle East Coalition: improvise and move ----
-
 export const boltable = (w: World, u: Unit) => u.alive && !isInf(u.kind) && u.kind !== 'builder' && u.kind !== 'truck' && u.kind !== 'convoy' && !u.garrison && habit(w, u.owner, 'militia');
 export const boltCost = (w: World, k: BoltKind) => w.cfg.fx.bolts[k];
 
@@ -162,14 +153,13 @@ export function packBuilding(w: World, pid: number, bid: number): Unit | null {
   if (!b || b.owner !== pid || !canPack(w, b)) return null;
   for (const q of b.queue) p.money += q.paid ?? w.unitCost(pid, q.kind);
   b.queue = []; w.cancelResearch(pid, bid);
-  removeBuilding(w, b);
+  driveAway(w, b);
   const u = w.spawnUnit('convoy', pid, b.cx, b.cz); u.packed = b.type;
   w.emit({ t: 'pack', x: b.cx, z: b.cz, owner: pid, k: b.type });
   return u;
 }
 
-// Silent removal (no rubble, scrap, loss tally): the building drove away.
-function removeBuilding(w: World, b: Building) {
+function driveAway(w: World, b: Building) {
   b.alive.fill(0); b.hp.fill(0); b.aliveCount = 0; b.collapsed = true; b.packed = true; b.forted = true; b.dirty = true;
   const NC = w.nav.nc;
   for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const c = (b.gz / CELL + j) * NC + b.gx / CELL + i; w.nav.top[c] = -1e9; w.nav.bld[c] = -1; w.nav.touch(c); }
@@ -230,14 +220,10 @@ function stepScrap(w: World, step: number, mec: boolean[]) {
   }
 }
 
-// ---- storms ----
-
 export function stormMult(w: World, u: Unit, k: 'vision' | 'range') {
   for (const z of w.zones) if (z.kind === 'storm' && z.until > w.time && z.team !== u.team && Math.hypot(u.x - z.x, u.z - z.z) <= z.r) return w.cfg.powers.storm[k];
   return 1;
 }
-
-// ---- hooks & step ----
 
 export function onUnitKilled(w: World, u: Unit, by: number) {
   const cost = w.def(u.owner, u.kind).cost, v = w.players[u.owner], M = w.cfg.fx.morale;

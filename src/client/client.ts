@@ -2,14 +2,13 @@ import { B } from '../sim/config';
 import { Terrain } from '../sim/terrain';
 import { CELL } from '../sim/nav';
 import type { Marker } from '../sim/entities';
-import { BTYPES, BI_STRIDE, KINDS, PT_STRIDE, P_STRIDE, U_STRIDE, UF, W_STRIDE, WEAPONS, type AiInfo, type Cmd, type InitReply, type PlayerSetup, type PlayerInfo, type Reply, type Snap, type StaticBuilding } from './protocol';
+import { BTYPES, BI_STRIDE, KINDS, PT_STRIDE, P_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_STRIDE, UF, W_STRIDE, WEAPONS, type AiInfo, type Cmd, type InitReply, type PlayerSetup, type PlayerInfo, type Reply, type Snap, type StaticBuilding } from '../host/protocol';
 import type { GameEvent } from '../sim/world';
 import type { MissionInfo } from '../campaign/mission';
 import type { Balance, UnitKind } from '../sim/config';
 import type { PlaceEnv } from '../sim/placement';
 
 export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: number; x: number; z: number; y: number; heading: number; turret: number; hp: number; maxHp: number; garrison: number; flash: number; target: number; seen: number; rank: number; idle: boolean; deploy: number; horde: boolean; frenzy: boolean; stealth: boolean; heal: boolean; painted: boolean; dug: boolean; cover: boolean; flags: number; packed: string | null }
-// rec: recovery progress 0..1 while its owner can still recover it, else -1.
 export interface ViewWreck { id: number; kind: UnitKind; owner: number; x: number; z: number; y: number; heading: number; t: number; rec: number; scrap: number }
 export interface ViewBuilding {
   id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number; yaw: number;
@@ -22,7 +21,7 @@ interface Frame { at: number; map: Map<number, number>; units: Float32Array }
 const lerpAng = (a: number, b: number, t: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 
 export class SimClient {
-  worker = new Worker(new URL('../sim/worker.ts', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('../host/worker.ts', import.meta.url), { type: 'module' });
   terrain = new Terrain(64); terrainTex!: Float32Array; terrainVersion = 0; size = 256; nc = 128; biome = 'temperate'; mapName = ''; seed = 0; matchId = '';
   units: ViewUnit[] = []; unitById = new Map<number, ViewUnit>(); wrecks: ViewWreck[] = [];
   setup: PlayerSetup[] = [];
@@ -46,7 +45,6 @@ export class SimClient {
   save(): Promise<Uint8Array> { this.send({ c: 'save' }); return new Promise((r, j) => this.saves.push([r, j])); }
   load(data: Uint8Array) { this.worker.postMessage({ c: 'load', data } satisfies Cmd, [data.buffer]); }
 
-  // terrainDirty: vertex rect [x0, z0, x1, z1] changed since the renderer last uploaded (it resets it).
   terrainDirty = [0, 0, 1e9, 1e9];
   private unpackTerrain(rgba: Float32Array, r?: number[]) {
     const t = this.terrain, N = t.n, [x0, z0, W, H] = r ?? [0, 0, N, N], tex = r ? this.terrainTex : (this.terrainTex = rgba);
@@ -148,7 +146,7 @@ export class SimClient {
       const ax = ao === undefined ? bu[bo + 3] : au[ao + 3], az = ao === undefined ? bu[bo + 4] : au[ao + 4], ay = ao === undefined ? bu[bo + 5] : au[ao + 5];
       u.x = ax + (bu[bo + 3] - ax) * k; u.z = az + (bu[bo + 4] - az) * k; u.y = ay + (bu[bo + 5] - ay) * k;
       u.heading = ao === undefined ? bu[bo + 6] : lerpAng(au[ao + 6], bu[bo + 6], k); u.turret = ao === undefined ? bu[bo + 7] : lerpAng(au[ao + 7], bu[bo + 7], k);
-      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; const f = u.flags = bu[bo + 16]; u.horde = (f & UF.horde) > 0; u.frenzy = (f & UF.frenzy) > 0; u.stealth = (f & UF.stealth) > 0; u.heal = (f & UF.heal) > 0; u.painted = (f & UF.painted) > 0; u.dug = (f & UF.dug) > 0; u.cover = (f & UF.cover) > 0; u.packed = bu[bo + 17] >= 0 ? BTYPES[bu[bo + 17]] : null; u.seen = seen;
+      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; const f = u.flags = bu[bo + U_FLAGS_SLOT]; u.horde = (f & UF.horde) > 0; u.frenzy = (f & UF.frenzy) > 0; u.stealth = (f & UF.stealth) > 0; u.heal = (f & UF.heal) > 0; u.painted = (f & UF.painted) > 0; u.dug = (f & UF.dug) > 0; u.cover = (f & UF.cover) > 0; u.packed = bu[bo + U_AUX_SLOT] >= 0 ? BTYPES[bu[bo + U_AUX_SLOT]] : null; u.seen = seen;
       u.team = this.players[u.owner]?.team ?? 0; next.push(u);
     }
     for (const [id, u] of this.unitById) if (u.seen !== seen) this.unitById.delete(id);

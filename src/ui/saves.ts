@@ -104,7 +104,6 @@ export async function openSlots(mode: Mode, onClose?: () => void) {
   await draw();
 }
 
-// Campaign briefing: offer to continue an operation that has a save.
 export async function continueButton(host: HTMLElement, mission: string) {
   const s = (await listSlots().catch(() => [] as Slot[])).find((x) => x.mission === mission); if (!s || !host.isConnected) return;
   const b = document.createElement('button'); b.className = 'ghost'; b.textContent = `CONTINUE SAVED GAME · ${fmt(s.t)}`; b.title = s.name; b.onclick = () => loadGame(s.id);

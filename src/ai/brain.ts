@@ -20,7 +20,6 @@ const PLANS: Record<Difficulty, Step[]> = {
   hard: [{ t: 'barracks', army: 0 }, { t: 'supplycenter', army: 0 }, { t: 'factory', army: 3 }, { t: 'tunnel', army: 4, at: 'front' }, { t: 'dropzone', army: 5 }, { t: 'supplycenter', army: 6, at: 'depot' }, { t: 'market', army: 6 }, { t: 'helipad', army: 8 }, { t: 'tunnel', army: 9, at: 'front' }, { t: 'turret', army: 9 }, { t: 'barracks', army: 10, at: 'expand' }, { t: 'techlab', army: 10 }, { t: 'turret', army: 10, at: 'outpost' }, { t: 'flak', army: 11, air: true }, { t: 'radar', army: 12 }, { t: 'market', army: 12 }, { t: 'supplycenter', army: 12, at: 'depot' }, { t: 'factory', army: 13, at: 'expand' }, { t: 'emplacement', army: 14 }, { t: 'tunnel', army: 14, at: 'front' }, { t: 'turret', army: 16, at: 'outpost' }, { t: 'supplycenter', army: 18, at: 'depot' }, { t: 'turret', army: 24 }],
 };
 
-// Extra steps that lean into each faction's habits (skipped where the palette lacks the building, e.g. campaign).
 const HABIT_PLAN: Record<string, Step[]> = {
   aegis: [{ t: 'uplink', army: 7 }, { t: 'recoverybay', army: 9 }],
   dominion: [{ t: 'speaker', army: 6 }, { t: 'farm', army: 7 }, { t: 'speaker', army: 12, at: 'outpost' }, { t: 'farm', army: 15 }],
@@ -88,7 +87,6 @@ export class AIPlayer implements Ticker {
 
   private local(t: BuildingType) { return localBuilding(this.me.faction, t, !this.w.skirmish); }
 
-  // Faction habits: USA recovers wrecks, China forts rubble, MEC bolts scrap onto its vehicles.
   private habits(all: Unit[]) {
     const w = this.w, me = this.me, hq = w.buildings.find((b) => b.owner === this.pid && b.type === 'hq' && !b.dead); if (!hq) return;
     const idle = all.filter((u) => u.kind === 'builder' && u.order.type === 'idle'), home = { x: hq.cx, z: hq.cz };
@@ -496,7 +494,7 @@ export class AIPlayer implements Ticker {
       if (ph && tun) { this.tasks.set(ph.id, { type: 'garrison', b: tun }); w.orderGarrison([ph], tun); }
       this.go(S.filter((u) => u.kind !== 'heli' && !(u === ph && tun)), stage.x, stage.z, true);
       for (const u of S.filter((u) => u.kind === 'heli')) this.go([u], me.baseX, me.baseZ, false);
-      this.load(S, stage);
+      this.loadCarriers(S, stage);
       if (!ok) { board.ready.delete(this.pid); return; }
       if (!board.ready.has(this.pid)) { board.ready.set(this.pid, w.time); if (def.powers && w.canPower(this.pid, 'reveal')) w.usePower(this.pid, 'reveal', target.x, target.z); if (def.powers && w.canPower(this.pid, 'storm')) w.usePower(this.pid, 'storm', target.x, target.z); }
       if (def.coordinates) {
@@ -526,8 +524,7 @@ export class AIPlayer implements Ticker {
     for (const m of docs) { const f = main.filter((u) => isInf(u.kind)).sort((a, b) => dist(a, m) - dist(b, m))[0] ?? main[0]; if (f) this.go([m], f.x, f.z, false); }
   }
 
-  // While staging, carriers parked at the rally fill up with nearby infantry; at launch they drop them short of the objective.
-  private load(S: Unit[], at: { x: number; z: number }) {
+  private loadCarriers(S: Unit[], at: { x: number; z: number }) {
     if (this.diff === 'easy') return;
     const w = this.w, cap = w.cfg.transport.capacity;
     for (const v of S.filter((u) => u.kind === 'apc' && !u.garrison && u.riders.length < cap && dist(u, at) < 25)) {

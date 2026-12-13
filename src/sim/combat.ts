@@ -50,20 +50,19 @@ export function targetDist(u: Unit, t: Target) {
   return isBuilding(t) ? Math.max(0.5, d - t.radius * 0.6) : d;
 }
 
-// Buildings never move: bucket them by centre (rebuilt when the list changes) so range queries skip the far city; returns list order.
-type BGrid = { list: Building[]; n: number; last: Building | undefined; gn: number; ext: number; cells: number[][] };
-const BG = 24, grids = new WeakMap<World, BGrid>(), idx: number[] = [];
-function nearB(w: World, x: number, z: number, r: number, out: Building[]) {
-  const bs = w.buildings; let g = grids.get(w); out.length = 0;
+type BuildingGrid = { list: Building[]; n: number; last: Building | undefined; gn: number; ext: number; cells: number[][] };
+const BUCKET = 24, buildingGrids = new WeakMap<World, BuildingGrid>(), bucketIdx: number[] = [];
+function buildingsNear(w: World, x: number, z: number, r: number, out: Building[]) {
+  const bs = w.buildings; let g = buildingGrids.get(w); out.length = 0;
   if (!g || g.list !== bs || g.n !== bs.length || g.last !== bs[bs.length - 1]) {
-    const gn = Math.ceil(w.size / BG) + 1, cells: number[][] = Array.from({ length: gn * gn }, () => []); let ext = 0;
-    bs.forEach((b, i) => { cells[clamp((b.cz / BG) | 0, 0, gn - 1) * gn + clamp((b.cx / BG) | 0, 0, gn - 1)].push(i); ext = Math.max(ext, (b.w + b.d) * B / 2); });
-    grids.set(w, (g = { list: bs, n: bs.length, last: bs[bs.length - 1], gn, ext, cells }));
+    const gn = Math.ceil(w.size / BUCKET) + 1, cells: number[][] = Array.from({ length: gn * gn }, () => []); let ext = 0;
+    bs.forEach((b, i) => { cells[clamp((b.cz / BUCKET) | 0, 0, gn - 1) * gn + clamp((b.cx / BUCKET) | 0, 0, gn - 1)].push(i); ext = Math.max(ext, (b.w + b.d) * B / 2); });
+    buildingGrids.set(w, (g = { list: bs, n: bs.length, last: bs[bs.length - 1], gn, ext, cells }));
   }
-  const R = r + g.ext, n = g.gn, i0 = clamp(Math.floor((x - R) / BG), 0, n - 1), i1 = clamp(Math.floor((x + R) / BG), 0, n - 1), j0 = clamp(Math.floor((z - R) / BG), 0, n - 1), j1 = clamp(Math.floor((z + R) / BG), 0, n - 1);
-  idx.length = 0;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of g.cells[j * n + i]) idx.push(k);
-  idx.sort((a, b) => a - b); for (const k of idx) out.push(bs[k]);
+  const R = r + g.ext, n = g.gn, i0 = clamp(Math.floor((x - R) / BUCKET), 0, n - 1), i1 = clamp(Math.floor((x + R) / BUCKET), 0, n - 1), j0 = clamp(Math.floor((z - R) / BUCKET), 0, n - 1), j1 = clamp(Math.floor((z + R) / BUCKET), 0, n - 1);
+  bucketIdx.length = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of g.cells[j * n + i]) bucketIdx.push(k);
+  bucketIdx.sort((a, b) => a - b); for (const k of bucketIdx) out.push(bs[k]);
   return out;
 }
 const nearT: Building[] = [], nearE: Building[] = [];
@@ -85,7 +84,7 @@ export function findTarget(w: World, u: Unit): Target | null {
     const threat = w.cfg.dmgMult[w.def(e.owner, e.kind).weapon][d.armor] > 0.3 ? 14 : 0;
     cands.push({ t: e, s: 100 - dist + mult[e.armor] * 20 + threat + (1 - e.hp / e.maxHp) * 10 + (e.lastHit > w.time - 3 ? 4 : 0) });
   });
-  for (const b of nearB(w, u.x, u.z, maxR + 1, nearT)) {
+  for (const b of buildingsNear(w, u.x, u.z, maxR + 1, nearT)) {
     const bx = b.cx - u.x, bz = b.cz - u.z, lim = maxR + (b.w + b.d) * B / 2 + 1;
     if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b) || hiddenCache(w, b, u.team)) continue;
     const dist = targetDist(u, b);
@@ -215,10 +214,10 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     if (u.armor === 'air' && Math.abs(u.y - y) > 4) return;
     const d = Math.hypot(u.x - x, u.z - z), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
     if (d > reach) return;
-    // Falloff starts at the hull: direct-fire rounds fuse at splash range, so measuring from the centre cost a direct hit ~40%.
+    // measured from the hull: direct-fire rounds fuse at splash range
     w.damageUnit(u, dmg * mult[u.armor] * (1 - 0.7 * Math.max(0, d - hull) / splash), owner, src);
   });
-  for (const b of nearB(w, x, z, splash + 3, nearE)) {
+  for (const b of buildingsNear(w, x, z, splash + 3, nearE)) {
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;
     if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team)) continue;
     if (Math.hypot(bx, bz) > splash + b.radius + 2) continue;

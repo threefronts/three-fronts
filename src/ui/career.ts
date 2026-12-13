@@ -4,7 +4,6 @@ import { MEDALS, addMatch, emptyMatch, emptyTotals, judge, medalIcon, tierLabel,
 const KEY = 'bf.career', VERSION = 1, KEEP = 25;
 export interface Career { totals: Totals; medals: Record<string, number>; merged: string[] }
 
-// Tolerant of missing or corrupt data: anything unreadable starts a fresh career.
 export function loadCareer(store: Storage = localStorage): Career {
   const base = emptyTotals();
   try {
@@ -13,11 +12,10 @@ export function loadCareer(store: Storage = localStorage): Career {
       const totals = Object.fromEntries(Object.keys(base).map((k) => [k, o.totals?.[k] ?? base[k as keyof Totals]])) as unknown as Totals;
       return { totals, medals: o.medals ?? {}, merged: Array.isArray(o.merged) ? o.merged : [] };
     }
-  } catch { /* corrupt: start over */ }
+  } catch {}
   return { totals: base, medals: {}, merged: [] };
 }
 
-// Merges a finished match into the lifetime record exactly once. Returns the medals it raised, or null if the match was already merged.
 export function recordMatch(m: Match, store: Storage = localStorage): Earned[] | null {
   const c = loadCareer(store);
   if (c.merged.includes(m.id)) return null;

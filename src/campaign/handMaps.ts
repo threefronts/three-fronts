@@ -1,7 +1,7 @@
 import { MAPS, type MapDef } from '../sim/maps';
 import { smooth } from '../sim/rng';
 import type { Terrain } from '../sim/terrain';
-import './maps2';
+import './designMaps';
 
 type P = [number, number];
 const seg = (x: number, z: number, [ax, az]: P, [bx, bz]: P) => {
@@ -11,7 +11,6 @@ const seg = (x: number, z: number, [ax, az]: P, [bx, bz]: P) => {
 const line = (pts: P[], x: number, z: number) => { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, seg(x, z, pts[i - 1], pts[i])); return pts.length === 1 ? Math.hypot(x - pts[0][0], z - pts[0][1]) : d; };
 const each = (t: Terrain, fn: (x: number, z: number, k: number) => void) => { for (let j = 0; j < t.n; j++) for (let i = 0; i < t.n; i++) fn(i, j, j * t.n + i); };
 
-// Generator hills are damped to gentle rolling ground so hand-laid features read clearly.
 const damp = (t: Terrain) => each(t, (_x, _z, k) => { t.h[k] = Math.max(t.waterLevel + 2.2, 8 + (t.h[k] - 11) * 0.3); });
 const raise = (t: Terrain, pts: P[], hw: number, h: number, soft = 0.6) => each(t, (x, z, k) => { const d = line(pts, x, z); if (d < hw) t.h[k] += h * (1 - smooth(hw * soft, hw, d)); });
 const level = (t: Terrain, pts: P[], hw: number, h: number, edge = 6) => each(t, (x, z, k) => { const d = line(pts, x, z); if (d < hw + edge) t.h[k] += (h - t.h[k]) * (1 - smooth(hw, hw + edge, d)); });
@@ -24,8 +23,7 @@ const river = (t: Terrain, pts: P[], hw: number, crossings: P[]) => {
     t.h[k] += (target - t.h[k]) * (1 - smooth(hw, hw + 7, d));
   });
 };
-// Everything is lifted by h except the open mask (canyon floors, bases, points): sheer walls the nav treats as impassable.
-const mesa = (t: Terrain, h: number, channels: P[][], hw: number, open: [number, number, number][]) => each(t, (x, z, k) => {
+const liftAllBut = (t: Terrain, h: number, channels: P[][], hw: number, open: [number, number, number][]) => each(t, (x, z, k) => {
   let m = 0;
   for (const c of channels) m = Math.max(m, 1 - smooth(hw, hw + 5, line(c, x, z)));
   for (const [ox, oz, r] of open) m = Math.max(m, 1 - smooth(r, r + 6, Math.hypot(x - ox, z - oz)));
@@ -36,7 +34,7 @@ const ring = (t: Terrain, cx: number, cz: number, r0: number, r1: number) => eac
   t.h[k] += (t.waterLevel - 1.6 - t.h[k]) * w;
 });
 
-export const CAMPAIGN_MAPS: MapDef[] = [
+export const HAND_MAPS: MapDef[] = [
   { id: 'm_ashford', name: 'Ashford Crossing', desc: 'A river valley with a single stone bridge.', size: 288, maxPlayers: 2, biome: 'temperate', hidden: true,
     slots: [[48, 144], [240, 144]], points: [['rig', 204, 92], ['rig', 96, 214], ['supply', 116, 54]],
     sculpt(t) {
@@ -56,7 +54,7 @@ export const CAMPAIGN_MAPS: MapDef[] = [
     sculpt(t) {
       damp(t);
       const A: P[] = [[44, 276], [110, 230], [150, 182], [210, 140], [276, 44]], Bc: P[] = [[150, 182], [118, 100], [66, 56]], C: P[] = [[210, 140], [252, 188], [290, 270]];
-      mesa(t, 13, [A, Bc, C], 9, [[44, 276, 52], [276, 44, 52], [150, 182, 18], [252, 188, 28], [118, 100, 22], [66, 56, 20], [196, 184, 14], [158, 132, 14]]);
+      liftAllBut(t, 13, [A, Bc, C], 9, [[44, 276, 52], [276, 44, 52], [150, 182, 18], [252, 188, 28], [118, 100, 22], [66, 56, 20], [196, 184, 14], [158, 132, 14]]);
       pave(t, A, 2.6, 0.32);
     } },
   { id: 'm_hollow', name: 'Hollow Plateau', desc: 'A fortified table-land ringed by cliffs and two ramps.', size: 320, maxPlayers: 2, biome: 'temperate', hidden: true,
@@ -85,7 +83,6 @@ export const CAMPAIGN_MAPS: MapDef[] = [
       each(t, (x, z, k) => { const d = Math.max(Math.abs(x - 160), Math.abs(z - 160)); if (d < 62) { t.h[k] += (8 - t.h[k]) * (1 - smooth(54, 62, d)); if (d < 54) t.paved[k] = Math.max(t.paved[k], 0.3); } });
     } },
 ];
-// Registered into the shared map table so getMap/World/preview resolve campaign ids; hidden keeps them out of the lobby.
-for (const m of CAMPAIGN_MAPS) if (!MAPS.some((x) => x.id === m.id)) MAPS.push(m);
+for (const m of HAND_MAPS) if (!MAPS.some((x) => x.id === m.id)) MAPS.push(m);
 
 export const blow = (t: Terrain, x: number, z: number, r: number) => { each(t, (i, j, k) => { const d = Math.hypot(i - x, j - z); if (d < r + 4) t.h[k] += (t.waterLevel - 1.4 - t.h[k]) * (1 - smooth(r, r + 4, d)); }); t.markDirty(); };

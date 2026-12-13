@@ -1,5 +1,7 @@
 import type { UnitKind } from '../sim/config';
-import { KEYS, UNIT_NAMES, classic, costMult, factionOf, keyFor, keysHtml, nameOf, paletteFor, unitDef, unitPrice, type Ctx } from './ctx';
+import { UNIT_NAMES } from '../sim/names';
+import { esc, classic, costMult, factionOf, nameOf, paletteFor, unitDef, unitPrice, type Ctx } from './ctx';
+import { KEYS, keyFor, keysHtml } from './keys';
 import { backToMenu } from './session';
 import { endStats } from './endstats';
 import { endMatch, newMedalsHtml } from './career';
@@ -13,18 +15,16 @@ import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
 import { BUILDABLE, BUILD_GROUPS, PACKABLE, UNIT_FACTION, isHero, POWERS, POWER_FACTION, UNIT_REQUIRES, isInf, sellValue, upgradeHost, upgradeLock, type BuildingType, type PowerKind } from '../sim/config';
 import { buildRequires, powerRequires } from '../sim/factions';
-import { UF } from '../client/protocol';
+import { UF } from '../host/protocol';
 
-// innerHTML rebuilds every 100 ms; skip identical writes to avoid layout/style churn.
-const put = (el: HTMLElement, h: string) => { if ((el as { _h?: string })._h !== h) { el.innerHTML = h; (el as { _h?: string })._h = h; } };
-// Same for text and inline styles: identical writes still dirty style/layout.
-const txt = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
-const sty = (el: HTMLElement, k: 'display' | 'height', v: string) => { if (el.style[k] !== v) el.style[k] = v; };
+const setHtmlIfChanged = (el: HTMLElement, h: string) => { if ((el as { _h?: string })._h !== h) { el.innerHTML = h; (el as { _h?: string })._h = h; } };
+const setTextIfChanged = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
+const setStyleIfChanged = (el: HTMLElement, k: 'display' | 'height', v: string) => { if (el.style[k] !== v) el.style[k] = v; };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 export const buildLock = (c: Ctx, t: BuildingType) => {
   if (!paletteFor(c).includes(t)) return `Not available to ${factionOf(c)?.name ?? 'your faction'}`;
   const miss = buildRequires(factionOf(c)?.id ?? 'aegis', t, classic(c)).filter((r) => !c.client.buildings.some((x) => x.owner === c.me && x.state === 0 && x.type === r && x.construct >= 1));
-  return missionLock(c, 'buildings', t) || (miss.length ? `Requires ${miss.map((r) => nameOf(c, r)).join(' + ')}` : '');
+  return missionLock(c.client.mission?.allow, 'buildings', t) || (miss.length ? `Requires ${miss.map((r) => nameOf(c, r)).join(' + ')}` : '');
 };
 export const buildBlock = (c: Ctx, t: BuildingType) => {
   const cost = Math.round(c.cfg.buildings[t].cost * (costMult(c)?.buildCost ?? 1));
@@ -117,7 +117,6 @@ export class Hud {
     btn('flare', 'Illum. Flare', '⇧L', 'reveal', () => (ctx.mode = 'flare'), true);
   }
 
-  // One vehicle per click gets the bolt-on: the most expensive that lacks it.
   private boltTargets(k: string) {
     const c = this.ctx, bit = BOLTS.find((b) => b[0] === k)![2];
     const v = c.client.units.filter((u) => c.sel.has(u.id) && this.boltable(u.kind) && u.owner === c.me && !(u.flags & bit)).sort((a, b) => c.cfg.units[b.kind].cost - c.cfg.units[a.kind].cost)[0];
@@ -126,7 +125,7 @@ export class Hud {
   private boltable(k: string) { return !classic(this.ctx) && factionOf(this.ctx)?.id === 'militia' && !isInf(k as 'squad') && k !== 'builder' && k !== 'truck' && k !== 'convoy'; }
   startUnpack() {
     const c = this.ctx, v = c.client.units.find((u) => c.sel.has(u.id) && u.owner === c.me && u.kind === 'convoy' && u.packed); if (!v) return;
-    c.unpack = v.id; c.buildType = v.packed as BuildingType; c.mode = 'build'; c.ghost = null; c.buildAnchor = null; c.buildDir = null;
+    c.build.convoy = v.id; c.build.type = v.packed as BuildingType; c.mode = 'build'; c.build.ghost = null; c.build.anchor = null; c.build.dir = null;
   }
 
   private trainBuilding() { const c = this.ctx, b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; return b && b.owner === c.me && b.state === 0 && b.construct >= 1 ? b : undefined; }
@@ -161,7 +160,6 @@ export class Hud {
     const c = this.ctx, cl = c.client, b = cl.bById.get(id);
     return cl.units.filter((u) => u.owner === c.me && u.garrison && (b?.type === 'tunnel' ? cl.bById.get(u.garrison)?.type === 'tunnel' : u.garrison === id));
   }
-  // One thumbnail per unit type with a count; click evacuates one (weakest first), shift all of that type. '' when the holder isn't usable by me.
   private slotRow(id: number) {
     const c = this.ctx, cl = c.client, b = cl.bById.get(id), v = b ? null : cl.unitById.get(id), team = cl.players[c.me]?.team;
     if (b ? b.owner !== c.me && (b.owner >= 0 || b.gTeam >= 0 && b.gTeam !== team) || (b.type === 'tunnel' && b.owner !== c.me) : v?.owner !== c.me) return '';
@@ -172,7 +170,6 @@ export class Hud {
       return `<i data-u1="${first.id}" data-hb="${id}" title="${nameOf(c, k)} ×${l.length} · ${Math.round(hp / mx * 100)}% HP\nClick: evacuate one · Shift: all ${l.length}">${ICONS[k] ?? ''}<b style="width:${Math.round(hp / mx * 100)}%"></b><em>${l.length}</em></i>`;
     }).join('') + '</div>' + (occ.length ? `<button class="sell unload" data-unload="${id}">Evacuate all (U)</button>` : '');
   }
-  // Faction meter in the top bar (skirmish habits): Requisition, Morale or Scrap.
   private meter() {
     const c = this.ctx, me = c.client.players[c.me], fid = factionOf(c)?.id; if (!me || classic(c)) return '';
     if (fid === 'aegis') { const R = c.cfg.fx.requisition, v = Math.max(0, Math.round(R.base - R.penalty * me.reqLost)), t = Math.max(0, Math.ceil(me.reqT)); return `<div title="Requisition: paid every ${R.period}s, minus ${R.penalty * 100}% of the value of units lost since the last payout. Recovering a wreck refunds its penalty."><span class="lbl">Requisition</span><b>$${v}</b> <small>${t}s</small></div>`; }
@@ -207,7 +204,7 @@ export class Hud {
     if (done === g.length) { el.style.display = 'none'; return; }
     if (this.goalsAuto && done >= 1) { this.goalsAuto = false; this.goalsOpen = false; }
     el.style.display = 'block'; el.classList.toggle('min', !this.goalsOpen);
-    put(el, `<h4>Objectives ${done}/${g.length} <button class="x" title="${this.goalsOpen ? 'Collapse' : 'Expand'}">${this.goalsOpen ? '−' : '+'}</button></h4>` + (this.goalsOpen ? g.map(([t, d], i) => `<div class="${d ? 'ok' : i === next ? 'now' : ''}">${d ? '✔' : i === next ? '▶' : '○'} ${t}</div>`).join('') : ''));
+    setHtmlIfChanged(el, `<h4>Objectives ${done}/${g.length} <button class="x" title="${this.goalsOpen ? 'Collapse' : 'Expand'}">${this.goalsOpen ? '−' : '+'}</button></h4>` + (this.goalsOpen ? g.map(([t, d], i) => `<div class="${d ? 'ok' : i === next ? 'now' : ''}">${d ? '✔' : i === next ? '▶' : '○'} ${t}</div>`).join('') : ''));
     (el.querySelector('.x') as HTMLElement).onclick = () => { this.goalsOpen = !this.goalsOpen; this.goalsAuto = false; };
   }
 
@@ -237,20 +234,20 @@ export class Hud {
 
   update(now: number, fps: number, extra: string, frameMs: number) {
     const c = this.ctx, cl = c.client, me = cl.players[c.me]; if (!me) return;
-    sty(this.hint, 'display', c.hint ? 'block' : 'none'); txt(this.hint, c.hint);
+    setStyleIfChanged(this.hint, 'display', c.hint ? 'block' : 'none'); setTextIfChanged(this.hint, c.hint);
     this.hist.push(frameMs); if (this.hist.length > 194) this.hist.shift();
     if (now - this.last < 100) return; this.last = now;
     this.goals();
     if (this.tipBtn && !this.tipBtn.offsetParent) { this.tipBtn = null; this.tipEl.style.display = 'none'; }
     const fac = factionOf(c), dl = daylight(c.cfg.cycle, cl.time), mm = Math.floor(cl.time / 60), ss = Math.floor(cl.time % 60).toString().padStart(2, '0');
-    put(this.top, `<div class="fac" style="--c:${hex(me.color)}">${fac?.short ?? ''}</div><div class="cash"><span class="lbl">Funds</span><b>$${Math.floor(me.money).toLocaleString()}</b> <small>+${me.income.toFixed(1)}/s</small></div><div><span class="lbl">Units</span><b>${me.pop}</b></div>
+    setHtmlIfChanged(this.top, `<div class="fac" style="--c:${hex(me.color)}">${fac?.short ?? ''}</div><div class="cash"><span class="lbl">Funds</span><b>$${Math.floor(me.money).toLocaleString()}</b> <small>+${me.income.toFixed(1)}/s</small></div><div><span class="lbl">Units</span><b>${me.pop}</b></div>
       ${this.meter()}<div><span class="lbl">${dl > 0.5 ? 'Day' : 'Night'}</span><b class="clk">${mm}:${ss}</b>${cl.speed !== 1 ? ` <small>×${cl.speed}</small>` : ''}${cl.paused ? ' <b class="pz">PAUSED</b>' : ''}</div>`);
     const alive = cl.players.filter((p) => !p.defeated).length;
     const sorted = cl.players.slice().sort((a, b) => (a.id === c.me ? -1 : b.id === c.me ? 1 : (a.team === me.team ? 0 : 1) - (b.team === me.team ? 0 : 1) || a.team - b.team || a.id - b.id));
-    put(this.roster, `<div class="rh"><span>THEATER ROSTER</span><small>${alive}/${cl.players.length} ACTIVE · HOLD TAB</small></div>` +
+    setHtmlIfChanged(this.roster, `<div class="rh"><span>THEATER ROSTER</span><small>${alive}/${cl.players.length} ACTIVE · HOLD TAB</small></div>` +
       sorted.map((p) => {
         const pf = factionOf(c, p.id), role = p.id === c.me ? 'YOU' : p.team === me.team ? 'ALLY' : 'ENEMY';
-        return `<div class="rr${p.defeated ? ' dead' : ''}${p.id === c.me ? ' me' : ''}" style="--c:${hex(p.color)}"><i></i><b>${p.name}</b><span class="rf">${pf?.name ?? ''}</span><span class="rt ${role.toLowerCase()}">${role} · T${p.team + 1}</span><span class="rs">${p.defeated ? 'DEFEATED' : 'ACTIVE'}</span></div>`;
+        return `<div class="rr${p.defeated ? ' dead' : ''}${p.id === c.me ? ' me' : ''}" style="--c:${hex(p.color)}"><i></i><b>${esc(p.name)}</b><span class="rf">${pf?.name ?? ''}</span><span class="rt ${role.toLowerCase()}">${role} · T${p.team + 1}</span><span class="rs">${p.defeated ? 'DEFEATED' : 'ACTIVE'}</span></div>`;
       }).join(''));
     const qn: Record<string, number> = {};
     for (const b of cl.buildings) if (b.owner === c.me && (c.selB === null || b.id === c.selB)) for (const q of b.queue) qn[q.kind] = (qn[q.kind] ?? 0) + 1;
@@ -262,55 +259,55 @@ export class Hud {
     const combatSel = sel.filter((u) => u.owner === c.me && u.kind !== 'builder' && u.kind !== 'truck');
     const show = { build: sel.some((u) => u.kind === 'builder'), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0 || convoys.length > 0, power: true, none: false };
     show.none = !show.build && !show.train && !show.unit;
-    for (const [g, els] of this.grp) for (const e of els) sty(e, 'display', show[g as keyof typeof show] ? '' : 'none');
+    for (const [g, els] of this.grp) for (const e of els) setStyleIfChanged(e, 'display', show[g as keyof typeof show] ? '' : 'none');
     const pal = paletteFor(c), skirm = !classic(c);
     for (const t of BUILDABLE) {
-      const b = this.btns.get(t)!; if (!pal.includes(t)) { sty(b, 'display', 'none'); continue; }
-      sty(b, 'display', '');
+      const b = this.btns.get(t)!; if (!pal.includes(t)) { setStyleIfChanged(b, 'display', 'none'); continue; }
+      setStyleIfChanged(b, 'display', '');
       const d = c.cfg.buildings[t], n = mineB.filter((x) => x.type === t).length, cost = Math.round(d.cost * (em?.buildCost ?? 1)), lock = buildLock(c, t);
-      txt(b.querySelector('.c') as HTMLElement, `$${cost}`); txt(b.querySelector('.q') as HTMLElement, n ? `×${n}` : '');
+      setTextIfChanged(b.querySelector('.c') as HTMLElement, `$${cost}`); setTextIfChanged(b.querySelector('.q') as HTMLElement, n ? `×${n}` : '');
       b.disabled = !!buildBlock(c, t) || me.defeated; b.classList.toggle('locked', !!lock); b.dataset.lock = lock;
-      b.classList.toggle('active', c.mode === 'build' && c.buildType === t);
+      b.classList.toggle('active', c.mode === 'build' && c.build.type === t);
     }
-    if (show.build) for (const bg of this.buildGrps) sty(bg.el, 'display', bg.types.some((t) => pal.includes(t)) ? '' : 'none');
+    if (show.build) for (const bg of this.buildGrps) setStyleIfChanged(bg.el, 'display', bg.types.some((t) => pal.includes(t)) ? '' : 'none');
     for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) {
       const b = this.btns.get(k)!, d = unitDef(c, k), ok = !!tb && d.producedBy.includes(tb.type as 'hq') && (UNIT_FACTION[k] ?? fac?.id) === fac?.id, hero = isHero(k);
-      sty(b, 'display', show.train && ok ? '' : 'none');
+      setStyleIfChanged(b, 'display', show.train && ok ? '' : 'none');
       const cost = unitPrice(c, k), hcd = hero ? me.heroCd ?? 0 : 0;
-      txt(b.querySelector('.c') as HTMLElement, hcd > 0 ? `${Math.ceil(hcd)}s` : `$${cost}`); txt(b.querySelector('.q') as HTMLElement, qn[k] ? `×${qn[k]}` : hero ? '♛' : '');
-      if (hero) sty(b.querySelector('.cd') as HTMLElement, 'height', `${(hcd / c.cfg.hero.respawn) * 100}%`);
+      setTextIfChanged(b.querySelector('.c') as HTMLElement, hcd > 0 ? `${Math.ceil(hcd)}s` : `$${cost}`); setTextIfChanged(b.querySelector('.q') as HTMLElement, qn[k] ? `×${qn[k]}` : hero ? '♛' : '');
+      if (hero) setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(hcd / c.cfg.hero.respawn) * 100}%`);
       const busy = hero && (cl.units.some((u) => u.owner === c.me && isHero(u.kind)) || cl.buildings.some((x) => x.owner === c.me && x.queue.some((q) => isHero(q.kind))));
-      const req = UNIT_REQUIRES[k], ml = missionLock(c, 'units', k), lock = !!ml || (!!req && !mineB.some((x) => x.type === req && x.construct >= 1));
+      const req = UNIT_REQUIRES[k], ml = missionLock(c.client.mission?.allow, 'units', k), lock = !!ml || (!!req && !mineB.some((x) => x.type === req && x.construct >= 1));
       b.disabled = me.money < cost || me.defeated || lock || busy || hcd > 0; b.classList.toggle('locked', lock); b.dataset.lock = ml || (lock ? `Requires ${nameOf(c, req!)}` : busy ? 'Only one hero at a time' : hcd > 0 ? `Rebuild in ${Math.ceil(hcd)}s` : '');
     }
     const ups = new Set(me.ups ?? []), has = (t: BuildingType) => mineB.some((x) => x.type === t && x.construct >= 1);
     for (const [id, u] of Object.entries(c.cfg.upgrades)) {
       const b = this.btns.get('up:' + id)!, r = tb?.research, mineR = r?.r === id, busy = cl.buildings.some((x) => x.owner === c.me && x.research?.r === id);
-      sty(b, 'display', show.train && tb!.type === upgradeHost(u, fac?.id ?? '', !skirm) && (!u.faction || u.faction === fac?.id) ? '' : 'none'); if (b.style.display) continue;
-      const lock = missionLock(c, 'upgrades', id) || upgradeLock(c.cfg, id, fac?.id ?? '', ups, has, (t) => nameOf(c, t), !skirm), done = ups.has(id);
-      txt(b.querySelector('.c') as HTMLElement, done ? '' : mineR ? `${Math.ceil(r!.t)}s` : `$${u.cost}`); txt(b.querySelector('.q') as HTMLElement, done ? '✔' : '');
-      sty(b.querySelector('.cd') as HTMLElement, 'height', mineR ? `${(1 - r!.t / u.time) * 100}%` : '0%');
+      setStyleIfChanged(b, 'display', show.train && tb!.type === upgradeHost(u, fac?.id ?? '', !skirm) && (!u.faction || u.faction === fac?.id) ? '' : 'none'); if (b.style.display) continue;
+      const lock = missionLock(c.client.mission?.allow, 'upgrades', id) || upgradeLock(c.cfg, id, fac?.id ?? '', ups, has, (t) => nameOf(c, t), !skirm), done = ups.has(id);
+      setTextIfChanged(b.querySelector('.c') as HTMLElement, done ? '' : mineR ? `${Math.ceil(r!.t)}s` : `$${u.cost}`); setTextIfChanged(b.querySelector('.q') as HTMLElement, done ? '✔' : '');
+      setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', mineR ? `${(1 - r!.t / u.time) * 100}%` : '0%');
       b.classList.toggle('active', mineR); b.classList.toggle('locked', !!lock && !done); b.dataset.lock = done ? '' : lock || (!mineR && (r || busy) ? 'Research in progress' : '');
       b.disabled = done || me.defeated || (!mineR && (!!lock || !!r || busy || me.money < u.cost));
     }
     this.upSep.style.display = Object.keys(c.cfg.upgrades).some((id) => !this.btns.get('up:' + id)!.style.display) ? '' : 'none';
-    sty(this.btns.get('hold')!, 'display', combatSel.length ? '' : 'none');
-    sty(this.btns.get('guard')!, 'display', combatSel.length ? '' : 'none'); this.btns.get('guard')!.classList.toggle('active', c.mode === 'guard');
-    sty(this.btns.get('scatter')!, 'display', combatSel.length ? '' : 'none');
-    sty(this.btns.get('unload')!, 'display', apcs.length ? '' : 'none'); this.btns.get('unload')!.disabled = !apcs.some((v) => this.occupants(v.id).length);
-    const db = this.btns.get('deploy')!; sty(db, 'display', hz.length ? '' : 'none'); const setting = hz.some((u) => u.deploy === 1), dl2 = setting ? 'Setting Up' : hz.length && hz.every((u) => u.deploy === 2) ? 'Pack Up' : 'Deploy';
-    db.classList.toggle('active', hz.some((u) => u.deploy > 0)); txt(db.querySelector('.n .ln') as HTMLElement, dl2); txt(db.querySelector('.n .sn') as HTMLElement, dl2);
-    for (const [k, , bit] of BOLTS) { const b = this.btns.get(k)!, cost = c.cfg.fx.bolts[k]; sty(b, 'display', bolters.length ? '' : 'none'); txt(b.querySelector('.c') as HTMLElement, `${cost} ⚙`); const need = bolters.filter((u) => !(u.flags & bit)).length; txt(b.querySelector('.q') as HTMLElement, need ? '' : '✔'); b.disabled = !need || me.scrap < cost; }
-    sty(this.btns.get('unpack')!, 'display', convoys.length ? '' : 'none');
+    setStyleIfChanged(this.btns.get('hold')!, 'display', combatSel.length ? '' : 'none');
+    setStyleIfChanged(this.btns.get('guard')!, 'display', combatSel.length ? '' : 'none'); this.btns.get('guard')!.classList.toggle('active', c.mode === 'guard');
+    setStyleIfChanged(this.btns.get('scatter')!, 'display', combatSel.length ? '' : 'none');
+    setStyleIfChanged(this.btns.get('unload')!, 'display', apcs.length ? '' : 'none'); this.btns.get('unload')!.disabled = !apcs.some((v) => this.occupants(v.id).length);
+    const db = this.btns.get('deploy')!; setStyleIfChanged(db, 'display', hz.length ? '' : 'none'); const setting = hz.some((u) => u.deploy === 1), dl2 = setting ? 'Setting Up' : hz.length && hz.every((u) => u.deploy === 2) ? 'Pack Up' : 'Deploy';
+    db.classList.toggle('active', hz.some((u) => u.deploy > 0)); setTextIfChanged(db.querySelector('.n .ln') as HTMLElement, dl2); setTextIfChanged(db.querySelector('.n .sn') as HTMLElement, dl2);
+    for (const [k, , bit] of BOLTS) { const b = this.btns.get(k)!, cost = c.cfg.fx.bolts[k]; setStyleIfChanged(b, 'display', bolters.length ? '' : 'none'); setTextIfChanged(b.querySelector('.c') as HTMLElement, `${cost} ⚙`); const need = bolters.filter((u) => !(u.flags & bit)).length; setTextIfChanged(b.querySelector('.q') as HTMLElement, need ? '' : '✔'); b.disabled = !need || me.scrap < cost; }
+    setStyleIfChanged(this.btns.get('unpack')!, 'display', convoys.length ? '' : 'none');
     const powerOn = (id: PowerKind) => { const f = POWER_FACTION[id]; return (!f || f === fac?.id) && (id !== 'storm' || skirm); };
-    for (const id of POWERS) sty(this.btns.get(id)!, 'display', powerOn(id) ? '' : 'none');
+    for (const id of POWERS) setStyleIfChanged(this.btns.get(id)!, 'display', powerOn(id) ? '' : 'none');
     const pws = POWERS.map((id) => [id, me.cd?.[id] ?? 0, c.cfg.powers[id].cooldown, Math.round(c.cfg.powers[id].cost * (em?.powerCost ?? 1))] as const);
-    for (const [id, cd, tot, cost] of pws) { const b = this.btns.get(id)!, req = powerRequires(fac?.id ?? 'aegis', id, !skirm), ml = missionLock(c, 'powers', id), lock = !!ml || !mineB.some((x) => x.type === req && x.construct >= 1); b.classList.toggle('locked', lock); b.dataset.lock = ml || (lock ? `Requires ${nameOf(c, req)}` : ''); txt(b.querySelector('.c') as HTMLElement, cd > 0 ? `${Math.ceil(cd)}s` : `$${cost}`); sty(b.querySelector('.cd') as HTMLElement, 'height', `${(cd / tot) * 100}%`); b.classList.toggle('active', c.mode === id); b.disabled = cd > 0 || me.money < cost || lock; }
+    for (const [id, cd, tot, cost] of pws) { const b = this.btns.get(id)!, req = powerRequires(fac?.id ?? 'aegis', id, !skirm), ml = missionLock(c.client.mission?.allow, 'powers', id), lock = !!ml || !mineB.some((x) => x.type === req && x.construct >= 1); b.classList.toggle('locked', lock); b.dataset.lock = ml || (lock ? `Requires ${nameOf(c, req)}` : ''); setTextIfChanged(b.querySelector('.c') as HTMLElement, cd > 0 ? `${Math.ceil(cd)}s` : `$${cost}`); setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(cd / tot) * 100}%`); b.classList.toggle('active', c.mode === id); b.disabled = cd > 0 || me.money < cost || lock; }
 
     if (sel.length) {
       const by: Record<string, { n: number; hp: number; mx: number }> = {};
       for (const u of sel) { const e = (by[u.kind] ??= { n: 0, hp: 0, mx: 0 }); e.n++; e.hp += u.hp; e.mx += u.maxHp; }
-      put(this.sel, `<h4>Selected · ${sel.length}</h4>` + Object.entries(by).map(([k, e]) => `<div class="su">${ICONS[k] ?? ''}<span>${e.n}× ${nameOf(c, k)}</span><em class="hp"><i style="width:${Math.round(e.hp / e.mx * 100)}%"></i></em></div>`).join('') +
+      setHtmlIfChanged(this.sel, `<h4>Selected · ${sel.length}</h4>` + Object.entries(by).map(([k, e]) => `<div class="su">${ICONS[k] ?? ''}<span>${e.n}× ${nameOf(c, k)}</span><em class="hp"><i style="width:${Math.round(e.hp / e.mx * 100)}%"></i></em></div>`).join('') +
         (sel.some((u) => u.garrison) ? '<div style="color:#7ec8ff">▣ Garrisoned — protected, +35% range</div>' : '') +
         this.statusLines(sel) +
         (sel.length === 1 && sel[0].rank ? `<div style="color:#ffd34d">${'★'.repeat(sel[0].rank)} ${['', 'Veteran', 'Elite', 'Heroic'][sel[0].rank]} · +${sel[0].rank * 12}% dmg</div>` : '') +
@@ -320,14 +317,14 @@ export class Hud {
       const b = cl.bById.get(c.selB)!;
       const be = b.owner >= 0 ? costMult(c, b.owner) : undefined, inc = (b.construct >= 1 ? b.income : (c.cfg.buildings[b.type as 'hq']?.income ?? (b.type === 'farm' ? c.cfg.fx.farm.base : 0))) * (be?.income ?? 1);
       const gun = c.cfg.buildings[b.type as 'hq']?.gun, prodB = b.owner === c.me && b.construct >= 1 && (b.type === 'tunnel' || Object.values(c.cfg.units).some((u) => u.producedBy.includes(b.type as 'hq')));
-      put(this.sel, `<h4>${nameOf(c, b.type, b.owner)}</h4><div class="su">${ICONS[b.type] ?? ''}<span>Integrity ${((b.hp ?? b.frac) * 100) | 0}%</span><em class="hp"><i style="width:${((b.hp ?? b.frac) * 100) | 0}%"></i></em></div>${b.construct < 1 ? `<div class="mute">Under construction ${(b.construct * 100) | 0}%</div>` : ''}${b.capacity ? `<div>${b.type === 'tunnel' ? 'In tunnels' : 'Garrison'} ${b.garrison}/${b.capacity}</div>${this.slotRow(b.id)}` : ''}${inc && b.owner >= 0 ? `<div class="inc">${b.construct >= 1 ? `+$${+inc.toFixed(1)}/s income` : `+$${+inc.toFixed(1)}/s when built`}</div>` : ''}${gun ? `<div class="mute">${gun.weapon} · dmg ${gun.dmg} · range ${gun.range}</div>` : ''}${prodB ? `<div class="mute">${b.rally ? `⚑ ${b.type === 'tunnel' ? 'Exit waypoint' : 'Rally point'} set` : `Right-click map to set ${b.type === 'tunnel' ? 'an exit waypoint' : 'a rally point'}`}</div>` : ''}${b.type === 'cache' && b.owner === c.me ? `<div class="mute">${b.charged ? '⚑ Ambush ready' : 'Ambush spent'} · hidden from enemies</div>` : ''}${b.type === 'farm' && b.owner === c.me && b.construct >= 1 ? `<div class="mute">Grows +$1/s per minute · max +$${c.cfg.fx.farm.max}/s</div>` : ''}<div class="mute">${b.owner >= 0 ? cl.players[b.owner].name : 'Neutral'}</div>${prodB && b.type !== 'tunnel' ? `<button class="sell" data-repeat="${b.id}">${b.repeat ? '⟳ Repeat production: ON' : '⟳ Repeat production: OFF'}</button>` : ''}${b.owner === c.me && skirm && fac?.id === 'militia' && b.construct >= 1 && PACKABLE.includes(b.type as BuildingType) ? `<button class="sell" data-pack="${b.id}">Pack up &amp; move</button>` : ''}${b.owner === c.me && b.state === 0 ? `<button class="sell" data-sell="${b.id}">${this.sellArm === b.id ? 'Click again to confirm' : `Sell +$${Math.round(sellValue(c.cfg, b.type as 'hq') * (b.construct >= 1 ? 1 : b.construct))}`}</button>` : ''}`);
-    } else put(this.sel, `<h4>No selection</h4><div style="opacity:.6">Drag to box-select · Ctrl+A all units</div>`);
+      setHtmlIfChanged(this.sel, `<h4>${nameOf(c, b.type, b.owner)}</h4><div class="su">${ICONS[b.type] ?? ''}<span>Integrity ${((b.hp ?? b.frac) * 100) | 0}%</span><em class="hp"><i style="width:${((b.hp ?? b.frac) * 100) | 0}%"></i></em></div>${b.construct < 1 ? `<div class="mute">Under construction ${(b.construct * 100) | 0}%</div>` : ''}${b.capacity ? `<div>${b.type === 'tunnel' ? 'In tunnels' : 'Garrison'} ${b.garrison}/${b.capacity}</div>${this.slotRow(b.id)}` : ''}${inc && b.owner >= 0 ? `<div class="inc">${b.construct >= 1 ? `+$${+inc.toFixed(1)}/s income` : `+$${+inc.toFixed(1)}/s when built`}</div>` : ''}${gun ? `<div class="mute">${gun.weapon} · dmg ${gun.dmg} · range ${gun.range}</div>` : ''}${prodB ? `<div class="mute">${b.rally ? `⚑ ${b.type === 'tunnel' ? 'Exit waypoint' : 'Rally point'} set` : `Right-click map to set ${b.type === 'tunnel' ? 'an exit waypoint' : 'a rally point'}`}</div>` : ''}${b.type === 'cache' && b.owner === c.me ? `<div class="mute">${b.charged ? '⚑ Ambush ready' : 'Ambush spent'} · hidden from enemies</div>` : ''}${b.type === 'farm' && b.owner === c.me && b.construct >= 1 ? `<div class="mute">Grows +$1/s per minute · max +$${c.cfg.fx.farm.max}/s</div>` : ''}<div class="mute">${b.owner >= 0 ? cl.players[b.owner].name : 'Neutral'}</div>${prodB && b.type !== 'tunnel' ? `<button class="sell" data-repeat="${b.id}">${b.repeat ? '⟳ Repeat production: ON' : '⟳ Repeat production: OFF'}</button>` : ''}${b.owner === c.me && skirm && fac?.id === 'militia' && b.construct >= 1 && PACKABLE.includes(b.type as BuildingType) ? `<button class="sell" data-pack="${b.id}">Pack up &amp; move</button>` : ''}${b.owner === c.me && b.state === 0 ? `<button class="sell" data-sell="${b.id}">${this.sellArm === b.id ? 'Click again to confirm' : `Sell +$${Math.round(sellValue(c.cfg, b.type as 'hq') * (b.construct >= 1 ? 1 : b.construct))}`}</button>` : ''}`);
+    } else setHtmlIfChanged(this.sel, `<h4>No selection</h4><div style="opacity:.6">Drag to box-select · Ctrl+A all units</div>`);
 
     const ov = this.root.querySelector('#ovw') as HTMLElement, idle = cl.units.filter((u) => u.owner === c.me && u.kind === 'builder' && u.idle).length, army = cl.units.filter((u) => u.owner === c.me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck').length;
     const wounded = cl.units.filter((u) => u.owner === c.me && !u.garrison && u.hp < u.maxHp * 0.85).length;
-    txt(ov.children[1].querySelector('b') as HTMLElement, String(idle)); ov.children[1].classList.toggle('hot', idle > 0);
-    txt(ov.children[2].querySelector('b') as HTMLElement, String(army));
-    txt(ov.children[3].querySelector('b') as HTMLElement, String(wounded)); ov.children[3].classList.toggle('hot', wounded > 0);
+    setTextIfChanged(ov.children[1].querySelector('b') as HTMLElement, String(idle)); ov.children[1].classList.toggle('hot', idle > 0);
+    setTextIfChanged(ov.children[2].querySelector('b') as HTMLElement, String(army));
+    setTextIfChanged(ov.children[3].querySelector('b') as HTMLElement, String(wounded)); ov.children[3].classList.toggle('hot', wounded > 0);
 
     const qbTypes: BuildingType[] = ['hq', 'barracks', 'factory', 'helipad', 'techlab'];
     const qbHtml = qbTypes.map((t) => {
@@ -338,19 +335,19 @@ export class Hud {
       return `<button data-qb="${t}" class="${act ? 'on' : ''}${busy ? ' busy' : ''}" title="${nameOf(c, t)} (${own.length}) · Click to cycle, double-click to center">${ICONS[t] ?? ''}<b>${own.length}</b></button>`;
     }).join('');
     this.qbar.style.display = qbHtml ? 'flex' : 'none';
-    put(this.qbar, qbHtml);
+    setHtmlIfChanged(this.qbar, qbHtml);
 
     const grps = c.controls?.getGroups() ?? [];
     this.gbar.style.display = grps.length ? 'flex' : 'none';
-    put(this.gbar, grps.map((g) => `<button data-gn="${g.n}" title="Group ${g.n} (${g.count} units) · Click to select, double-click to center"><kbd>${g.n}</kbd>${ICONS[g.kind] ?? ''}<b>${g.count}</b></button>`).join(''));
+    setHtmlIfChanged(this.gbar, grps.map((g) => `<button data-gn="${g.n}" title="Group ${g.n} (${g.count} units) · Click to select, double-click to center"><kbd>${g.n}</kbd>${ICONS[g.kind] ?? ''}<b>${g.count}</b></button>`).join(''));
     const lines: { owner: number; text: string; n: number }[] = [];
     for (const l of cl.chat.slice(-20)) { const p = lines[lines.length - 1]; if (p && p.owner === l.owner && p.text === l.text) p.n++; else lines.push({ owner: l.owner, text: l.text, n: 1 }); }
     lines.splice(0, lines.length - 5);
     this.chat.style.display = lines.length ? 'block' : 'none';
-    put(this.chat, lines.map((l) => `<div><b style="color:${hex(cl.players[l.owner]?.color ?? 0xffffff)}">${cl.players[l.owner]?.name ?? ''}:</b> ${l.text}${l.n > 1 ? ` <small>×${l.n}</small>` : ''}</div>`).join(''));
+    setHtmlIfChanged(this.chat, lines.map((l) => `<div><b style="color:${hex(cl.players[l.owner]?.color ?? 0xffffff)}">${esc(cl.players[l.owner]?.name)}:</b> ${esc(l.text)}${l.n > 1 ? ` <small>×${l.n}</small>` : ''}</div>`).join(''));
     const mine = cl.buildings.filter((b) => b.owner === c.me && b.queue.length && (!tb || b.id === tb.id)), res = cl.buildings.filter((b) => b.owner === c.me && b.research && (!tb || b.id === tb.id));
     this.queue.style.display = mine.length || res.length ? 'block' : 'none';
-    put(this.queue, '<h4>Production</h4>' + mine.map((b) => { const q = b.queue[0]; const f = 1 - q.t / unitDef(c, q.kind).buildTime; return `<div class="r"><span>${nameOf(c, q.kind)}</span><span>${Math.max(0, q.t).toFixed(0)}s</span></div><div class="bar"><i style="width:${Math.max(0, f) * 100}%"></i></div><div class="qi">${b.queue.map((x, i) => `<span data-bid="${b.id}" data-i="${i}" title="Click to cancel (${i ? 'full' : 'half'} refund)">${ICONS[x.kind] ?? ''}</span>`).join('')}</div>`; }).join('') +
+    setHtmlIfChanged(this.queue, '<h4>Production</h4>' + mine.map((b) => { const q = b.queue[0]; const f = 1 - q.t / unitDef(c, q.kind).buildTime; return `<div class="r"><span>${nameOf(c, q.kind)}</span><span>${Math.max(0, q.t).toFixed(0)}s</span></div><div class="bar"><i style="width:${Math.max(0, f) * 100}%"></i></div><div class="qi">${b.queue.map((x, i) => `<span data-bid="${b.id}" data-i="${i}" title="Click to cancel (${i ? 'full' : 'half'} refund)">${ICONS[x.kind] ?? ''}</span>`).join('')}</div>`; }).join('') +
       res.map((b) => { const r = b.research!, u = c.cfg.upgrades[r.r]; return `<div class="r" data-rb="${b.id}" title="Click to cancel (full refund)"><span>▲ ${u.name}</span><span>${Math.max(0, r.t).toFixed(0)}s</span></div><div class="bar"><i style="width:${Math.max(0, 1 - r.t / u.time) * 100}%"></i></div>`; }).join(''));
 
     this.perf.style.display = c.debug.showPerf ? 'block' : 'none';
@@ -368,7 +365,7 @@ export class Hud {
   setMenu(open: boolean) {
     const c = this.ctx, cl = c.client, el = document.getElementById('menu')!; if (c.menuOpen === open) return; c.menuOpen = open;
     if (!open) { el.classList.remove('on'); if (!this.wasPaused) cl.send({ c: 'pause', v: false }); return; }
-    this.wasPaused = cl.paused; cl.send({ c: 'pause', v: true }); c.mode = null; c.ghost = null; c.carpet = null;
+    this.wasPaused = cl.paused; cl.send({ c: 'pause', v: true }); c.mode = null; c.build.ghost = null; c.carpet = null;
     const fac = factionOf(c), t = `${Math.floor(cl.time / 60)}:${Math.floor(cl.time % 60).toString().padStart(2, '0')}`;
     el.innerHTML = `<div class="pmenu"><div class="pcol"><div class="ph"><span class="tag">${fac?.short ?? ''}</span><div><h2>Operations Paused</h2><small>${cl.mapName} · ${fac?.name ?? ''} · ${t}</small></div></div>
       <button class="cta" data-a="resume"><span>RESUME</span></button>

@@ -49,7 +49,7 @@ export function updateFog(fog: Uint8Array, n: number, version: number, size: num
     else FOG.active[movingCount++] = i;
   }
   FOG.active.length = movingCount;
-  // Whole-texture upload: three's texture updateRanges assume RGBA (componentStride 4) and corrupt this R8 texture.
+  // updateRanges assumes RGBA (componentStride 4) and would corrupt this R8 texture
   if (uploaded) FOG.tex.needsUpdate = true;
   FOG.settle = movingCount ? 1 : 0;
 }
@@ -91,14 +91,14 @@ export function withFog<T extends THREE.Material>(m: T): T {
 }
 (globalThis as { __fog?: typeof FOG }).__fog = FOG;
 
-// Pooled fake point lights (explosions, muzzle blasts): fixed-size uniform arrays so the light count never triggers a shader recompile.
-const NF = 8;
+// fixed-size arrays: a varying light count would recompile the shader
+const FLASH_SLOTS = 8;
 export const FLASH = {
-  uP: { value: Array.from({ length: NF }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: NF }, () => new THREE.Vector4()) }, i: 0,
+  uP: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4()) }, i: 0,
   push(x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
-    const i = FLASH.i = (FLASH.i + 1) % NF; FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
+    const i = FLASH.i = (FLASH.i + 1) % FLASH_SLOTS; FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
   },
   decay(dt: number) { const f = Math.exp(-dt * 9); for (const c of FLASH.uC.value) if (c.w > 0.01) c.multiplyScalar(f); },
 };
-const FLASH_GLSL = `uniform vec4 uFlP[${NF}]; uniform vec4 uFlC[${NF}];
-vec3 flashAt(vec3 p){ vec3 s = vec3(0.0); for (int i = 0; i < ${NF}; i++) { vec4 l = uFlP[i]; float d = length(p - l.xyz) / l.w; s += uFlC[i].rgb * max(0.0, 1.0 - d) * max(0.0, 1.0 - d); } return s; }`;
+const FLASH_GLSL = `uniform vec4 uFlP[${FLASH_SLOTS}]; uniform vec4 uFlC[${FLASH_SLOTS}];
+vec3 flashAt(vec3 p){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { vec4 l = uFlP[i]; float d = length(p - l.xyz) / l.w; s += uFlC[i].rgb * max(0.0, 1.0 - d) * max(0.0, 1.0 - d); } return s; }`;

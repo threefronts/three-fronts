@@ -1,41 +1,39 @@
 import type { GameEvent } from '../sim/world';
 import type { SimClient } from '../client/client';
 
-// CC0 samples in public/sfx (sources in CREDITS.md). Per type: variant pool, gain, voice cap, retrigger gap (ms).
 const SND = {
-  rifle: { f: ['rifle_1', 'rifle_2'], g: 0.38, n: 12, gap: 35 },
-  sniper: { f: ['sniper'], g: 0.7, n: 4, gap: 350 },
-  cannon: { f: ['cannon'], g: 0.8, n: 8, gap: 60 },
-  rocket: { f: ['rocket'], g: 0.55, n: 6, gap: 70 },
-  shell: { f: ['shell'], g: 0.8, n: 6, gap: 80 },
-  bomb: { f: ['bomb'], g: 0.9, n: 2, gap: 200 },
-  flak: { f: ['flak_1', 'flak_2'], g: 0.35, n: 6, gap: 60 },
-  whistle: { f: ['whistle'], g: 0.8, n: 2, gap: 600 },
-  expl_small: { f: ['expl_small_1', 'expl_small_2', 'expl_small_3'], g: 0.6, n: 6, gap: 40 },
-  expl_large: { f: ['expl_large', 'expl_large_2', 'expl_large_3'], g: 0.9, n: 4, gap: 120 },
-  collapse: { f: ['collapse'], g: 0.9, n: 2, gap: 800 },
-  debris: { f: ['debris_1', 'debris_2'], g: 0.5, n: 3, gap: 300 },
-  impact: { f: ['impact_1', 'impact_2', 'impact_3', 'impact_4'], g: 0.25, n: 8, gap: 60 },
-  ricochet: { f: ['ricochet'], g: 0.3, n: 4, gap: 120 },
-  hammer: { f: ['hammer_1', 'hammer_2'], g: 0.4, n: 3, gap: 150 },
-  ratchet: { f: ['ratchet'], g: 0.3, n: 2, gap: 400 },
-  complete: { f: ['complete'], g: 0.5, n: 2, gap: 800 },
-  ui_click: { f: ['ui_click'], g: 0.5, n: 2, gap: 60 },
-  ui_confirm: { f: ['ui_confirm'], g: 0.5, n: 2, gap: 60 },
-  ui_error: { f: ['ui_error'], g: 0.5, n: 1, gap: 300 },
-  alert: { f: ['alert'], g: 0.7, n: 1, gap: 1000 },
-  cash: { f: ['cash'], g: 0.4, n: 3, gap: 250 },
-  rumble: { f: ['rumble'], g: 0.6, n: 1, gap: 400 },
-  gust: { f: ['wind'], g: 0.9, n: 1, gap: 3000 },
-} satisfies Record<string, { f: string[]; g: number; n: number; gap: number }>;
+  rifle: { files: ['rifle_1', 'rifle_2'], gain: 0.38, voices: 12, retriggerMs: 35 },
+  sniper: { files: ['sniper'], gain: 0.7, voices: 4, retriggerMs: 350 },
+  cannon: { files: ['cannon'], gain: 0.8, voices: 8, retriggerMs: 60 },
+  rocket: { files: ['rocket'], gain: 0.55, voices: 6, retriggerMs: 70 },
+  shell: { files: ['shell'], gain: 0.8, voices: 6, retriggerMs: 80 },
+  bomb: { files: ['bomb'], gain: 0.9, voices: 2, retriggerMs: 200 },
+  flak: { files: ['flak_1', 'flak_2'], gain: 0.35, voices: 6, retriggerMs: 60 },
+  whistle: { files: ['whistle'], gain: 0.8, voices: 2, retriggerMs: 600 },
+  expl_small: { files: ['expl_small_1', 'expl_small_2', 'expl_small_3'], gain: 0.6, voices: 6, retriggerMs: 40 },
+  expl_large: { files: ['expl_large', 'expl_large_2', 'expl_large_3'], gain: 0.9, voices: 4, retriggerMs: 120 },
+  collapse: { files: ['collapse'], gain: 0.9, voices: 2, retriggerMs: 800 },
+  debris: { files: ['debris_1', 'debris_2'], gain: 0.5, voices: 3, retriggerMs: 300 },
+  impact: { files: ['impact_1', 'impact_2', 'impact_3', 'impact_4'], gain: 0.25, voices: 8, retriggerMs: 60 },
+  ricochet: { files: ['ricochet'], gain: 0.3, voices: 4, retriggerMs: 120 },
+  hammer: { files: ['hammer_1', 'hammer_2'], gain: 0.4, voices: 3, retriggerMs: 150 },
+  ratchet: { files: ['ratchet'], gain: 0.3, voices: 2, retriggerMs: 400 },
+  complete: { files: ['complete'], gain: 0.5, voices: 2, retriggerMs: 800 },
+  ui_click: { files: ['ui_click'], gain: 0.5, voices: 2, retriggerMs: 60 },
+  ui_confirm: { files: ['ui_confirm'], gain: 0.5, voices: 2, retriggerMs: 60 },
+  ui_error: { files: ['ui_error'], gain: 0.5, voices: 1, retriggerMs: 300 },
+  alert: { files: ['alert'], gain: 0.7, voices: 1, retriggerMs: 1000 },
+  cash: { files: ['cash'], gain: 0.4, voices: 3, retriggerMs: 250 },
+  rumble: { files: ['rumble'], gain: 0.6, voices: 1, retriggerMs: 400 },
+  gust: { files: ['wind'], gain: 0.9, voices: 1, retriggerMs: 3000 },
+} satisfies Record<string, { files: string[]; gain: number; voices: number; retriggerMs: number }>;
 type Snd = keyof typeof SND;
 const LOOPS = { engine: 'engine', rotor: 'rotor', wind: 'wind' };
-const FILES = [...new Set([...Object.values(SND).flatMap((s) => s.f), ...Object.values(LOOPS)])];
+const FILES = [...new Set([...Object.values(SND).flatMap((s) => s.files), ...Object.values(LOOPS)])];
 const MUZZLE: Partial<Record<string, Snd>> = { cannon: 'cannon', rocket: 'rocket', shell: 'shell', bomb: 'bomb', flak: 'flak' };
 const R = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-// Sample playback: decoded lazily after the first gesture; missing or undecodable files stay silent.
 export class Sfx {
   private ac: AudioContext | null = null; private bus!: GainNode; private out!: GainNode; private buf = new Map<string, AudioBuffer>();
   private live: Partial<Record<Snd, number>> = {}; private last: Record<string, number> = {};
@@ -79,9 +77,9 @@ export class Sfx {
     else this.cue('ui_confirm', 1, what === 'attack' ? 0.92 : 1, 'ack:' + what, 450);
   }
 
-  private cue(k: Snd, g = 1, rate = 1, key: string = k, gap = SND[k].gap) { this.play(k, g, rate, 0, key, gap); }
+  private cue(k: Snd, g = 1, rate = 1, key: string = k, gap = SND[k].retriggerMs) { this.play(k, g, rate, 0, key, gap); }
 
-  private at(k: Snd, x: number, z: number, g = 1, rate = 1, key: string = k, gap = SND[k].gap) {
+  private at(k: Snd, x: number, z: number, g = 1, rate = 1, key: string = k, gap = SND[k].retriggerMs) {
     const dx = x - this.cam.x, dz = z - this.cam.z, reach = 85 + this.cam.zoom * 1.8, v = Math.max(0, 1 - Math.hypot(dx, dz) / reach) ** 1.4;
     if (v < 0.03) return;
     const pan = clamp((dx * Math.cos(this.cam.yaw) - dz * Math.sin(this.cam.yaw)) / reach, -0.9, 0.9);
@@ -90,20 +88,19 @@ export class Sfx {
 
   private play(k: Snd, g: number, rate: number, pan: number, key: string, gap: number) {
     const t = performance.now(), b = this.pick(k);
-    if (!b || t - (this.last[key] ?? -1e9) < gap || (this.live[k] ?? 0) >= SND[k].n) return;
+    if (!b || t - (this.last[key] ?? -1e9) < gap || (this.live[k] ?? 0) >= SND[k].voices) return;
     const ac = this.ac!, src = ac.createBufferSource(), vg = ac.createGain(), p = ac.createStereoPanner();
     src.buffer = b; src.playbackRate.value = rate * (0.94 + Math.random() * 0.12);
-    vg.gain.value = g * SND[k].g * (0.85 + Math.random() * 0.3); p.pan.value = pan;
+    vg.gain.value = g * SND[k].gain * (0.85 + Math.random() * 0.3); p.pan.value = pan;
     this.last[key] = t; this.live[k] = (this.live[k] ?? 0) + 1;
     src.onended = () => { this.live[k] = (this.live[k] ?? 1) - 1; };
     src.connect(vg).connect(p).connect(this.bus); src.start();
   }
 
-  private pick(k: Snd) { const f = SND[k].f.filter((n) => this.buf.has(n)); return f.length ? this.buf.get(R(f)) : undefined; }
+  private pick(k: Snd) { const f = SND[k].files.filter((n) => this.buf.has(n)); return f.length ? this.buf.get(R(f)) : undefined; }
 
   private eng?: { src: AudioBufferSourceNode; gn: GainNode }; private rot?: { src: AudioBufferSourceNode; gn: GainNode };
   private seen = new Map<number, [number, number]>(); private ambT = 0; private baseHit = -99;
-  // Unit soundscape: engine loop scales with moving vehicles near the camera, rotor loop with nearby helicopters.
   ambient(cl: SimClient, me: number, cx: number, cz: number, zoom: number) {
     if (!this.ac || this.ac.state !== 'running') return;
     const now = performance.now(); if (now - this.ambT < 200) return; this.ambT = now;

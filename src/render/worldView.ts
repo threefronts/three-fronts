@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SimClient, ViewUnit } from '../client/client';
-import { BTYPES, UF } from '../client/protocol';
+import { BTYPES, UF } from '../host/protocol';
 import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
@@ -242,15 +242,14 @@ export class WorldView {
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; stage.scene.add(m); into[name] = m; this.teamAttr.set(m, a);
     };
     const env = makeUnitEnv(stage.renderer), hullM = unitMaterial(env, { dirtY: 0.8 }), topM = unitMaterial(env, { dirtY: -9 }), solM = unitMaterial(env, { dirtY: 0.45, soldier: true });
-    // Silhouettes of units hidden behind buildings/trees: stippled, drawn after the world but before the units, which cover it wherever they are visible.
-    const xray = new Map<THREE.Material, THREE.Material>([[hullM, unitMaterial(env, { dirtY: 0.8, xray: true })], [topM, unitMaterial(env, { dirtY: -9, xray: true })], [solM, unitMaterial(env, { dirtY: 0.45, soldier: true, xray: true })]]);
+    const xrayOf = new Map<THREE.Material, THREE.Material>([[hullM, unitMaterial(env, { dirtY: 0.8, xray: true })], [topM, unitMaterial(env, { dirtY: -9, xray: true })], [solM, unitMaterial(env, { dirtY: 0.45, soldier: true, xray: true })]]);
     const mkU = (name: string, geo: THREE.BufferGeometry, cap: number, mat: THREE.Material) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aTeam', a);
       const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aAnim', b);
       const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.castShadow = m.receiveShadow = !(mat as THREE.MeshBasicMaterial).transparent; m.frustumCulled = false; stage.scene.add(m); m.name = name; this.I[name] = m; this.teamAttr.set(m, a); this.animAttr.set(m, b);
       if ((mat as THREE.Material).defines?.SOLDIER) { const pa = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aPose', pa); this.poseAttr.set(m, pa); }
-      const xm = xray.get(mat);
+      const xm = xrayOf.get(mat);
       if (xm && !/^(w[A-Z]|heli|phantomG)/.test(name)) {
         const x = new THREE.InstancedMesh(geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
       }

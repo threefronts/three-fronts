@@ -76,7 +76,6 @@ export interface Projectile {
   owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null;
 }
 
-// Per-match counters by kind; the lifetime career sums them once at match end.
 export interface Tally { made: Record<string, number>; killed: Record<string, number>; lost: Record<string, number>; built: Record<string, number>; powers: Record<string, number>; captures: number; bldLost: number }
 export const emptyTally = (): Tally => ({ made: {}, killed: {}, lost: {}, built: {}, powers: {}, captures: 0, bldLost: 0 });
 export const bump = (r: Record<string, number>, k: string) => { r[k] = (r[k] ?? 0) + 1; };

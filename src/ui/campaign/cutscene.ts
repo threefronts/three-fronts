@@ -1,6 +1,6 @@
-import type { Stage } from '../render/stage';
-import type { Ctx } from '../ui/ctx';
-import type { Cutscene, Ease, Line, Pt, Shot, Where } from './story';
+import type { Stage } from '../../render/stage';
+import type { Ctx } from '../ctx';
+import type { Cutscene, Ease, Line, Pt, Shot, Where } from '../../campaign/story';
 import { LINE, type Voice } from './voice';
 import './cutscene.css';
 
@@ -10,7 +10,6 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
 export interface ShotEnv { places: Record<string, Pt>; size: number; hq?: Pt }
-// A place name of the mission (the live HQ wins for 'hq'), or a 0..1 map fraction; unknown names fall back to the map centre.
 export function resolveWhere(w: Where, env: ShotEnv): Pt {
   if (typeof w !== 'string') return [w.fx * env.size, w.fz * env.size];
   if (w === 'hq' && env.hq) return env.hq;
@@ -70,13 +69,11 @@ export class Cutscenes {
     const ids = [...(s.lines ?? []), ...extra].filter((id) => { const l = LINE.get(id); return l && ok(l); });
     for (const id of ids) this.voice.say(LINE.get(id)!, true, true);
     if (s.shake) this.ctx.stage.shake = s.shake * 3;
-    // Shots look at places the player has not scouted yet: a brief reveal lights the terrain and shows who is there.
     for (const w of [s.at, s.pan]) if (w) { const [x, z] = resolveWhere(w, env); this.ctx.client.send({ c: 'reveal', x, z, r: Math.min(110, Math.max(s.zoom, s.zoomTo ?? 0) * 0.7), secs: this.active?.pauseSim ? 1.5 : s.dur + 1 }); }
     if (s.caption) this.type(cap, s.caption);
     const t0 = performance.now(), dur = s.dur * 1000, ease = EASE[s.ease] ?? EASE.inOut;
     for (let now = t0; now - t0 < dur && !this.skipped; now = await frame()) Object.assign(cam, shotCam(s, env, ease(Math.min(1, (now - t0) / dur))));
     Object.assign(cam, shotCam(s, env, 1));
-    // Lines longer than the shot hold its last frame instead of being cut.
     for (let k = 0; k < 120 && !this.skipped && this.voice.has(ids); k++) await sleep(100);
   }
   private capT = 0; private capH = 0;

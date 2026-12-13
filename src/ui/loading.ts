@@ -16,7 +16,6 @@ const TIPS = [
 ];
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
-// Compact boot card shown while the backdrop battle loads; fades out before the title appears.
 export function showBootLoading() {
   const el = document.getElementById('screen')!;
   el.style.display = 'flex';
@@ -28,7 +27,6 @@ export function showBootLoading() {
   };
 }
 
-// Comic-panel loading screen shown between DEPLOY and the first rendered frame.
 export function showLoading(r: LobbyResult) {
   const el = document.getElementById('screen')!, def = getMap(r.map), seats = r.seats.filter((s) => s.kind !== 'closed');
   const teams = [...new Set(seats.map((s) => s.team))];

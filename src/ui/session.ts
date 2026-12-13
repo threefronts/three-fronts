@@ -4,7 +4,7 @@ import type { Difficulty } from '../sim/config';
 import type { PlayerSpec } from '../sim/world';
 import { seatName, type LobbyResult } from './lobby';
 
-const LAUNCH = 'bf.launch', MENU = 'bf.menu';
+const LAUNCH = 'bf.launch', MENU = 'bf.menu', TO_CAMPAIGN = 'bf.toCampaign';
 const pick = <T>(a: readonly T[]) => a[(Math.random() * a.length) | 0];
 
 export function layout(r: LobbyResult): { specs: PlayerSpec[]; ai: { pid: number; diff: Difficulty }[] } {
@@ -29,3 +29,5 @@ export function launch(r: LobbyResult) { sessionStorage.setItem(LAUNCH, JSON.str
 export function takeLaunch(): LobbyResult | null { const s = sessionStorage.getItem(LAUNCH); sessionStorage.removeItem(LAUNCH); return s ? JSON.parse(s) : null; }
 export function backToMenu() { sessionStorage.setItem(MENU, '1'); location.reload(); }
 export function takeMenuFlag(): boolean { const f = sessionStorage.getItem(MENU) !== null; sessionStorage.removeItem(MENU); return f; }
+export function backToCampaign() { sessionStorage.setItem(TO_CAMPAIGN, '1'); backToMenu(); }
+export function takeCampaignFlag(): boolean { const f = sessionStorage.getItem(TO_CAMPAIGN) !== null; sessionStorage.removeItem(TO_CAMPAIGN); return f; }

@@ -1,4 +1,4 @@
-import { B, HERO, UNIT_FACTION, isHero, POWERS, POWER_FACTION, isInf, UNIT_REQUIRES, cloneBalance, sellValue, upgradeHost, upgradeLock, type Balance, type BuildingType, type PointKind, type PowerKind, type UnitDef, type UnitKind } from './config';
+import { B, HERO, UNIT_FACTION, isHero, POWERS, POWER_FACTION, isInf, UNIT_REQUIRES, cloneBalance, discountedCost, sellValue, upgradeHost, upgradeLock, type Balance, type BuildingType, type PointKind, type PowerKind, type UnitDef, type UnitKind } from './config';
 import { buildRequires, effectiveFor, effectiveUnits, mergeMods, paletteOf, powerRequires } from './factions';
 import { applyBolt, dugIn, farmIncome, fortRubble, moraleCostMult, onBuildingLost, onBuilt, onUnitKilled, orderRecover, orderUnpack, packBuilding, painted, stepHabits, stormMult, surging, type BoltKind, type Zone } from './habits';
 import { stepAbilities, toggleDeploy } from './abilities';
@@ -11,12 +11,16 @@ import type { Terrain } from './terrain';
 import { baseSupply, buildTerrain, getMap, populate, type MapDef } from './maps';
 import { checkPlacement, type PlaceEnv } from './placement';
 import { growBlocks, needsWork, registerBuilding, stepCollapse } from './buildings';
-import { explode, stepGun, stepProjectiles, type Target } from './combat';
+import { stepGun, stepProjectiles, type Target } from './combat';
 import { canEnter, placeY, stepUnit } from './movement';
 
 export interface GameEvent { t: string; [k: string]: any }
 export interface PlayerSpec { name: string; human: boolean; team: number; faction?: string; sub?: string; slot?: number }
 export interface Ticker { update(dt: number): void }
+export type BlockReason = string;
+export const READY = '';
+const PRODUCTION_REFUND = 0.5;
+const fairUnitOrderReversed = (tick: number) => (Math.imul(tick, 0x9e3779b1) >>> 31) === 1;
 // Scheduled work is plain data (no closures) so pending strikes survive a save game.
 export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null };
 
@@ -29,13 +33,10 @@ export class World {
   projectiles: Projectile[] = []; markers: Marker[] = []; wrecks: Unit[] = [];
   bById = new Map<number, Building>(); pending: { at: number; ev: Scheduled }[] = [];
   events: GameEvent[] = []; chat: { t: number; owner: number; team: number; text: string }[] = [];
-  // Match identity: the career merges a finished match once, even when its save is loaded again.
   id = Math.random().toString(36).slice(2);
   emitFx = true; winner = -2; navDirty = false; navAt = 0; ais: Ticker[] = []; abilT = 0; reveals: { team: number; x: number; z: number; r: number; until: number }[] = [];
-  // Campaign hooks: per-player tech whitelist (null = everything) and whether checkVictory may end the game on its own.
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || l.includes(id); }
-  // Faction palettes and habits are skirmish rules; campaign missions (which always set an allow-list) keep the classic shared rules.
   get skirmish() { return !this.allowed; }
   zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   private gatherT = 0; private pointT = 0; private victT = 0; private markerId = 1;
@@ -223,17 +224,16 @@ export class World {
 
   heroOf(pid: number) { return this.units.find((u) => u.alive && u.owner === pid && isHero(u.kind)) ?? null; }
   heroQueued(pid: number) { return this.buildings.some((b) => b.owner === pid && !b.dead && b.queue.some((q) => isHero(q.kind))); }
-  // '' = trainable now (money aside); otherwise why not.
-  heroLock(pid: number): string {
+  heroLock(pid: number): BlockReason {
     const p = this.players[pid]; if (!p || p.defeated) return 'Unavailable';
     if (this.heroOf(pid) || this.heroQueued(pid)) return 'Hero already deployed';
     if (p.heroCd > 0) return `Available in ${Math.ceil(p.heroCd)}s`;
-    return this.has(pid, UNIT_REQUIRES[HERO[p.faction]]!) ? '' : 'Requires techlab';
+    return this.has(pid, UNIT_REQUIRES[HERO[p.faction]]!) ? READY : 'Requires techlab';
   }
   canBuildHero(pid: number) { const p = this.players[pid]; return !this.heroLock(pid) && this.allows(pid, 'units', HERO[p.faction]) && p.money >= this.unitCost(pid, HERO[p.faction]); }
   unitCost(pid: number, kind: UnitKind) {
     const p = this.players[pid], c = this.def(pid, kind).cost, m = moraleCostMult(this.cfg, p?.morale ?? 0, isInf(kind));
-    return isHero(kind) && p?.heroLost ? Math.round(c * this.cfg.hero.rebuildCost) : m !== 1 ? Math.round(c * m / 5) * 5 : c;
+    return discountedCost(this.cfg, c, kind, !!p?.heroLost, m);
   }
 
   tunnelUnits(pid: number) { return this.units.filter((u) => u.alive && u.owner === pid && u.garrison?.type === 'tunnel'); }
@@ -252,14 +252,13 @@ export class World {
     if (b.type === 'tunnel' ? u.garrison.type === 'tunnel' && b.owner === pid : u.garrison === b) { this.ejectUnit(u, b, b.type === 'tunnel' ? u.id % 10 : -1); this.toRally(u, b); }
   }
   private toRally(u: Unit, b: Building) { if (b.type === 'tunnel' && b.rally) this.orderMove([u], b.rally.x, b.rally.z); }
-  // Right-clicking onto a full holder swaps out the weakest occupants to make room for the newcomers.
-  private swapOut(occ: Unit[], cap: number, incoming: number, out: (u: Unit) => void) {
+  private evictWeakest(occ: Unit[], cap: number, incoming: number, out: (u: Unit) => void) {
     occ.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id).slice(0, Math.max(0, incoming - (cap - occ.length))).forEach(out);
   }
 
   canBoard(u: Unit, v: Unit) { return v.alive && v.kind === 'apc' && v.owner === u.owner && isInf(u.kind) && !u.ride && !v.garrison && v.riders.length < this.cfg.transport.capacity; }
   orderBoard(us: Unit[], v: Unit, swap = false) {
-    if (swap && v.alive && !v.garrison) this.swapOut(v.riders, this.cfg.transport.capacity, us.filter((u) => isInf(u.kind) && u.owner === v.owner && !u.ride).length, (r) => this.dismount(r, v.riders.length));
+    if (swap && v.alive && !v.garrison) this.evictWeakest(v.riders, this.cfg.transport.capacity, us.filter((u) => isInf(u.kind) && u.owner === v.owner && !u.ride).length, (r) => this.dismount(r, v.riders.length));
     for (const u of us) {
       if (!this.canBoard(u, v)) continue;
       this.release(u, v.x, v.z); u.deployT = -1;
@@ -282,12 +281,11 @@ export class World {
   unloadApc(vs: Unit[]) {
     for (const v of vs) if (v.riders.length) { v.riders.slice().forEach((u, k) => this.dismount(u, k)); this.emit({ t: 'unload', x: v.x, z: v.z, owner: v.owner, id: v.id }); }
   }
-  // Moving carriers drop their passengers on arrival; stationary ones unload on the spot.
   orderUnload(vs: Unit[]) {
     for (const v of vs) {
       if (v.kind !== 'apc' || !v.riders.length) continue;
-      const o = v.order;
-      if ((o.type === 'move' || o.type === 'attackMove') && Math.hypot(o.fx - v.x, o.fz - v.z) > 6) o.type = 'unload'; else this.unloadApc([v]);
+      const o = v.order, moving = o.type === 'move' || o.type === 'attackMove', enRoute = moving && Math.hypot(o.fx - v.x, o.fz - v.z) > 6;
+      if (enRoute) o.type = 'unload'; else this.unloadApc([v]);
     }
   }
 
@@ -339,7 +337,6 @@ export class World {
 
   alliedTo(a: number, b: number) { return this.players[a].team === this.players[b].team; }
 
-  // ---- orders ----
   private release(u: Unit, x = u.x, z = u.z) {
     if (u.ride) { this.dismount(u); return; }
     const g = u.garrison; if (!g) return;
@@ -401,7 +398,7 @@ export class World {
   }
   orderGarrison(us: Unit[], b: Building, swap = false) {
     const pid = us[0]?.owner ?? -1, tun = b.type === 'tunnel', occ = tun ? this.tunnelUnits(pid) : b.garrison;
-    if (swap && !b.dead && b.done && occ.every((g) => g.owner === pid)) this.swapOut(occ, b.capacity, us.filter((u) => tun ? b.owner === pid && u.kind !== 'heli' && u.garrison?.type !== 'tunnel' : isInf(u.kind) && u.garrison !== b).length, (g) => this.unloadOne(pid, b.id, g.id));
+    if (swap && !b.dead && b.done && occ.every((g) => g.owner === pid)) this.evictWeakest(occ, b.capacity, us.filter((u) => tun ? b.owner === pid && u.kind !== 'heli' && u.garrison?.type !== 'tunnel' : isInf(u.kind) && u.garrison !== b).length, (g) => this.unloadOne(pid, b.id, g.id));
     for (const u of us) {
       if (!canEnter(u, b, this) || u.garrison === b) continue;
       this.release(u, b.cx, b.cz); const o = u.order; o.type = 'garrison'; o.building = b; o.x = b.cx; o.z = b.cz;
@@ -423,22 +420,20 @@ export class World {
     p.money -= cost; p.spent += cost; best.queue.push({ kind, t: d.buildTime, paid: cost }); return true;
   }
 
-  // Cancel a queued unit: waiting slots refund in full, the one in production refunds half.
   dequeue(pid: number, bid: number, index: number) {
     const b = this.bById.get(bid), p = this.players[pid]; if (!b || !p || b.owner !== pid) return;
     const i = index < 0 ? b.queue.length - 1 : index, q = b.queue[i]; if (!q) return;
-    const cost = q.paid ?? this.unitCost(pid, q.kind), back = i === 0 ? Math.round(cost * 0.5) : cost;
+    const cost = q.paid ?? this.unitCost(pid, q.kind), inProduction = i === 0, back = inProduction ? Math.round(cost * PRODUCTION_REFUND) : cost;
     b.queue.splice(i, 1); p.money += back; p.spent -= back;
   }
 
-  // '' = researchable now; otherwise the reason (also 'Researching' / 'Need $n').
-  researchLock(pid: number, id: string): string {
+  researchLock(pid: number, id: string): BlockReason {
     const p = this.players[pid]; if (!p || p.defeated) return 'Unavailable';
     if (!this.allows(pid, 'upgrades', id)) return 'Not available in this mission';
     const why = upgradeLock(this.cfg, id, p.faction, p.upgrades, (t) => this.has(pid, t), undefined, !this.skirmish); if (why) return why;
     if (this.researching(pid, id)) return 'Researching';
     if (!this.researchHost(pid, id)) return 'Building busy';
-    return p.money < this.cfg.upgrades[id].cost ? `Need $${this.cfg.upgrades[id].cost}` : '';
+    return p.money < this.cfg.upgrades[id].cost ? `Need $${this.cfg.upgrades[id].cost}` : READY;
   }
   canResearch(pid: number, id: string) { return !this.researchLock(pid, id); }
   researching(pid: number, id?: string) { return this.buildings.find((b) => b.owner === pid && b.research && (id === undefined || b.research.id === id) && !b.dead) ?? null; }
@@ -515,7 +510,6 @@ export class World {
     this.emit({ t: 'marker', kind, x, z, owner });
   }
 
-  // ---- step ----
   step(dt: number) {
     this.time += dt; this.tickN++; this.nav.budget = 2;
     this.hash.clear();
@@ -525,10 +519,8 @@ export class World {
     for (const u of this.units) if (u.alive && u.garrison?.type === 'tunnel' && u.garrison.dead) { const t = this.tunnels(u.owner)[0]; if (t) u.garrison = t; else this.ejectUnit(u, u.garrison, u.id % 10); }
     for (const u of this.units) if (u.alive && u.kind === 'truck' && u.order.type === 'idle' && !u.garrison) u.order.type = 'harvest';
     stepAbilities(this, dt);
-    // Pseudo-random direction per tick: a fixed order lets the lower player id (whose units sit earlier) fire first in every even fight;
-    // plain alternation keeps that bias for units whose cooldown is an even number of ticks.
-    const U = this.units, n = U.length, rev = Math.imul(this.tickN, 0x9e3779b1) >>> 31;
-    for (let k = 0; k < U.length; k++) { const u = U[rev && k < n ? n - 1 - k : k]; if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); } }
+    const U = this.units, n = U.length, reversed = fairUnitOrderReversed(this.tickN);
+    for (let k = 0; k < U.length; k++) { const u = U[reversed && k < n ? n - 1 - k : k]; if (u.alive) { stepUnit(this, u, dt); placeY(this, u, dt); } }
     stepHabits(this, dt);
     this.stepVision(dt);
     stepProjectiles(this, dt);
@@ -659,4 +651,3 @@ export class World {
     if (alive.size <= 1) this.winner = alive.size ? [...alive][0] : -1;
   }
 }
-export { explode };

@@ -5,11 +5,10 @@ import { Building } from './entities';
 import { registerBuilding } from './buildings';
 import { Terrain } from './terrain';
 import type { World } from './world';
-import { MAPS3 } from './maps3';
+import { SCULPTED_MAPS } from './sculpted';
 
 export type Biome = 'temperate' | 'desert' | 'urban';
-// Hand-placed neutral building: type, centre x/z (world units), floors, rotated 90°.
-export type Prop = [BuildingType, number, number, number?, boolean?];
+export type Prop = [type: BuildingType, x: number, z: number, floors?: number, rotated?: boolean];
 export interface MapDef {
   id: string; name: string; desc: string; size: number; maxPlayers: number; biome: Biome;
   slots: [number, number][]; points: [PointKind, number, number][];
@@ -44,19 +43,17 @@ const RAW: MapDef[] = [
   { id: 'steppe', name: 'Great Steppe', desc: 'The largest battlefield: a wide river valley with fords and open ground for armour.', size: 400, maxPlayers: 4, biome: 'temperate',
     slots: C4(40, 400), rivers: [[[200, -10], [196, 100], [210, 200], [194, 300], [204, 410]]], fords: [[196, 100], [194, 300]],
     points: [['rig', 120, 200], ['rig', 280, 200], ['rig', 120, 320], ['rig', 280, 80], ['supply', 150, 130], ['supply', 250, 270]] },
-  // Attract-mode backdrop: compact 2v2 with one river and a single ford; not offered in menus.
   { id: 'ford', name: 'Ford Country', desc: 'Two banks, one river, a single ford.', size: 172, maxPlayers: 4, biome: 'temperate', hidden: true, slots: C4(30, 172),
     rivers: [[[86, -10], [80, 40], [92, 86], [84, 130], [88, 182]]], fords: [[86, 63], [88, 110]],
     points: [['rig', 60, 86], ['rig', 112, 86], ['rig', 86, 150], ['supply', 60, 40], ['supply', 112, 132]] },
 ];
-// Maps are authored at base scale and played 70% larger: more room to manoeuvre, slower first contact.
-const SCALE = 1.7;
+const PLAYED_SCALE = 1.7;
 const rescale = (m: MapDef): MapDef => {
-  const k = Math.round(m.size * SCALE / 8) * 8 / m.size, sc2 = ([x, z]: [number, number]) => [x * k, z * k] as [number, number];
+  const k = Math.round(m.size * PLAYED_SCALE / 8) * 8 / m.size, sc2 = ([x, z]: [number, number]) => [x * k, z * k] as [number, number];
   return { ...m, size: m.size * k, slots: m.slots.map(sc2), points: m.points.map(([p, x, z]) => [p, x * k, z * k] as [PointKind, number, number]),
     rivers: m.rivers?.map((r) => r.map(sc2)), fords: m.fords?.map(sc2), plateaus: m.plateaus?.map(([x, z, r, h]) => [x * k, z * k, r * k, h] as [number, number, number, number]) };
 };
-export const MAPS: MapDef[] = [...RAW.map(rescale), ...MAPS3];
+export const MAPS: MapDef[] = [...RAW.map(rescale), ...SCULPTED_MAPS];
 export function baseSupply(def: MapDef, i: number): [number, number] {
   const [bx, bz] = def.slots[i], m = def.size / 2, dx = m - bx, dz = m - bz, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 1 : -1;
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
@@ -66,17 +63,16 @@ export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden).sort((a, b) => a.maxPla
 export const BACKDROP = 'ford';
 
 const BASE_FLAT = [46, 80];
-// Thermal erosion: material slides down any neighbour step steeper than the talus slope, so hills round off the way real slopes do.
-function relax(t: Terrain, talus: number, iters: number) {
+function thermalErode(t: Terrain, talusSlope: number, iterations: number) {
   const N = t.n, h = t.h, lim = N - 1;
-  for (let it = 0; it < iters; it++) for (let j = 0; j < lim; j++) {
+  for (let it = 0; it < iterations; it++) for (let j = 0; j < lim; j++) {
     const row = j * N;
     for (let i = 0; i < lim; i++) {
       const k = row + i, hk = h[k];
       let d = hk - h[k + 1], ad = d < 0 ? -d : d;
-      if (ad > talus) { const m = (ad - talus) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + 1] += m; }
+      if (ad > talusSlope) { const m = (ad - talusSlope) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + 1] += m; }
       d = h[k] - h[k + N]; ad = d < 0 ? -d : d;
-      if (ad > talus) { const m = (ad - talus) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + N] += m; }
+      if (ad > talusSlope) { const m = (ad - talusSlope) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + N] += m; }
     }
   }
 }
@@ -111,7 +107,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     t.h[j * N + i] = h;
   }
   if (def.biome !== 'urban') {
-    relax(t, def.plateaus ? 0.6 : def.biome === 'desert' ? 0.55 : 0.32, 50);
+    thermalErode(t, def.plateaus ? 0.6 : def.biome === 'desert' ? 0.55 : 0.32, 50);
     const micro = makeNoise(seed + 303).fbm;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dryMap[k]); }
   }
