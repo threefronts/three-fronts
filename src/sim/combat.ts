@@ -129,7 +129,8 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
   const mult = w.cfg.dmgMult[d.weapon];
   if (d.weapon === 'rifle') {
     const hb = 1 + 0.25 * clamp((ay - ty) / 8, -1, 1);
-    const p = clamp(d.accuracy * (1 - dist / (d.range * 2)) * hb * accBonus, 0.1, 0.95);
+    const big = isBuilding(t) ? 1 : clamp(w.def(t.owner, t.kind).size / 1.2, 1, 1.6);
+    const p = clamp(d.accuracy * (1 - dist / (d.range * 2)) * hb * accBonus * big, 0.1, 0.95);
     const hit = w.rng.next() < p;
     if (w.emitFx) w.emit({ t: 'tracer', k: src?.kind, x0: x, y0: ay, z0: z, x1: tx + (hit ? 0 : w.rng.range(-2, 2)), y1: ty, z1: tz + (hit ? 0 : w.rng.range(-2, 2)) });
     if (hit) {
@@ -138,7 +139,7 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
     }
     return;
   }
-  const scatter = (d.weapon === 'shell' ? 0.045 : d.weapon === 'rocket' ? 0.03 : 0.015) * dist * (2 - d.accuracy);
+  const scatter = (d.weapon === 'shell' ? 0.045 : d.weapon === 'rocket' ? 0.03 : 0.015) * dist * (2 - d.accuracy) * (isBuilding(t) ? 0.5 : 1);
   const sx = tx + w.rng.range(-scatter, scatter), sz = tz + w.rng.range(-scatter, scatter);
   const ground = w.terrain.heightAt(sx, sz);
   const flight = Math.max(0.15, Math.hypot(sx - x, sz - z) / d.projSpeed);

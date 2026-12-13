@@ -9,7 +9,7 @@ import { Rng, clamp } from './rng';
 import type { Terrain } from './terrain';
 import { baseSupply, buildTerrain, getMap, populate, type MapDef } from './maps';
 import { checkPlacement, type PlaceEnv } from './placement';
-import { growBlocks, registerBuilding, stepCollapse } from './buildings';
+import { growBlocks, needsWork, registerBuilding, stepCollapse } from './buildings';
 import { explode, stepGun, stepProjectiles, type Target } from './combat';
 import { canEnter, placeY, stepUnit } from './movement';
 
@@ -85,7 +85,7 @@ export class World {
     b.collapseT = 0; this.navDirty = true; return true;
   }
 
-  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false): Building | null {
+  placeBuilding(pid: number, type: BuildingType, x: number, z: number, builderIds: number[] = [], rot = false, queue = false): Building | null {
     const p = this.players[pid], d0 = this.cfg.buildings[type], d = rot ? { ...d0, w: d0.d, d: d0.w } : d0, cost = Math.round(d.cost * (p?.eff.buildCost ?? 1));
     if (!p || p.defeated || !BUILDABLE.includes(type) || !this.allows(pid, 'buildings', type) || p.money < cost || (DEFENSES.includes(type) && getFaction(p.faction).defense !== type) || (FACTION_ONLY[type] ?? p.faction) !== p.faction) return null;
     if ((BUILD_REQUIRES[type] ?? []).some((req) => !this.has(pid, req))) return null;
@@ -94,7 +94,7 @@ export class World {
     p.money -= cost; p.spent += cost;
     const b = this.addBuilding(type, pid, p.team, r.cx, r.cz, rot); b.construct = 0; b.buildTime = d.buildTime * p.eff.buildTime; b.hp.fill(b.level);
     this.navDirty = true; this.emit({ t: 'construct', x: b.cx, z: b.cz, owner: pid });
-    this.orderBuild(crew, b);
+    this.orderBuild(crew, b, queue);
     return b;
   }
 
@@ -107,11 +107,23 @@ export class World {
     return free.slice(0, 1);
   }
 
-  orderBuild(us: Unit[], b: Building) {
+  orderBuild(us: Unit[], b: Building, queue = false) {
     for (const u of us) {
       if (u.kind !== 'builder') continue;
-      const o = u.order; o.type = 'build'; o.building = b; o.target = null; o.x = b.cx; o.z = b.cz; o.field = this.nav.field(0, b.cx, b.cz); u.target = null;
+      const o = u.order;
+      if (queue && o.type === 'build' && o.building && needsWork(o.building)) { if (o.building !== b && !o.queue.includes(b)) o.queue.push(b); continue; }
+      o.queue = []; this.setBuild(u, b);
     }
+  }
+
+  advanceBuild(u: Unit) {
+    const o = u.order; let n: Building | undefined;
+    while ((n = o.queue.shift()) && !needsWork(n));
+    if (n) this.setBuild(u, n); else { o.type = 'idle'; o.building = null; }
+  }
+
+  private setBuild(u: Unit, b: Building) {
+    const o = u.order; o.type = 'build'; o.building = b; o.target = null; o.x = b.cx; o.z = b.cz; o.field = this.nav.field(0, b.cx, b.cz); u.target = null;
   }
 
   addBuilding(type: BuildingType, owner: number, team: number, cx: number, cz: number, rot = false) {
@@ -183,15 +195,16 @@ export class World {
     const b = this.bById.get(bid);
     if (!b) { const v = this.units.find((u) => u.id === bid && u.owner === pid && u.alive); if (v) this.orderUnload([v]); return; }
     if (b.dead) return;
-    if (b.type === 'tunnel') { if (b.owner === pid) this.tunnelUnits(pid).forEach((u, i) => this.ejectUnit(u, b, i)); return; }
+    if (b.type === 'tunnel') { if (b.owner === pid) this.tunnelUnits(pid).forEach((u, i) => { this.ejectUnit(u, b, i); this.toRally(u, b); }); return; }
     b.garrison.filter((u) => u.owner === pid).forEach((u) => this.ejectUnit(u, b));
   }
   unloadOne(pid: number, bid: number, uid: number) {
     const u = this.units.find((x) => x.id === uid && x.owner === pid && x.alive); if (!u) return;
     if (u.ride) { if (u.ride.id === bid) this.dismount(u, u.ride.riders.length); return; }
     const b = this.bById.get(bid); if (!b || b.dead || !u.garrison) return;
-    if (b.type === 'tunnel' ? u.garrison.type === 'tunnel' && b.owner === pid : u.garrison === b) this.ejectUnit(u, b, b.type === 'tunnel' ? u.id % 10 : -1);
+    if (b.type === 'tunnel' ? u.garrison.type === 'tunnel' && b.owner === pid : u.garrison === b) { this.ejectUnit(u, b, b.type === 'tunnel' ? u.id % 10 : -1); this.toRally(u, b); }
   }
+  private toRally(u: Unit, b: Building) { if (b.type === 'tunnel' && b.rally) this.orderMove([u], b.rally.x, b.rally.z); }
   // Right-clicking onto a full holder swaps out the weakest occupants to make room for the newcomers.
   private swapOut(occ: Unit[], cap: number, incoming: number, out: (u: Unit) => void) {
     occ.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id).slice(0, Math.max(0, incoming - (cap - occ.length))).forEach(out);

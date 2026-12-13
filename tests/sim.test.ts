@@ -355,3 +355,36 @@ describe('combat', () => {
     expect(hits / shots).toBeGreaterThan(0.9);
   });
 });
+
+describe('builders', () => {
+  const hq = (w: World) => w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!;
+  it('work through shift-queued buildings in order instead of abandoning scaffolds', () => {
+    const w = mk(), h = hq(w), bu = w.units.find((u) => u.owner === 0 && u.kind === 'builder')!;
+    const a = w.placeBuilding(0, 'barracks', h.cx + 24, h.cz, [bu.id])!, b = w.placeBuilding(0, 'barracks', h.cx - 24, h.cz, [bu.id], false, true)!;
+    expect(a && b).toBeTruthy();
+    for (let i = 0; i < 30 * 90 && !(a.done && b.done); i++) w.step(1 / 30);
+    expect(a.done && b.done).toBe(true);
+  });
+  it('repair neutral buildings at the builder owner’s expense', () => {
+    const run = (order: boolean) => {
+      const w = mk(), h = hq(w), bu = w.units.find((u) => u.owner === 0 && u.kind === 'builder')!;
+      const n = w.addBuilding('house', -1, -1, h.cx + 14, h.cz + 14); n.hp.fill(1, 0, n.total); n.hp[0] = 0.1;
+      if (order) w.orderBuild([bu], n);
+      for (let i = 0; i < 30 * 30; i++) w.step(1 / 30);
+      return { hp: n.hp[0], money: w.players[0].money };
+    };
+    const rep = run(true), idle = run(false);
+    expect(rep.hp).toBeGreaterThan(idle.hp);
+    expect(rep.money).toBeLessThan(idle.money);
+  });
+});
+
+describe('tunnel exit waypoint', () => {
+  it('sends evacuated units to the tunnel rally point', () => {
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3, undefined, 'valley'); w.emitFx = false;
+    const hq = w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!, t = w.addBuilding('tunnel', 0, 0, hq.cx + 20, hq.cz);
+    const u = w.units.find((x) => x.owner === 0 && x.kind === 'squad')!; w.enterGarrison(u, t);
+    w.setRally(0, t.id, hq.cx + 40, hq.cz + 30); w.unload(0, t.id);
+    expect(u.garrison).toBeNull(); expect(u.order.type).toBe('move'); expect(u.order.x).toBeCloseTo(hq.cx + 40);
+  });
+});

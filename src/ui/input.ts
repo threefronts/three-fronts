@@ -57,8 +57,9 @@ export class Controls {
 
   private trainTarget() { const c = this.ctx, b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; return b && b.owner === c.me && b.state === 0 && b.construct >= 1 ? b.id : undefined; }
 
-  private rallyTarget() { const id = this.trainTarget(), b = id !== undefined ? this.ctx.client.bById.get(id) : undefined; return b && Object.values(this.ctx.cfg.units).some((u) => u.producedBy.includes(b.type as 'hq')) ? id : undefined; }
+  private rallyTarget() { const id = this.trainTarget(), b = id !== undefined ? this.ctx.client.bById.get(id) : undefined; return b && (b.type === 'tunnel' || Object.values(this.ctx.cfg.units).some((u) => u.producedBy.includes(b.type as 'hq'))) ? id : undefined; }
 
+  private workable(b: ViewBuilding) { return (b.owner === this.ctx.me && b.construct < 1) || ((b.owner === this.ctx.me || b.owner < 0) && this.hurt(b)); }
   private hurt(b: ViewBuilding) { return b.state === 0 && (b.frac < 1 || b.dmg.some((d) => d > 0)); }
 
   private myTeam() { return this.ctx.client.players[this.ctx.me]?.team ?? 0; }
@@ -139,7 +140,7 @@ export class Controls {
     if (c.spectate) { const u = this.pickUnit(e.clientX, e.clientY); c.sel = new Set(u ? [u.id] : []); c.selB = !u && h.bld ? h.bld.id : null; c.box = null; return; }
     if (c.mode === 'build' && c.buildType) {
       if (this.rotated) { this.rotated = false; return; }
-      if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, rot: c.buildRot, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
+      if (c.ghost?.ok) { c.client.send({ c: 'build', pid: c.me, type: c.buildType, x: c.ghost.cx, z: c.ghost.cz, rot: c.buildRot, q: e.shiftKey, ids: this.mine().filter((u) => u.kind === 'builder').map((u) => u.id) }); if (!e.shiftKey) { c.mode = null; c.ghost = null; } }
       return;
     }
     if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
@@ -192,7 +193,7 @@ export class Controls {
     if (h.unit?.kind === 'apc' && h.unit.owner === c.me && squads.length) { const v = h.unit, rest = ids.filter((id) => !squads.includes(id) && id !== v.id); this.ping(v.x, v.z, '#5ad1ff'); c.client.send({ c: 'board', ids: squads, tid: v.id }); if (rest.length) c.client.send({ c: 'move', ids: rest, x: v.x, z: v.z, attack: shift }); this.ack('move'); return; }
     if (h.bld) {
       if (this.isEnemyB(h.bld)) { this.ping(h.bld.cx, h.bld.cz, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'b', tid: h.bld.id }); this.ack('attack'); return; }
-      if (h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: shift }); return; }
+      if (this.workable(h.bld) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id, q: shift }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: shift }); return; }
       if (h.bld.type === 'tunnel' && h.bld.owner === c.me && h.bld.construct >= 1) { this.ping(h.bld.cx, h.bld.cz, '#d9b46a'); c.client.send({ c: 'garrison', ids, bid: h.bld.id }); return; }
       if (h.bld.capacity > 0 && squads.length) { this.ping(h.bld.cx, h.bld.cz, '#5ad1ff'); c.client.send({ c: 'garrison', ids: squads, bid: h.bld.id }); return; }
     }
@@ -205,7 +206,7 @@ export class Controls {
     if (h.unit && h.unit.team !== this.myTeam()) return units.length ? { text: this.rangeNote(units, h.unit.x, h.unit.z, 'Attack'), col: '#ff6b5a' } : null;
     if (h.bld && this.isEnemyB(h.bld)) return units.length ? { text: this.rangeNote(units, h.bld.cx, h.bld.cz, 'Attack building'), col: '#ff6b5a' } : null;
     if (!units.length) return this.rallyTarget() !== undefined ? { text: 'Set rally point', col: '#7dd3ff' } : h.pt ? this.pointLabel(h.pt) : null;
-    if (h.bld && h.bld.owner === c.me && (h.bld.construct < 1 || this.hurt(h.bld)) && units.some((u) => u.kind === 'builder')) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
+    if (h.bld && this.workable(h.bld) && units.some((u) => u.kind === 'builder')) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
     if (h.bld?.type === 'tunnel' && h.bld.owner === c.me) return { text: `Enter tunnels ${h.bld.garrison}/${h.bld.capacity}`, col: '#d9b46a' };
     if (h.bld && h.bld.capacity > 0 && units.some((u) => isInf(u.kind))) return { text: `Garrison ${h.bld.garrison}/${h.bld.capacity} · +range, cover`, col: '#5ad1ff' };
     if (h.unit?.kind === 'apc' && h.unit.owner === c.me && units.some((u) => isInf(u.kind))) { const n = c.client.units.filter((u) => u.garrison === h.unit!.id).length, cap = c.cfg.transport.capacity; return { text: n < cap ? `Board ${n}/${cap}` : `Board · full — swaps out the weakest`, col: '#5ad1ff' }; }

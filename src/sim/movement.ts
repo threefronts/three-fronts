@@ -1,6 +1,6 @@
 import { Building, Unit } from './entities';
 import { isInf } from './config';
-import { damaged, repairBlocks } from './buildings';
+import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
@@ -72,9 +72,9 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       }
       case 'build': {
         const b = o.building;
-        if (!b || b.dead || b.done && !damaged(b)) { o.type = 'idle'; o.building = null; break; }
+        if (!b || !needsWork(b)) { w.advanceBuild(u); break; }
         if (rectDist(b, u.x, u.z) < w.cfg.build.workRange) { if (!b.done) b.crew++; if (damaged(b)) {
-          const p = w.players[b.owner], hp = w.cfg.build.repairRate * dt, cost = hp * (w.cfg.buildings[b.type].cost || w.cfg.economy.hqValue) * w.cfg.build.repairCost / (b.total * b.maxBlockHp);
+          const p = w.players[u.owner], hp = w.cfg.build.repairRate * dt, cost = hp * (w.cfg.buildings[b.type].cost || w.cfg.economy.hqValue) * w.cfg.build.repairCost / (b.total * b.maxBlockHp);
           if (p.money >= cost) { p.money -= cost; repairBlocks(w, b, hp); }
         } u.heading += clamp(angDiff(u.heading, Math.atan2(b.cz - u.z, b.cx - u.x)), -d.turn * dt, d.turn * dt); break; }
         dest = [b.cx, b.cz]; useField = true; break;
