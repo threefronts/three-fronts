@@ -167,7 +167,8 @@ export class AIPlayer implements Ticker {
     const reserve = (this.def.powers && me.cd.barrage <= 10 && w.has(this.pid, 'techlab') ? this.def.reserve : 0) + this.reserve;
     const late = LATE.filter((k) => wt[k] > 0).sort((x, y) => wt[y] - wt[x])[0];
     if (late && this.diff !== 'easy') { if (me.money < c[late].cost + reserve) return; if (this.enqueue(late)) return; }
-    for (let n = 0; n < 2; n++) {
+    const batch = this.diff === 'easy' ? 1 : 2;
+    for (let n = 0; n < batch; n++) {
       let kind: UnitKind;
       if (squads + n < 2 + this.def.captureSquads) kind = 'squad';
       else if (!this.def.counterBuild && w.rng.next() < 0.5) kind = w.rng.pick(['squad', 'tank', 'squad', 'heli'] as UnitKind[]);
@@ -285,17 +286,55 @@ export class AIPlayer implements Ticker {
 
   private garrisonTask(own: Unit[]) {
     if (!this.def.garrison) return;
-    const w = this.w, squads = own.filter((u) => u.kind === 'squad' || u.kind === 'rpg');
-    for (const [id, t] of this.tasks) if (t.type === 'garrison') { const u = own.find((x) => x.id === id); if (u && !u.garrison && u.order.type !== 'garrison') this.tasks.delete(id); }
-    const held = [...this.tasks.values()].filter((t) => t.type === 'garrison').length;
-    if (held >= Math.max(1, Math.floor(squads.length * 0.4))) return;
-    const spots: { x: number; z: number }[] = [...w.points.filter((p) => p.owner === this.me.team), ...w.buildings.filter((b) => b.type === 'tunnel' && b.owner === this.pid && b.done && !b.dead)];
-    for (const p of spots) {
-      const b = w.buildings.filter((x) => x.capacity > 0 && !x.dead && x.done && dist(x, p) < 24).sort((a, c) => dist(a, p) - dist(c, p)).find((x) => (x.type === 'tunnel' ? w.tunnelUnits(this.pid).length < x.capacity && x.owner === this.pid : x.garrison.length < x.capacity) && !([...this.tasks.values()].some((t) => t.type === 'garrison' && t.b === x)));
-      if (!b) continue;
-      const u = squads.filter((s) => !this.tasks.has(s.id) && !s.garrison).sort((a, c) => dist(a, b) - dist(c, b))[0];
-      if (!u || !canEnter(u, b, w)) continue;
-      this.tasks.set(u.id, { type: 'garrison', b }); w.orderGarrison([u], b); return;
+    const w = this.w, me = this.me, team = me.team;
+    const inf = own.filter((u) => u.kind === 'squad' || u.kind === 'rpg' || u.kind === 'sniper');
+    for (const [id, t] of this.tasks) if (t.type === 'garrison') {
+      const u = own.find((x) => x.id === id);
+      if (!u || t.b.dead || (!u.garrison && u.order.type !== 'garrison')) this.tasks.delete(id);
+    }
+    let held = [...this.tasks.values()].filter((t) => t.type === 'garrison').length;
+    const cap = Math.max(2, Math.floor(inf.length * (this.diff === 'hard' ? 0.5 : 0.4)));
+    if (held >= cap) return;
+    const free = inf.filter((s) => !this.tasks.has(s.id) && !s.garrison);
+    if (!free.length) return;
+    const assignedTo = (b: Building) => {
+      let n = 0;
+      for (const t of this.tasks.values()) if (t.type === 'garrison' && t.b === b) n++;
+      return n;
+    };
+    const hasRoom = (b: Building) => {
+      if (b.dead || !b.done || b.capacity <= 0) return false;
+      if (b.type === 'tunnel') return b.owner === this.pid && w.tunnelUnits(this.pid).length + assignedTo(b) < b.capacity;
+      if (b.owner >= 0 && b.team !== team) return false;
+      if (b.gTeam >= 0 && b.gTeam !== team) return false;
+      return b.garrison.length + assignedTo(b) < b.capacity;
+    };
+    const anchors: { x: number; z: number; r: number }[] = [
+      ...w.points.filter((p) => p.kind !== 'supply' && (p.owner === team || p.owner < 0)).map((p) => ({ x: p.x, z: p.z, r: 48 })),
+      { x: me.baseX, z: me.baseZ, r: 95 },
+    ];
+    const candidates = w.buildings.filter((b) => {
+      if (!hasRoom(b)) return false;
+      if (b.owner === this.pid && (b.type === 'bunker' || b.type === 'tunnel')) return true;
+      return anchors.some((a) => dist(b, a) < a.r);
+    });
+    const base = { x: me.baseX, z: me.baseZ };
+    candidates.sort((a, b) => {
+      const pa = a.owner === this.pid && a.type === 'bunker' ? 0 : 1;
+      const pb = b.owner === this.pid && b.type === 'bunker' ? 0 : 1;
+      return pa - pb || dist(a, base) - dist(b, base);
+    });
+    for (const b of candidates) {
+      while (held < cap && free.length && hasRoom(b)) {
+        free.sort((a, c) => dist(a, b) - dist(c, b));
+        const idx = free.findIndex((u) => canEnter(u, b, w));
+        if (idx < 0) break;
+        const u = free.splice(idx, 1)[0];
+        this.tasks.set(u.id, { type: 'garrison', b });
+        w.orderGarrison([u], b);
+        held++;
+      }
+      if (held >= cap || !free.length) break;
     }
   }
 

@@ -142,7 +142,7 @@ export const DEFAULT_BALANCE = {
     reveal: { cost: 300, cooldown: 60, radius: 32, duration: 20 },
   },
   ai: {
-    easy: { think: 5, attackRatio: 2.2, minStrike: 8, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, reserve: 0, sloppy: 0.45, push: 900, income: 0.8, build: 1.25 },
+    easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, reserve: 0, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45 },
     medium: { think: 2, attackRatio: 1.6, minStrike: 12, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, reserve: 60, sloppy: 0.12, push: 420, income: 0.9, build: 1.1 },
     hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, reserve: 100, sloppy: 0, push: 300, income: 1, build: 1 },
   } as Record<Difficulty, AiDef>,
