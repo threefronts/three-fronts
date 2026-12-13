@@ -11,11 +11,11 @@ const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
 const DUST = { sp: 1.4, up: 0.5, life: [0.8, 1.6] as [number, number], s0: 0.6, s1: 1.8, c0: [0.5, 0.44, 0.36, 0.4], c1: [0.5, 0.44, 0.36, 0], flat: true };
 
 class Particles {
-  mesh: THREE.Mesh; n: number; i = 0; hi = 0;
+  mesh: THREE.Mesh; n: number; private live = 0; private replace = 0; private dirtyLo = -1; private dirtyHi = -1;
   px: Float32Array; py: Float32Array; pz: Float32Array; vx: Float32Array; vy: Float32Array; vz: Float32Array;
   age: Float32Array; life: Float32Array; s0: Float32Array; s1: Float32Array; c0: Float32Array; c1: Float32Array; drag: Float32Array; grav: Float32Array; rot: Float32Array; rv: Float32Array;
   aPos: THREE.InstancedBufferAttribute; aCol: THREE.InstancedBufferAttribute; aRot: THREE.InstancedBufferAttribute; aVel: THREE.InstancedBufferAttribute;
-  constructor(cap: number, tex: THREE.Texture, additive: boolean, scene: THREE.Scene, stretch: number, light: { value: THREE.Color }) {
+  constructor(cap: number, tex: THREE.Texture, additive: boolean, scene: THREE.Scene, stretch: number, light: { value: THREE.Color }, private wind = 0) {
     this.n = cap;
     const mk = () => new Float32Array(cap);
     this.px = mk(); this.py = mk(); this.pz = mk(); this.vx = mk(); this.vy = mk(); this.vz = mk(); this.age = mk(); this.life = mk().fill(0); this.s0 = mk(); this.s1 = mk();
@@ -26,7 +26,7 @@ class Particles {
     this.aCol = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.aRot = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
     this.aVel = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('iPos', this.aPos); g.setAttribute('iCol', this.aCol); g.setAttribute('iRot', this.aRot); g.setAttribute('iVel', this.aVel); g.instanceCount = cap;
+    g.setAttribute('iPos', this.aPos); g.setAttribute('iCol', this.aCol); g.setAttribute('iRot', this.aRot); g.setAttribute('iVel', this.aVel); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTex: { value: tex }, uStretch: { value: stretch }, uLight: light, uNight: SHARED.uNight, ...SOFT },
       vertexShader: `attribute vec4 iPos; attribute vec4 iCol; attribute float iRot; attribute vec3 iVel; uniform float uStretch; varying vec2 vUv; varying vec4 vCol; varying float vSh; varying float vSz;
@@ -43,31 +43,54 @@ class Particles {
   }
   spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, c0: number[], c1: number[], drag = 1, grav = 0) {
     if (FOG.sample(x, z) < 0.99) return;
-    const i = this.i; this.i = (this.i + 1) % this.n; if (i + 1 > this.hi) this.hi = i + 1;
+    const i = this.live < this.n ? this.live++ : this.replace++ % this.n;
     this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.age[i] = 0; this.life[i] = life;
     this.s0[i] = s0; this.s1[i] = s1; this.drag[i] = drag; this.grav[i] = grav; this.rot[i] = Math.random() * 6.28; this.rv[i] = (Math.random() - 0.5) * 1.2;
     this.c0.set(c0, i * 4); this.c1.set(c1, i * 4);
+    this.write(i, 0);
+    if (this.dirtyLo < 0 || i < this.dirtyLo) this.dirtyLo = i;
+    if (i > this.dirtyHi) this.dirtyHi = i;
+  }
+  private write(i: number, t: number) {
+    const p = this.aPos.array as Float32Array, c = this.aCol.array as Float32Array, r = this.aRot.array as Float32Array, v = this.aVel.array as Float32Array;
+    const po = i * 4, co = i * 4, vo = i * 3;
+    v[vo] = this.vx[i]; v[vo + 1] = this.vy[i]; v[vo + 2] = this.vz[i];
+    p[po] = this.px[i]; p[po + 1] = this.py[i]; p[po + 2] = this.pz[i]; p[po + 3] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(t);
+    const fi = Math.min(1, t * 12);
+    for (let k = 0; k < 3; k++) c[co + k] = this.c0[co + k] + (this.c1[co + k] - this.c0[co + k]) * t;
+    c[co + 3] = (this.c0[co + 3] + (this.c1[co + 3] - this.c0[co + 3]) * t) * fi; r[i] = this.rot[i];
+  }
+  private remove(i: number) {
+    const last = --this.live;
+    if (i === last) return;
+    this.px[i] = this.px[last]; this.py[i] = this.py[last]; this.pz[i] = this.pz[last];
+    this.vx[i] = this.vx[last]; this.vy[i] = this.vy[last]; this.vz[i] = this.vz[last];
+    this.age[i] = this.age[last]; this.life[i] = this.life[last]; this.s0[i] = this.s0[last]; this.s1[i] = this.s1[last];
+    this.drag[i] = this.drag[last]; this.grav[i] = this.grav[last]; this.rot[i] = this.rot[last]; this.rv[i] = this.rv[last];
+    this.c0.copyWithin(i * 4, last * 4, last * 4 + 4); this.c1.copyWithin(i * 4, last * 4, last * 4 + 4);
   }
   update(dt: number) {
-    const p = this.aPos.array as Float32Array, c = this.aCol.array as Float32Array, r = this.aRot.array as Float32Array, v = this.aVel.array as Float32Array;
-    for (let i = 0; i < this.hi; i++) {
-      if (this.life[i] <= 0) continue;
+    if (dt > 0) for (let i = 0; i < this.live;) {
       this.age[i] += dt; const t = this.age[i] / this.life[i];
-      if (t >= 1) { this.life[i] = 0; p[i * 4 + 3] = 0; continue; }
+      if (t >= 1) { this.remove(i); continue; }
       const dr = Math.pow(this.drag[i], dt * 60);
       this.vx[i] *= dr; this.vy[i] = this.vy[i] * dr - this.grav[i] * dt; this.vz[i] *= dr;
+      if (this.wind > 0) {
+        this.vx[i] += SHARED.uWind.value.x * this.wind * dt;
+        this.vz[i] += SHARED.uWind.value.z * this.wind * dt;
+      }
       this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt; this.rot[i] += this.rv[i] * dt;
-      v[i * 3] = this.vx[i]; v[i * 3 + 1] = this.vy[i]; v[i * 3 + 2] = this.vz[i];
-      p[i * 4] = this.px[i]; p[i * 4 + 1] = this.py[i]; p[i * 4 + 2] = this.pz[i]; p[i * 4 + 3] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(t);
-      const fi = Math.min(1, t * 12), o = i * 4;
-      for (let k = 0; k < 3; k++) c[o + k] = this.c0[o + k] + (this.c1[o + k] - this.c0[o + k]) * t;
-      c[o + 3] = (this.c0[o + 3] + (this.c1[o + 3] - this.c0[o + 3]) * t) * fi; r[i] = this.rot[i];
+      this.write(i, t); i++;
     }
-    while (this.hi > 0 && this.life[this.hi - 1] <= 0) this.hi--;
-    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.hi;
-    for (const a of [this.aPos, this.aCol, this.aRot, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.hi) * a.itemSize); a.needsUpdate = true; }
+    if (dt > 0 && this.live > 0) { this.dirtyLo = 0; this.dirtyHi = this.live - 1; }
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.live;
+    if (this.dirtyLo >= 0 && this.live > this.dirtyLo) {
+      const lo = this.dirtyLo, n = Math.min(this.dirtyHi, this.live - 1) - lo + 1;
+      for (const a of [this.aPos, this.aCol, this.aRot, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, n * a.itemSize); a.needsUpdate = true; }
+    }
+    this.dirtyLo = this.dirtyHi = -1;
   }
-  get alive() { let n = 0; for (let i = 0; i < this.hi; i++) if (this.life[i] > 0) n++; return n; }
+  get alive() { return this.live; }
 }
 
 const TR_CAP = 600;
@@ -86,9 +109,10 @@ const DECO = (() => {
 export class Fx {
   smoke: Particles; glow: Particles; debris: THREE.InstancedMesh; tracers: THREE.Mesh; private trA = new Float32Array(TR_CAP * 4); private trB = new Float32Array(TR_CAP * 3);
   private decos: { m: THREE.Mesh; t: number; life: number; op: number; mode: number; v: number; s: number; base: ArrayLike<number> | null }[] = [];
-  private dN = 3500; private dI = 0; private dState = new Uint8Array(this.dN); private dPos = new Float32Array(this.dN * 3); private dVel = new Float32Array(this.dN * 3);
+  private dN = 3500; private dAlloc = 0; private dState = new Uint8Array(this.dN); private dPos = new Float32Array(this.dN * 3); private dVel = new Float32Array(this.dN * 3);
+  private dSlots = new Int32Array(this.dN); private dUsed = 0; private dFree = new Int32Array(this.dN); private dFreeN = 0; private dReplace = 0; private dSpawn = new Uint8Array(this.dN); private dColorLo = -1; private dColorHi = -1;
   private dRot = new Float32Array(this.dN * 3); private dRv = new Float32Array(this.dN * 3); private dSc = new Float32Array(this.dN * 3); private dRest = new Float32Array(this.dN);
-  private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number }[] = [];
+  private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number }[] = []; private trDirty = false;
   private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; t0: number; len: number }[] = [];
   private bomberGeos: Record<FactionKey, THREE.BufferGeometry> = { aegis: bomberAegis(), dominion: bomberDominion(), militia: bomberMilitia() };
   private bomberMats = new Map<number, THREE.MeshStandardMaterial>();
@@ -100,7 +124,7 @@ export class Fx {
 
   constructor(private stage: Stage, private client: SimClient) {
     const tex = makePuffTexture(); const scene = stage.scene;
-    this.smoke = new Particles(6000, tex, false, scene, 0, this.light); this.glow = new Particles(4000, tex, true, scene, 0.06, this.light);
+    this.smoke = new Particles(6000, tex, false, scene, 0, this.light, 0.18); this.glow = new Particles(4000, tex, true, scene, 0.06, this.light);
     const dg = new THREE.BoxGeometry(1, 1, 1), dm = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     this.debris = new THREE.InstancedMesh(dg, dm, this.dN); this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.debris.castShadow = false; this.debris.receiveShadow = true; this.debris.frustumCulled = false; this.debris.count = 0;
@@ -192,16 +216,20 @@ export class Fx {
   private addDebris(x: number, y: number, z: number, n: number, color: number, spread = 1, up = 1, burn = 0) {
     if (FOG.sample(x, z) < 0.99) return;
     for (let k = 0; k < n; k++) {
-      const i = this.dI; this.dI = (this.dI + 1) % this.dN; if (i >= this.debris.count) this.debris.count = i + 1;
+      let i: number;
+      if (this.dFreeN) i = this.dFree[--this.dFreeN], this.dSlots[this.dUsed++] = i;
+      else if (this.dAlloc < this.dN) { i = this.dAlloc++; this.dSlots[this.dUsed++] = i; this.debris.count = this.dAlloc; }
+      else i = this.dSlots[this.dReplace++ % this.dUsed];
       const a = Math.random() * 6.283, sp = (2 + Math.random() * 7) * spread;
       this.dPos.set([x + (Math.random() - 0.5) * 1.4, y + Math.random(), z + (Math.random() - 0.5) * 1.4], i * 3);
       this.dVel.set([Math.cos(a) * sp, (3 + Math.random() * 9) * up, Math.sin(a) * sp], i * 3);
       this.dRot.set([Math.random() * 6, Math.random() * 6, Math.random() * 6], i * 3); this.dRv.set([(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12], i * 3);
       const sc = 0.12 + Math.random() * Math.random() * 0.6; this.dSc.set([sc * (0.7 + Math.random()), sc * (0.15 + Math.random() * 0.25), sc * (0.7 + Math.random())], i * 3);
-      this.dState[i] = 1; this.dRest[i] = 0; this.dBurn[i] = Math.random() < burn ? 1 : 0;
+      this.dState[i] = 1; this.dRest[i] = 0; this.dBurn[i] = Math.random() < burn ? 1 : 0; this.dSpawn[i] = 1;
       this.col.setHex(color).multiplyScalar(0.85 + Math.random() * 0.4); this.debris.setColorAt(i, this.col);
+      if (this.dColorLo < 0 || i < this.dColorLo) this.dColorLo = i;
+      if (i > this.dColorHi) this.dColorHi = i;
     }
-    this.debris.instanceColor!.needsUpdate = true;
   }
 
   private puffs(sys: Particles, n: number, x: number, y: number, z: number, o: { sp: number; up: number; life: [number, number]; s0: number; s1: number; c0: number[]; c1: number[]; drag?: number; grav?: number; flat?: boolean; jit?: number }) {
@@ -239,7 +267,7 @@ export class Fx {
         this.puffs(this.smoke, 10, ev.x, ev.y + 2, ev.z, { sp: 2, up: 5, life: [4, 9], s0: r * 0.6, s1: r * 2.0, c0: [0.09, 0.09, 0.09, 0.5], c1: [0.25, 0.24, 0.23, 0], jit: r });
         const d = Math.hypot(ev.x - cam.x, ev.z - cam.z); this.stage.shake = Math.max(this.stage.shake, 0.9 / (1 + d / 40)); break;
       }
-      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.bulletImpact(ev.x1, ev.y1, ev.z1); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); break;
+      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.bulletImpact(ev.x1, ev.y1, ev.z1); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); this.trDirty = true; break;
       case 'muzzle': {
         if (ev.w === 'cannon' || ev.w === 'shell') this.stage.addHeat(ev.x, ev.y, ev.z, 4, 0.5);
         if (ev.w === 'cannon' || ev.w === 'shell') FLASH.push(ev.x, ev.y, ev.z, ev.w === 'shell' ? 9 : 7, [1, 0.75, 0.4], 1.1);
@@ -444,14 +472,24 @@ export class Fx {
 
   private updateDebris(dt: number) {
     const t = this.client.terrain; let dirty = false, lo = -1, hi = 0;
-    for (let i = 0; i < this.debris.count; i++) {
-      const s = this.dState[i], o = i * 3; if (!s) continue;
+    for (let j = 0; j < this.dUsed;) {
+      const i = this.dSlots[j], s = this.dState[i], o = i * 3;
       if (s === 2) {
-        const r = (this.dRest[i] += dt); if (r < 20) continue;
-        this.dPos[o + 1] -= dt * 0.1; if (r > 26) { this.dState[i] = 0; this.dSc.fill(0, o, o + 3); }
+        const r = (this.dRest[i] += dt); if (r < 20) { j++; continue; }
+        if (dt <= 0) { j++; continue; }
+        this.dPos[o + 1] -= dt * 0.1;
+        const expired = r > 26;
+        if (expired) this.dSc.fill(0, o, o + 3);
         this.e.set(this.dRot[o], this.dRot[o + 1], this.dRot[o + 2]); this.q.setFromEuler(this.e);
-        this.m.compose(this.v.set(this.dPos[o], this.dPos[o + 1], this.dPos[o + 2]), this.q, this.s.set(this.dSc[o], this.dSc[o + 1], this.dSc[o + 2])); this.debris.setMatrixAt(i, this.m); dirty = true; if (lo < 0) lo = i; hi = i; continue;
+        this.m.compose(this.v.set(this.dPos[o], this.dPos[o + 1], this.dPos[o + 2]), this.q, this.s.set(this.dSc[o], this.dSc[o + 1], this.dSc[o + 2])); this.debris.setMatrixAt(i, this.m); dirty = true;
+        if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i;
+        if (expired) {
+          this.dState[i] = 0; this.dFree[this.dFreeN++] = i;
+          this.dSlots[j] = this.dSlots[--this.dUsed];
+        } else j++;
+        continue;
       }
+      if (dt <= 0 && !this.dSpawn[i]) { j++; continue; }
       this.dVel[o + 1] -= 24 * dt; this.dPos[o] += this.dVel[o] * dt; this.dPos[o + 1] += this.dVel[o + 1] * dt; this.dPos[o + 2] += this.dVel[o + 2] * dt;
       const g = t.heightAt(this.dPos[o], this.dPos[o + 2]) + this.dSc[o + 1] * 0.4;
       if (this.dPos[o + 1] < g) {
@@ -468,7 +506,12 @@ export class Fx {
       for (let k = 0; k < 3; k++) this.dRot[o + k] += this.dRv[o + k] * dt;
       this.e.set(this.dRot[o], this.dRot[o + 1], this.dRot[o + 2]); this.q.setFromEuler(this.e);
       this.m.compose(this.v.set(this.dPos[o], this.dPos[o + 1], this.dPos[o + 2]), this.q, this.s.set(this.dSc[o], this.dSc[o + 1], this.dSc[o + 2]));
-      this.debris.setMatrixAt(i, this.m); dirty = true; if (lo < 0) lo = i; hi = i;
+      this.debris.setMatrixAt(i, this.m); this.dSpawn[i] = 0; dirty = true; if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i;
+      j++;
+    }
+    if (this.dColorLo >= 0 && this.debris.instanceColor) {
+      const a = this.debris.instanceColor; a.clearUpdateRanges(); a.addUpdateRange(this.dColorLo * a.itemSize, (this.dColorHi - this.dColorLo + 1) * a.itemSize); a.needsUpdate = true;
+      this.dColorLo = this.dColorHi = -1;
     }
     if (dirty) { const a = this.debris.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(lo * 16, (hi - lo + 1) * 16); a.needsUpdate = true; }
   }
@@ -489,6 +532,8 @@ export class Fx {
   }
 
   private updateTracers(dt: number) {
+    const g = this.tracers.geometry as THREE.InstancedBufferGeometry;
+    if (dt === 0 && !this.trDirty) return;
     const A = this.trA, B = this.trB; let n = 0;
     for (let i = this.tr.length - 1; i >= 0; i--) {
       const t = this.tr[i]; t.t += dt; const k = t.t / 0.11; if (k >= 1.15) { this.tr.splice(i, 1); continue; }
@@ -499,8 +544,9 @@ export class Fx {
       if (k < 0.9) this.glow.spawn(hx, hy, hz, 0, 0, 0, 0.07, 0.6, 0.2, HEAD0, HEAD1);
       n++;
     }
-    const g = this.tracers.geometry as THREE.InstancedBufferGeometry; g.instanceCount = n;
-    for (const a of [g.attributes.aA, g.attributes.aB] as THREE.InstancedBufferAttribute[]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; }
+    g.instanceCount = n;
+    if (n > 0) for (const a of [g.attributes.aA, g.attributes.aB] as THREE.InstancedBufferAttribute[]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+    this.trDirty = false;
   }
 
   private updateBombers(dt: number) {
@@ -514,7 +560,7 @@ export class Fx {
       const d = b.t * b.speed; b.mesh.visible = true;
       if (d > b.len + 20) { this.stage.scene.remove(b.mesh); this.bombers.splice(i, 1); continue; }
       const x = b.x0 + b.dx * d, z = b.z0 + b.dz * d;
-      b.mesh.position.set(x, 62, z); b.mesh.rotation.set(0, -Math.atan2(b.dz, b.dx), 0);
+      b.mesh.position.set(x, 62, z); b.mesh.rotation.set(0, -Math.atan2(b.dz, b.dx), 0); this.stage.invalidateShadows();
       if (dt > 0) this.smoke.spawn(x - b.dx * 6, 62, z - b.dz * 6, 0, 0, 0, 2.4, 0.8, 3.2, [0.8, 0.8, 0.8, 0.22], [0.8, 0.8, 0.8, 0], 0.99);
     }
   }

@@ -23,9 +23,9 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 
 // Grade also adds bloom (the bloom pass's own additive blend is skipped) and tone-maps + encodes to the canvas, replacing OutputPass.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uRain: SHARED.uRain, uDust: SHARED.uDust, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uRain, uDust, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -64,6 +64,21 @@ const GradeShader = {
       float hl = smoothstep(0.05, 0.7, l);
       c.rgb *= mix(vec3(0.88,0.92,1.13), vec3(1.06,1.0,0.9), hl);
       { float far = uHaze * smoothstep(0.5, 1.0, vUv.y) * (1.0 - 0.6 * uNight); c.rgb = mix(c.rgb, vec3(l) * vec3(0.92, 1.0, 1.1) + 0.05, far * 0.4); }
+      if (uDust > 0.001) {
+        float drift = sin(vUv.x*43.0 + vUv.y*17.0 + uTime*0.18) * 0.5 + sin(vUv.x*97.0 - vUv.y*31.0 - uTime*0.11) * 0.25;
+        vec3 sand = mix(c.rgb*vec3(1.04,0.93,0.72), vec3(0.56,0.43,0.25), 0.42);
+        c.rgb = mix(c.rgb, sand, uDust*(0.15 + 0.2*smoothstep(-0.5, 0.75, drift)));
+      }
+      if (uRain > 0.001) {
+        vec2 rp = vec2(vUv.x*uRes.x/uRes.y, vUv.y) * 72.0;
+        rp.x += rp.y*0.34 + uTime*0.9;
+        rp.y += uTime*15.0;
+        vec2 rc = floor(rp), rf = fract(rp);
+        float gate = step(0.38, fract(sin(dot(rc, vec2(12.9898,78.233)))*43758.5453));
+        float streak = (1.0 - smoothstep(0.018, 0.085, abs(rf.x - 0.5))) * (1.0 - smoothstep(0.05, 0.48, abs(rf.y - 0.2)));
+        c.rgb += vec3(0.17,0.21,0.24) * streak * gate * uRain * (0.42 + 0.58*(1.0-vUv.y));
+        c.rgb *= 1.0 - uRain*0.08;
+      }
       c.rgb *= 1.0 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.045;
       c.rgb = mix(c.rgb, c.rgb*vec3(0.97,1.0,1.04), uNight*0.3*(1.0 - hl));
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - (uVig + 0.08*uNight)*smoothstep(0.2, 0.85, dot(d,d)*2.2);
@@ -122,6 +137,11 @@ export class Stage {
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
   private rt: THREE.WebGLRenderTarget | null = null; private scenePass: ScenePass | null = null; bloom: UnrealBloomPass | null = null; grade: THREE.ShaderMaterial | null = null; private gradeQ: FullScreenQuad | null = null;
   private tiltBase = 0;
+  private instances = new Set<THREE.InstancedMesh>();
+  private materialRefs = new Map<THREE.Material, number>();
+  private shadowDirty = true;
+  private previousSun = new THREE.Vector3();
+  private previousSunIntensity = -1;
   private heat: { x: number; y: number; z: number; r: number; t0: number; life: number }[] = []; private hv = new THREE.Vector3();
   addHeat(x: number, y: number, z: number, r: number, life: number) { this.heat.push({ x, y, z, r, t0: performance.now() / 1000, life }); if (this.heat.length > 12) this.heat.shift(); }
   private updateHeat(g: THREE.ShaderMaterial, now: number) {
@@ -136,6 +156,7 @@ export class Stage {
     for (; n < U.length; n++) U[n].set(0, 0, 0, 0);
   }
   quality: Quality = 'high'; autoScale = true; private cfg = { ...QUALITY.high, fxaa: false, tilt: true }; ratio = 1; targetRatio = 1;
+  private qualityKey = '';
   target = new THREE.Vector3(60, 0, 60); yaw = Math.PI / 4; yawGoal = Math.PI / 4; zoom = 70; zoomGoal = 70; pitch = 0.66;
   shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
   viewDir = new THREE.Vector3();
@@ -146,10 +167,44 @@ export class Stage {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = new THREE.Color(0x6d8190); this.scene.fog = new THREE.FogExp2(0x9fb4c4, 0.0004);
+    const sceneAdd = this.scene.add.bind(this.scene), sceneRemove = this.scene.remove.bind(this.scene);
+    this.scene.add = ((...objects: THREE.Object3D[]) => { const result = sceneAdd(...objects); for (const object of objects) this.indexSceneObject(object); return result; }) as typeof this.scene.add;
+    this.scene.remove = ((...objects: THREE.Object3D[]) => { const result = sceneRemove(...objects); for (const object of objects) this.unindexSceneObject(object); return result; }) as typeof this.scene.remove;
     this.scene.add(this.hemi, this.sun, this.sun.target); this.sun.layers.enableAll(); this.hemi.layers.enableAll();
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.5; this.sun.shadow.radius = 1.2;
     this.setQuality('high'); this.resize();
     addEventListener('resize', () => this.resize());
+  }
+
+  private indexSceneObject(root: THREE.Object3D) {
+    root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if ((mesh as THREE.InstancedMesh).isInstancedMesh) this.instances.add(mesh as THREE.InstancedMesh);
+      if (!mesh.material) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) this.materialRefs.set(material, (this.materialRefs.get(material) ?? 0) + 1);
+    });
+  }
+
+  private unindexSceneObject(root: THREE.Object3D) {
+    root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      this.instances.delete(mesh as THREE.InstancedMesh);
+      if (!mesh.material) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        const references = (this.materialRefs.get(material) ?? 1) - 1;
+        if (references > 0) this.materialRefs.set(material, references); else this.materialRefs.delete(material);
+      }
+    });
+  }
+
+  invalidateShadows() { this.shadowDirty = true; }
+
+  setWeather(rain: number, dust: number) {
+    if (this.grade) { this.grade.uniforms.uRain.value = rain; this.grade.uniforms.uDust.value = dust; }
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (fog) fog.density *= 1 + rain * 0.45 + dust * 1.7;
   }
 
   setQuality(q: Quality) {
@@ -159,14 +214,18 @@ export class Stage {
       msaa: pick(g.aa, p.msaa, (v) => (v === 'off' || v === 'fxaa' ? 0 : Math.min(+v, this.renderer.capabilities.maxSamples))),
       fxaa: pick(g.aa, !!p.fxaa, (v) => v === 'fxaa'), tilt: pick(g.tilt, true, (v) => v === 'on'),
     };
+    const qualityKey = `${q}|${c.shadow}|${c.bloom}|${c.msaa}|${c.maxRatio}|${c.fxaa}|${c.tilt}|${g.adaptive}`;
+    if (qualityKey === this.qualityKey) return;
+    this.qualityKey = qualityKey;
     this.cfg = c; this.autoScale = g.adaptive;
+    const shadowStateChanged = this.shadowOn !== (c.shadow > 0);
     this.shadowOn = c.shadow > 0; this.bloomOn = c.bloom; this.sun.castShadow = this.shadowOn; this.renderer.shadowMap.enabled = this.shadowOn;
     if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
     this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = g.adaptive ? Math.min(this.ratio || this.targetRatio, this.targetRatio) : this.targetRatio;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.scenePass?.dispose(); this.bloom?.dispose(); this.gradeQ?.dispose(); this.grade?.dispose();
     this.buildComposer();
-    this.resize();
-    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
+    this.resize(); this.invalidateShadows();
+    if (shadowStateChanged) for (const material of this.materialRefs.keys()) material.needsUpdate = true;
   }
 
   private buildComposer() {
@@ -186,10 +245,14 @@ export class Stage {
     this.timeOfDay = d; SHARED.uNight.value = 1 - d; if (this.grade) this.grade.uniforms.uNight.value = 1 - d;
     const sunUp = s >= 0, sg = sunUp ? 1 : -1;
     this.sunRaw.set(-c * 0.85 * sg, Math.abs(s), 0.42 + 0.2 * c * sg); this.sunRaw.y = Math.max(this.sunRaw.y, 0.24);
-    SHARED.sunDir.copy(this.sunRaw.normalize());
+    const sunDirection = this.sunRaw.normalize();
+    SHARED.sunDir.copy(sunDirection);
     const sunI = 3.4 * Math.min(1, Math.max(0, (s + 0.02) / 0.37)), moonI = 2.2 * Math.min(1, Math.max(0, (-s - 0.02) / 0.3));
     const l = this.sun.color;
     if (sunUp) { l.copy(C_DAWN).lerp(C_SUN, 1 - dusk); this.sun.intensity = sunI * (0.75 + 0.25 * (1 - dusk)); } else { l.copy(C_MOON); this.sun.intensity = moonI; }
+    if (this.previousSun.distanceToSquared(sunDirection) > 0.000004 || Math.abs(this.previousSunIntensity - this.sun.intensity) > 0.05) {
+      this.invalidateShadows(); this.previousSun.copy(sunDirection); this.previousSunIntensity = this.sun.intensity;
+    }
     this.sun.shadow.intensity = sunUp ? 1 : 0.7;
     SHARED.uSunCol.value.copy(l).multiplyScalar(this.sun.intensity / 3.4);
     const warm = d * dusk;
@@ -224,7 +287,9 @@ export class Stage {
     sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.near = 10; sh.far = 700; sh.updateProjectionMatrix();
     const q = (2 * half) / this.sun.shadow.mapSize.x;
     const gx = Math.round(this.target.x / q) * q, gz = Math.round(this.target.z / q) * q;
+    const previousX = this.sun.target.position.x, previousZ = this.sun.target.position.z;
     this.sun.position.set(gx, groundY, gz).addScaledVector(SHARED.sunDir, 350); this.sun.target.position.set(gx, groundY, gz);
+    if (Math.abs(previousX - gx) > 0.01 || Math.abs(previousZ - gz) > 0.01) this.invalidateShadows();
     this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
   }
 
@@ -234,13 +299,12 @@ export class Stage {
   private trimUploads() {
     const T = this.trimN; T.clear();
     const add = (a: THREE.BufferAttribute | null | undefined, n: number) => { if (a) T.set(a, Math.max(n, T.get(a) ?? 0)); };
-    this.scene.traverse((o) => {
-      const m = o as THREE.InstancedMesh; if (!m.isInstancedMesh) return;
+    for (const m of this.instances) {
       // An empty InstancedMesh still costs program/uniform/VAO setup in every pass (shadow included) before three skips the draw: hidden for this frame only.
       if (m.count === 0 && m.visible) { m.visible = false; this.hid.push(m); }
       add(m.instanceMatrix, m.count); add(m.instanceColor, m.count);
       const at = m.geometry.attributes; for (const k in at) if ((at[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) add(at[k] as THREE.BufferAttribute, m.count);
-    });
+    }
     // Ranges an owner set itself this frame (not ours from an earlier frame) are left alone.
     for (const [a, n] of T) {
       const own = this.trimR.get(a), rs = a.updateRanges; if (rs.length && !(rs.length === 1 && rs[0] === own)) continue;
@@ -252,8 +316,9 @@ export class Stage {
   render(frameMs: number, now: number) {
     // Resizing clears the canvas, so it must happen before drawing, never after.
     if (this.resizePending) { this.resizePending = false; this.resize(); }
-    // Shadows at half the frame rate: the shadow camera is texel-snapped, so static geometry doesn't shimmer and units move little in one frame.
-    this.renderer.shadowMap.needsUpdate = (this.frameN++ % 3) === 0;
+    const shadowFrame = (this.frameN++ % 3) === 0;
+    this.renderer.shadowMap.needsUpdate = this.shadowOn && this.shadowDirty && shadowFrame;
+    if (this.renderer.shadowMap.needsUpdate) this.shadowDirty = false;
     const r = this.renderer, rt = this.rt, g = this.grade;
     if (!rt || !g || !this.scenePass || !this.gradeQ) { r.render(this.scene, this.camera); return; }
     this.trimUploads(); this.scenePass.render(r, rt);

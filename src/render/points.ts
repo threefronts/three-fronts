@@ -3,7 +3,7 @@ import type { ViewPoint } from '../client/client';
 import { box, cyl, finish, type Part } from './models';
 import { PROP_TIME, propMaterial, SHARED } from './materials';
 import { FOG, FOG_GLSL, withFog } from './fog';
-import { FX_LAYER, SOFT } from './stage';
+import { FX_LAYER, SOFT, type Stage } from './stage';
 
 const STEEL = 0x8a9098, DARK = 0x2a2d30, CONC = 0x77756e, RUST = 0x7a4e32, LAMP = 0xffd9a0, RED = 0xff3020, GRN = 0x40ff60;
 const lathe = (pts: [number, number][], x: number, z: number, seg = 18) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).translate(x, 0, z);
@@ -108,54 +108,93 @@ void main(){
 
 export class Puffs {
   mesh: THREE.Mesh; private geo: THREE.InstancedBufferGeometry; private cap = 4000; private em: THREE.InstancedBufferAttribute; private ph: THREE.InstancedBufferAttribute;
-  mat: THREE.ShaderMaterial;
+  mat: THREE.ShaderMaterial; private last: number[] = [];
   constructor(scene: THREE.Scene) {
     this.geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1) as unknown as THREE.InstancedBufferGeometry);
-    this.em = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); this.ph = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2);
+    this.em = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4).setUsage(THREE.DynamicDrawUsage); this.ph = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('aEm', this.em); this.geo.setAttribute('aPh', this.ph); this.geo.instanceCount = 0;
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, vertexShader: PUFF_VS, fragmentShader: PUFF_FS,
-      uniforms: { uTime: PROP_TIME, uWind: { value: new THREE.Vector3(0.55, 0, 0.3) }, uNoise: { value: SHARED.noise }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv, ...SOFT },
+      uniforms: { uTime: PROP_TIME, uWind: SHARED.uWind, uNoise: { value: SHARED.noise }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv, ...SOFT },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }
   set(list: number[]) {
+    if (list.length === this.last.length && list.every((v, i) => v === this.last[i])) return;
+    this.last = list.slice();
     const e = this.em.array as Float32Array, ph = this.ph.array as Float32Array; let n = 0;
     for (let i = 0; i < list.length; i += 5) {
       const c = list[i + 4];
       for (let k = 0; k < c && n < this.cap; k++, n++) { e.set([list[i], list[i + 1], list[i + 2], list[i + 3]], n * 4); ph[n * 2] = k / c + ((i * 0.618) % 1) * 0.13; ph[n * 2 + 1] = ((i * 7.31 + k * 3.7) % 1); }
     }
-    this.geo.instanceCount = n; this.em.needsUpdate = this.ph.needsUpdate = true;
+    this.geo.instanceCount = n;
+    if (n > 0) for (const a of [this.em, this.ph]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }
 }
 
-type Mk = { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; n: number };
+type Mk = { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; n: number; matrixLo: number; matrixHi: number; teamLo: number; teamHi: number };
+const STATIC_POINTS = ['rig', 'supply', 'plant', 'crate', 'container', 'drums'];
+const MOVING_POINTS = ['beam', 'crank', 'fan', 'trolley'];
 export class PointView {
   private M: Record<string, Mk> = {}; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private s = new THREE.Vector3(1, 1, 1);
-  private emit: number[] = []; private sig = ''; private own = new Map<number, { k: string; at: number }>();
-  constructor(scene: THREE.Scene) {
+  private emit: number[] = []; private sig = ''; private structureSig = ''; private own = new Map<number, { k: string; at: number }>();
+  constructor(private stage: Stage) {
+    const scene = stage.scene;
     const mat = withFog(propMaterial());
     const mk = (name: string, g: THREE.BufferGeometry, cap: number) => {
       const team = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aTeam', team);
       const mesh = new THREE.InstancedMesh(g, mat, cap); mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-      this.M[name] = { mesh, team, n: 0 };
+      this.M[name] = { mesh, team, n: 0, matrixLo: -1, matrixHi: -1, teamLo: -1, teamHi: -1 };
     };
     mk('rig', rigBase(), 16); mk('beam', pumpBeam(), 16); mk('crank', pumpCrank(), 16); mk('supply', supplyBase(), 24); mk('trolley', trolley(), 24);
     mk('crate', crate(), 24 * 14); mk('container', container(), 24 * 5); mk('drums', drums(), 24 * 6); mk('plant', plantBase(), 16); mk('fan', fan(), 32);
   }
   private put(k: string, x: number, y: number, z: number, yaw: number, pitch: number, r: number, g: number, b: number, a = 1) {
     const M = this.M[k]; if (M.n >= M.mesh.instanceMatrix.count) return;
-    this.e.set(0, yaw, pitch, 'YXZ'); this.q.setFromEuler(this.e); this.m4.compose(this.v.set(x, y, z), this.q, this.s); M.mesh.setMatrixAt(M.n, this.m4);
-    const t = M.team.array as Float32Array, o = M.n * 4; t[o] = r; t[o + 1] = g; t[o + 2] = b; t[o + 3] = a; M.n++;
+    this.e.set(0, yaw, pitch, 'YXZ'); this.q.setFromEuler(this.e); this.m4.compose(this.v.set(x, y, z), this.q, this.s);
+    const matrix = M.mesh.instanceMatrix.array as Float32Array, mo = M.n * 16;
+    let changed = false;
+    for (let i = 0; i < 16; i++) if (matrix[mo + i] !== this.m4.elements[i]) { changed = true; break; }
+    if (changed) { M.mesh.setMatrixAt(M.n, this.m4); if (M.matrixLo < 0 || M.n < M.matrixLo) M.matrixLo = M.n; if (M.n > M.matrixHi) M.matrixHi = M.n; }
+    this.setTeamAt(k, M.n, r, g, b, a); M.n++;
+  }
+  private setTeamAt(k: string, i: number, r: number, g: number, b: number, a = 1) {
+    const M = this.M[k], t = M.team.array as Float32Array, o = i * 4;
+    if (t[o] === r && t[o + 1] === g && t[o + 2] === b && t[o + 3] === a) return;
+    t[o] = r; t[o + 1] = g; t[o + 2] = b; t[o + 3] = a;
+    if (M.teamLo < 0 || i < M.teamLo) M.teamLo = i; if (i > M.teamHi) M.teamHi = i;
+  }
+  private flush(k: string) {
+    const M = this.M[k];
+    M.mesh.count = M.n;
+    if (M.matrixLo >= 0) {
+      const a = M.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(M.matrixLo * 16, (M.matrixHi - M.matrixLo + 1) * 16); a.needsUpdate = true;
+      this.stage.invalidateShadows();
+    }
+    if (M.teamLo >= 0) {
+      const a = M.team; a.clearUpdateRanges(); a.addUpdateRange(M.teamLo * a.itemSize, (M.teamHi - M.teamLo + 1) * a.itemSize); a.needsUpdate = true;
+    }
+    M.matrixLo = M.matrixHi = M.teamLo = M.teamHi = -1;
   }
   emitters() { return this.emit; }
   // color: owner's colour; capColor: colour of the team currently capturing (shown blinking while the capture is in progress).
   update(now: number, points: ViewPoint[], color: (p: ViewPoint) => [number, number, number], capColor: (p: ViewPoint) => [number, number, number]): boolean {
-    for (const k in this.M) this.M[k].n = 0;
-    const t = now / 1000; let sig = '';
+    const t = now / 1000; let structureSig = '', emitSig = '';
+    for (const p of points) {
+      const frac = p.maxStock > 0 ? Math.max(0, Math.min(1, p.stock / p.maxStock)) : 1;
+      const nc = Math.round(frac * 14), nk = Math.round(frac * 4), nd = Math.round(frac * 6);
+      structureSig += `${p.id},${p.kind},${p.x},${p.baseY},${p.z},${nc},${nk},${nd};`;
+      if (p.kind !== 'supply') emitSig += `${p.id},${p.kind},${p.x},${p.baseY},${p.z};`;
+    }
+    const structureDirty = structureSig !== this.structureSig;
+    if (structureDirty) {
+      this.structureSig = structureSig;
+      for (const k of STATIC_POINTS) this.M[k].n = 0;
+    }
+    for (const k of MOVING_POINTS) this.M[k].n = 0;
+    const staticIndex: Record<string, number> = {};
     for (const p of points) {
       let [r, g, b] = color(p); const x = p.x, y = p.baseY, z = p.z, h = (p.id * 0.37) % 1;
-      sig += p.kind[0];
       if (p.kind !== 'supply') {
         const k = `${p.owner}:${p.ownerPlayer}`, o = this.own.get(p.id);
         if (!o) this.own.set(p.id, { k, at: -1e9 }); else if (o.k !== k) { o.k = k; o.at = now; }
@@ -167,28 +206,33 @@ export class PointView {
         }
       }
       if (p.kind === 'rig') {
-        this.put('rig', x, y, z, 0, 0, r, g, b);
+        if (structureDirty) this.put('rig', x, y, z, 0, 0, r, g, b);
+        else { const i = staticIndex.rig ?? 0; this.setTeamAt('rig', i, r, g, b); staticIndex.rig = i + 1; }
         const ph = t * Math.PI + h * 6.28;
         this.put('beam', x + 1.3, y + 2.75, z + 3.1, 0, Math.sin(ph) * 0.32, 0, 0, 0);
         this.put('crank', x - 0.45 + 1.3 - 1.6, y + 1.55, z + 3.1, 0, ph + Math.PI / 2, 0, 0, 0);
       } else if (p.kind === 'plant') {
-        this.put('plant', x, y, z, 0, 0, r, g, b);
+        if (structureDirty) this.put('plant', x, y, z, 0, 0, r, g, b);
+        else { const i = staticIndex.plant ?? 0; this.setTeamAt('plant', i, r, g, b); staticIndex.plant = i + 1; }
         this.put('fan', x - 3.8, y + 5.25, z - 3.6, t * 0.8 + h, 0, 0, 0, 0); this.put('fan', x + 1.2, y + 5.25, z - 3.6, -t * 0.7 + h * 3, 0, 0, 0, 0);
       } else {
-        this.put('supply', x, y, z, 0, 0, r, g, b);
+        if (structureDirty) this.put('supply', x, y, z, 0, 0, r, g, b);
+        else { const i = staticIndex.supply ?? 0; this.setTeamAt('supply', i, r, g, b); staticIndex.supply = i + 1; }
         const frac = p.maxStock > 0 ? Math.max(0, Math.min(1, p.stock / p.maxStock)) : 1;
         this.put('trolley', x - 2.0 + Math.sin(t * 0.35 + h * 6) * 3.0, y + 5.25, z, 0, 0, 0, 0, 0);
-        const nc = Math.round(frac * 14), nk = Math.round(frac * 4), nd = Math.round(frac * 6);
-        for (let i = 0; i < nc; i++) { const s = i % 7, lv = (i / 7) | 0; this.put('crate', x - 4.6 + (s % 4) * 1.3, y + 0.22 + lv * 1.0, z - 4.1 + ((s / 4) | 0) * 1.3 + (lv ? 0.2 : 0), ((i * 1.7) % 1) * 0.3 - 0.15, 0, 1, 1, 1); }
-        const KC = [[0.62, 0.16, 0.1], [0.12, 0.3, 0.52], [0.2, 0.42, 0.24], [0.8, 0.5, 0.12]];
-        for (let i = 0; i < nk; i++) { const c = KC[(i + p.id) % 4]; this.put('container', x - 2.0 + (i % 2 ? 0 : 0), y + 0.22 + ((i / 2) | 0) * 2.2, z - 1.15 + (i % 2) * 2.3, 0, 0, c[0], c[1], c[2]); }
-        const DC = [[0.25, 0.32, 0.2], [0.55, 0.12, 0.08], [0.15, 0.25, 0.45]];
-        for (let i = 0; i < nd; i++) { const c = DC[(i + p.id) % 3]; this.put('drums', x - 4.2 + (i % 3) * 1.75, y + 0.22, z + 2.4 + ((i / 3) | 0) * 1.7, i * 0.4, 0, c[0], c[1], c[2]); }
+        if (structureDirty) {
+          const nc = Math.round(frac * 14), nk = Math.round(frac * 4), nd = Math.round(frac * 6);
+          for (let i = 0; i < nc; i++) { const s = i % 7, lv = (i / 7) | 0; this.put('crate', x - 4.6 + (s % 4) * 1.3, y + 0.22 + lv * 1.0, z - 4.1 + ((s / 4) | 0) * 1.3 + (lv ? 0.2 : 0), ((i * 1.7) % 1) * 0.3 - 0.15, 0, 1, 1, 1); }
+          const KC = [[0.62, 0.16, 0.1], [0.12, 0.3, 0.52], [0.2, 0.42, 0.24], [0.8, 0.5, 0.12]];
+          for (let i = 0; i < nk; i++) { const c = KC[(i + p.id) % 4]; this.put('container', x - 2.0, y + 0.22 + ((i / 2) | 0) * 2.2, z - 1.15 + (i % 2) * 2.3, 0, 0, c[0], c[1], c[2]); }
+          const DC = [[0.25, 0.32, 0.2], [0.55, 0.12, 0.08], [0.15, 0.25, 0.45]];
+          for (let i = 0; i < nd; i++) { const c = DC[(i + p.id) % 3]; this.put('drums', x - 4.2 + (i % 3) * 1.75, y + 0.22, z + 2.4 + ((i / 3) | 0) * 1.7, i * 0.4, 0, c[0], c[1], c[2]); }
+        }
       }
     }
-    for (const k in this.M) { const M = this.M[k]; M.mesh.count = M.n; M.mesh.instanceMatrix.needsUpdate = true; M.team.needsUpdate = true; }
-    if (sig === this.sig) return false;
-    this.sig = sig; this.emit = [];
+    for (const k in this.M) this.flush(k);
+    if (emitSig === this.sig) return false;
+    this.sig = emitSig; this.emit = [];
     for (const p of points) {
       const y = p.baseY;
       if (p.kind === 'plant') this.emit.push(p.x - 3.2, y + 8.4, p.z + 3.6, 0, 9, p.x + 2.6, y + 8.4, p.z + 3.6, 0, 9, p.x + 5.2, y + 13.2, p.z - 3.6, 1, 6);

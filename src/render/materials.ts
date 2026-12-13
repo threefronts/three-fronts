@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 import { FOG, FOG_GLSL } from './fog';
 
-export const SHARED = { noise: null as THREE.Texture | null, terrain: null as THREE.DataTexture | null, sunDir: new THREE.Vector3(-0.5, 0.8, 0.35).normalize(), uNight: { value: 0 }, uSunCol: { value: new THREE.Color(1, 0.9, 0.75) } };
+export const SHARED = {
+  noise: null as THREE.Texture | null,
+  terrain: null as THREE.DataTexture | null,
+  sunDir: new THREE.Vector3(-0.5, 0.8, 0.35).normalize(),
+  uNight: { value: 0 },
+  uSunCol: { value: new THREE.Color(1, 0.9, 0.75) },
+  uRain: { value: 0 },
+  uDust: { value: 0 },
+  uWet: { value: 0 },
+  uWind: { value: new THREE.Vector3(0.55, 0, 0.3) },
+};
 
 const TERR_FETCH = /* glsl */ `
 uniform highp sampler2D uTerrain; uniform float uMax;
@@ -13,7 +23,7 @@ export const BIOMES: Record<string, number> = { temperate: 0, desert: 1, urban: 
 export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, water: number, size: number, biome: string, road: THREE.Texture, light: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uBiome = { value: BIOMES[biome] ?? 0 };
+    s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uRain = SHARED.uRain; s.uniforms.uWet = SHARED.uWet; s.uniforms.uDust = SHARED.uDust; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uBiome = { value: BIOMES[biome] ?? 0 };
     (m as any).userData.shader = s;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${TERR_FETCH}\nvarying vec2 vXZ; varying vec3 vWN; varying float vH;`)
@@ -26,7 +36,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         ${TERR_FETCH}
-        uniform sampler2D uNoise, uRoad, uLamp; uniform float uWater, uNight; uniform int uBiome; varying vec2 vXZ; varying vec3 vWN; varying float vH;
+        uniform sampler2D uNoise, uRoad, uLamp; uniform float uWater, uNight, uRain, uWet, uDust; uniform int uBiome; varying vec2 vXZ; varying vec3 vWN; varying float vH;
         float gPave = 0.0, gWetR = 0.0; vec3 gLampC = vec3(0.0);
         float aaLine(float d, float w){ float fw = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
         vec4 terr(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
@@ -89,6 +99,10 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           col = mix(col, col*vec3(0.6,0.58,0.54), shoreEdge*0.75);
           col = mix(col, vec3(0.04,0.03,0.02), smoothstep(uWater+0.5, uWater-0.2, vH));
           col = mix(col, mix(vec3(0.1,0.07,0.045), vec3(0.2,0.15,0.11), n3.r), clamp(T.b*1.3,0.0,1.0));
+          float rainWet = uWet * (0.42 + 0.58*(1.0 - smoothstep(0.35, 0.75, slope)));
+          col *= mix(vec3(1.0), vec3(0.68,0.74,0.78), rainWet * (0.45 + 0.55*gPave));
+          col = mix(col, col*vec3(1.08,0.96,0.76), uDust * (0.18 + 0.45*smoothstep(0.25, 0.7, n2.g)));
+          gWetR = max(gWetR, rainWet);
           float sc = smoothstep(0.08,0.85, T.g + (n3.b-0.5)*0.45);
           col = mix(col, vec3(0.006,0.005,0.005), sc*0.9);
           { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
@@ -123,10 +137,10 @@ export function terrainDepthMaterial(tex: THREE.DataTexture, size: number) {
 export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, level: number, size: number) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uMax: { value: size }, uTerrain: { value: tex }, uNoise: { value: noise }, uTime: { value: 0 }, uLevel: { value: level }, uSun: { value: SHARED.sunDir }, uView: { value: new THREE.Vector3(0, 1, 0) }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
+    uniforms: { uMax: { value: size }, uTerrain: { value: tex }, uNoise: { value: noise }, uTime: { value: 0 }, uLevel: { value: level }, uSun: { value: SHARED.sunDir }, uView: { value: new THREE.Vector3(0, 1, 0) }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, uRain: SHARED.uRain, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `
-      precision highp float; uniform highp sampler2D uTerrain; uniform sampler2D uNoise; uniform float uTime, uLevel, uMax, uNight; uniform vec3 uSun, uView, uSunCol; varying vec3 vW;
+      precision highp float; uniform highp sampler2D uTerrain; uniform sampler2D uNoise; uniform float uTime, uLevel, uMax, uNight, uRain; uniform vec3 uSun, uView, uSunCol, uWind; varying vec3 vW;
       ${FOG_GLSL}
       float hAt(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
         float a=texelFetch(uTerrain,i,0).r, b=texelFetch(uTerrain,i+ivec2(1,0),0).r, c=texelFetch(uTerrain,i+ivec2(0,1),0).r, d=texelFetch(uTerrain,i+ivec2(1,1),0).r;
@@ -137,7 +151,7 @@ export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, leve
         if (depth <= 0.0) discard;
         float t = uTime;
         vec2 g = nd(p*0.035 + vec2(t*0.010, t*0.006))*1.0 + nd(p*0.09 - vec2(t*0.018, -t*0.012))*0.7 + nd(p*0.27 + vec2(-t*0.03, t*0.035))*0.35 + nd(p*0.8 + vec2(t*0.06, t*0.05))*0.15;
-        vec3 n = normalize(vec3(g.x, 1.15, g.y));
+        vec3 n = normalize(vec3(g.x * (1.0 + uRain*0.9), 1.15, g.y * (1.0 + uRain*0.9)));
         vec3 V = normalize(uView), L = normalize(uSun), H = normalize(V+L), R = reflect(-V, n);
         float sunL = dot(uSunCol, vec3(0.333)), day = 1.0 - uNight;
         float fres = 0.02 + 0.98*pow(1.0 - max(dot(n,V),0.0), 5.0);
@@ -454,14 +468,15 @@ export function roofMaterial(noise: THREE.Texture) {
 
 // Sway is quantised ("on twos") so the cel ink on foliage changes in steps instead of boiling every frame; the shadow pass shares it so casters match.
 const VEG_SWAY = /* glsl */ `
-uniform float uTime;
+uniform float uTime; uniform vec3 uWind;
 vec3 vegSway(vec3 p, mat4 inst){ float ph = inst[3].x*0.21 + inst[3].z*0.17, h = max(0.0, p.y - 1.0), t = floor(uTime*6.0)/6.0;
-  p.x += sin(t*1.4 + ph)*h*0.035; p.z += cos(t*1.1 + ph*1.3)*h*0.025; return p; }`;
+  float strength = 0.7 + length(uWind)*0.85;
+  p.x += (sin(t*1.4 + ph)*0.035 + uWind.x*0.012)*h*strength; p.z += (cos(t*1.1 + ph*1.3)*0.025 + uWind.z*0.012)*h*strength; return p; }`;
 export function vegMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true });
   (m as any).userData.uTime = { value: 0 };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = (m as any).userData.uTime;
+    s.uniforms.uTime = (m as any).userData.uTime; s.uniforms.uWind = SHARED.uWind;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
   };
@@ -470,7 +485,7 @@ export function vegMaterial() {
 export function vegDepthMaterial(uTime: { value: number }) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uTime;
+    s.uniforms.uTime = uTime; s.uniforms.uWind = SHARED.uWind;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
   };

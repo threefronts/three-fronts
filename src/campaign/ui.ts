@@ -15,7 +15,7 @@ const mark = (st: string) => (st === 'done' ? '✔' : st === 'failed' ? '✖' : 
 export function missionLobby(id: string): LobbyResult {
   const m = getMission(id)!, g = gameSettings();
   return {
-    map: m.map, seed: m.seed, quality: storedQuality() ?? 'high', speed: g.speed, daynight: m.daynight, money: m.money, mission: id,
+    map: m.map, seed: m.seed, quality: storedQuality() ?? 'high', speed: g.speed, daynight: m.daynight, money: m.money, weather: g.weather, mission: id,
     seats: [{ slot: 0, kind: 'human', team: 0, faction: m.faction, sub: m.sub }, ...m.others.map((o, i) => ({ slot: i + 1, kind: o.ai ?? 'easy', team: o.team ?? 1, faction: o.faction, sub: o.sub ?? '' }))],
   };
 }

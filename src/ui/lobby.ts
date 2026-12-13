@@ -6,10 +6,11 @@ import type { Quality } from '../render/stage';
 import { renderPreview } from './preview';
 import { cselect } from './select';
 import { MONEY, SPEEDS, saveGameSettings, storedQuality, gameSettings, type DayMode } from './settings';
+import type { WeatherMode } from '../render/weather';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }
-export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; mission?: string; load?: string }
+export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; weather: WeatherMode; spectate?: boolean; mission?: string; load?: string }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan'];
@@ -40,7 +41,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     <div class="lcols">
       <section><h3>Battlefield</h3><button id="mapcard" class="mapcard" title="Choose battlefield"></button></section>
       <section><h3>Players</h3><div class="presets" id="presets"></div><div id="seats" class="seats"></div><div id="fdesc" class="fdesc"></div></section>
-      <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div></section>
+      <section><h3>Game setup</h3><label style="margin-top:0">Starting funds</label><div id="mn"></div><label>Game speed</label><div id="gs"></div><label>Day / night</label><div id="dn"></div><label>Weather</label><div id="we"></div></section>
     </div>
     <div class="lfoot"><div class="lbtns"><button id="back" class="ghost">BACK</button><button id="go" class="cta"><span>DEPLOY</span></button></div></div></div>
     <div id="mapmodal" class="mapmodal"><div class="menu mapsel"><div class="brand"><h1>RED CELL</h1><p>Choose a battlefield and start positions.</p></div>
@@ -97,6 +98,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     $('mn').replaceChildren(cselect(MONEY.map((v) => ({ v: String(v), l: `$${v.toLocaleString('en-US')}` })), String(gs.money), (v) => { gs.money = +v; saveGameSettings({ money: gs.money }); drawGame(); }));
     $('gs').replaceChildren(cselect(SPEEDS.map((v) => ({ v: String(v), l: `×${v}` })), String(gs.speed), (v) => { gs.speed = +v; saveGameSettings({ speed: gs.speed }); drawGame(); }));
     $('dn').replaceChildren(cselect([['cycle', 'Day / night cycle'], ['day', 'Always day'], ['night', 'Always night']].map(([v, l]) => ({ v, l })), gs.daynight, (v) => { gs.daynight = v as DayMode; saveGameSettings({ daynight: gs.daynight }); drawGame(); }));
+    $('we').replaceChildren(cselect([['off', 'Off'], ['rain', 'Fixed · rain'], ['dust', 'Fixed · dust'], ['dynamic', 'Dynamic · map seeded']].map(([v, l]) => ({ v, l })), gs.weather, (v) => { gs.weather = v as WeatherMode; saveGameSettings({ weather: gs.weather }); drawGame(); }));
   };
   drawGame();
   const quality: Quality = storedQuality() ?? 'high';
@@ -166,7 +168,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     $('go').onclick = () => {
       if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('NEED AT LEAST TWO TEAMS'); setTimeout(() => setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
-      done({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
+      done({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, weather: gs.weather, spectate: st.spectate });
     };
   });
 }

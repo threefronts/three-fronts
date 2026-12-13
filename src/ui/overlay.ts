@@ -8,15 +8,26 @@ const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a
 export class Overlay {
   g: CanvasRenderingContext2D; private pr = { x: 0, y: 0, z: 0 }; private warn: { x: number; z: number; r: number; until: number; start: number; owner: number }[] = [];
   private rangeKey = ''; private rangePoly: [number, number][] = []; private rangeAt = 0; private dpr = 1;
+  private cameraKey = ''; private ringPaths = new Map<string, { cameraKey: string; terrainVersion: number; path: Path2D }>();
   constructor(private ctx: Ctx, private canvas: HTMLCanvasElement) { this.g = canvas.getContext('2d')!; }
 
   resize() { this.dpr = Math.min(1.5, devicePixelRatio); this.canvas.width = innerWidth * this.dpr; this.canvas.height = innerHeight * this.dpr; this.canvas.style.width = innerWidth + 'px'; this.canvas.style.height = innerHeight + 'px'; }
   private P(x: number, y: number, z: number) { return this.ctx.stage.project(x, y, z, this.pr); }
 
   private ring(x: number, y: number, z: number, r: number, fill: string | null, stroke: string, lw = 2, n = 28) {
-    const g = this.g; g.beginPath();
-    for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, wx = x + Math.cos(a) * r, wz = z + Math.sin(a) * r; const p = this.P(wx, this.ctx.client.terrain.heightAt(wx, wz) + 0.3, wz); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }
-    if (fill) { g.fillStyle = fill; g.fill(); } g.strokeStyle = stroke; g.lineWidth = lw; g.stroke();
+    const g = this.g, terrainVersion = this.ctx.client.terrainVersion, key = `${x}|${z}|${r}|${n}`;
+    let cached = this.ringPaths.get(key);
+    if (!cached || cached.cameraKey !== this.cameraKey || cached.terrainVersion !== terrainVersion) {
+      const path = new Path2D();
+      for (let i = 0; i <= n; i++) {
+        const a = i / n * 6.2832, wx = x + Math.cos(a) * r, wz = z + Math.sin(a) * r;
+        const p = this.P(wx, this.ctx.client.terrain.heightAt(wx, wz) + 0.3, wz);
+        i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y);
+      }
+      cached = { cameraKey: this.cameraKey, terrainVersion, path }; this.ringPaths.set(key, cached);
+      if (this.ringPaths.size > 256) this.ringPaths.delete(this.ringPaths.keys().next().value!);
+    }
+    if (fill) { g.fillStyle = fill; g.fill(cached.path); } g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(cached.path);
   }
   private bar(x: number, y: number, w: number, f: number, col: string) {
     const g = this.g, x0 = x - w / 2;
@@ -103,6 +114,7 @@ export class Overlay {
 
   draw(now: number) {
     const c = this.ctx, g = this.g, cl = c.client, W = innerWidth, H = innerHeight;
+    this.cameraKey = `${c.stage.yaw}|${c.stage.zoom}|${c.stage.pitch}|${c.stage.target.x}|${c.stage.target.y}|${c.stage.target.z}|${W}|${H}`;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); this.placed = [];
     const myTeam = cl.players[c.me]?.team ?? 0;
     for (const e of cl.events) if ((e.t === 'heroReady' || e.t === 'heroLost') && cl.players[e.owner]) c.controls?.flash(e.owner === c.me ? (e.t === 'heroReady' ? `${nameOf(c, e.k, e.owner)} reporting for duty` : `${nameOf(c, e.k, e.owner)} is down · rebuild in ${c.cfg.hero.respawn}s`) : e.t === 'heroReady' ? `Enemy hero deployed: ${nameOf(c, e.k, e.owner)}` : `Enemy hero destroyed: ${nameOf(c, e.k, e.owner)}`);
