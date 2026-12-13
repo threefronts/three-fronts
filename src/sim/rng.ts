@@ -14,13 +14,16 @@ export class Rng {
   pick<T>(arr: T[]): T { return arr[Math.floor(this.next() * arr.length)]; }
 }
 
+const GX = Float64Array.from({ length: 8 }, (_, i) => Math.cos(i * Math.PI / 4));
+const GY = Float64Array.from({ length: 8 }, (_, i) => Math.sin(i * Math.PI / 4));
+
 export function makeNoise(seed: number) {
   const r = new Rng(seed);
   const perm = new Uint8Array(512);
   const p = Array.from({ length: 256 }, (_, i) => i);
   for (let i = 255; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
   for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
-  const grad = (h: number, x: number, y: number) => { const a = (h & 7) * Math.PI / 4; return Math.cos(a) * x + Math.sin(a) * y; };
+  const grad = (h: number, x: number, y: number) => { const g = h & 7; return GX[g] * x + GY[g] * y; };
   const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
   const noise = (x: number, y: number) => {
     const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;

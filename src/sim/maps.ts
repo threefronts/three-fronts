@@ -68,12 +68,15 @@ export const BACKDROP = 'ford';
 const BASE_FLAT = [46, 80];
 // Thermal erosion: material slides down any neighbour step steeper than the talus slope, so hills round off the way real slopes do.
 function relax(t: Terrain, talus: number, iters: number) {
-  const N = t.n, h = t.h;
-  for (let it = 0; it < iters; it++) for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
-    const k = j * N + i;
-    for (const n of [k + 1, k + N]) {
-      const d = h[k] - h[n], ex = Math.abs(d) - talus;
-      if (ex > 0) { const m = ex * 0.4 * Math.sign(d); h[k] -= m; h[n] += m; }
+  const N = t.n, h = t.h, lim = N - 1;
+  for (let it = 0; it < iters; it++) for (let j = 0; j < lim; j++) {
+    const row = j * N;
+    for (let i = 0; i < lim; i++) {
+      const k = row + i, hk = h[k];
+      let d = hk - h[k + 1], ad = d < 0 ? -d : d;
+      if (ad > talus) { const m = (ad - talus) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + 1] += m; }
+      d = h[k] - h[k + N]; ad = d < 0 ? -d : d;
+      if (ad > talus) { const m = (ad - talus) * 0.4 * (d < 0 ? -1 : 1); h[k] -= m; h[k + N] += m; }
     }
   }
 }
@@ -81,15 +84,17 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   const t = new Terrain(def.size, water), S = def.size, N = t.n;
   const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm, can = makeNoise(seed + 5).fbm;
   const bases = def.slots.slice(0, nPlayers), flats: [string, number, number][] = [...def.points, ...bases.map((_, i) => ['supply', ...baseSupply(def, i)] as [string, number, number])];
-  const dry = (x: number, z: number) => {
+  const dryMap = new Float32Array(N * N);
+  const bMax2 = BASE_FLAT[1] * BASE_FLAT[1], fMax2 = 21 * 21;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     let d = 0;
-    for (const [bx, bz] of bases) d = Math.max(d, 1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.hypot(x - bx, z - bz)));
-    for (const [, px, pz] of flats) d = Math.max(d, 1 - smooth(9, 21, Math.hypot(x - px, z - pz)));
-    return d;
-  };
+    for (const [bx, bz] of bases) { const dx = i - bx, dz = j - bz, r2 = dx * dx + dz * dz; if (r2 < bMax2) d = Math.max(d, 1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.sqrt(r2))); }
+    for (const [, px, pz] of flats) { const dx = i - px, dz = j - pz, r2 = dx * dx + dz * dz; if (r2 < fMax2) d = Math.max(d, 1 - smooth(9, 21, Math.sqrt(r2))); }
+    dryMap[j * N + i] = d;
+  }
   const plan = def.biome === 'urban' ? cityPlan(def, seed, nPlayers) : null;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i, z = j, keep = dry(x, z); let h: number;
+    const x = i, z = j, keep = dryMap[j * N + i]; let h: number;
     if (def.biome === 'temperate') {
       h = 11 + fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 60 + 9, z / 60 + 3, 3)) * 4;
       const l = lake(x / 60 + 31, z / 60 + 17, 3); if (l > 0.12) h -= (l - 0.12) * 40 * (1 - keep);
@@ -102,13 +107,13 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     for (const [px, pz, pr, ph] of def.plateaus ?? []) h += (ph - h) * (1 - smooth(pr * 0.4, pr, Math.hypot(x - px, z - pz)));
     const edge = Math.min(x, z, S - x, S - z);
     h += (1 - smooth(0, 10, edge)) * (def.biome === 'urban' ? 3 : 7);
-    for (const [bx, bz] of bases) h += (7 - h) * (1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.hypot(x - bx, z - bz)));
+    for (const [bx, bz] of bases) { const dx = x - bx, dz = z - bz, r2 = dx * dx + dz * dz; if (r2 < bMax2) h += (7 - h) * (1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.sqrt(r2))); }
     t.h[j * N + i] = h;
   }
   if (def.biome !== 'urban') {
     relax(t, def.plateaus ? 0.6 : def.biome === 'desert' ? 0.55 : 0.32, 50);
     const micro = makeNoise(seed + 303).fbm;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t.h[j * N + i] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dry(i, j));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dryMap[k]); }
   }
   for (const [, px, pz] of flats) {
     const base = Math.max(t.heightAt(px, pz), t.waterLevel + 0.6);
