@@ -225,9 +225,15 @@ export class Controls {
     return inR === armed.length ? `${verb} · in range` : inR ? `${verb} · ${inR}/${armed.length} in range` : `${verb} · move closer`;
   }
 
+  // Campaign missions with a play rect keep the camera inside it; everything else spans the whole map.
+  private clampCam() {
+    const s = this.ctx.stage, size = this.ctx.client.size, [x0, z0, x1, z1] = this.ctx.client.mission?.env?.play ?? [0, 0, size, size];
+    s.target.x = Math.min(x1, Math.max(x0, s.target.x)); s.target.z = Math.min(z1, Math.max(z0, s.target.z));
+  }
+
   private pan(rx: number, fz: number) {
     const s = this.ctx.stage, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
-    s.target.x = Math.min(this.ctx.client.size, Math.max(0, s.target.x + cs * rx - sn * fz)); s.target.z = Math.min(this.ctx.client.size, Math.max(0, s.target.z - sn * rx - cs * fz));
+    s.target.x += cs * rx - sn * fz; s.target.z += -sn * rx - cs * fz; this.clampCam();
   }
 
   update(dt: number) {
@@ -241,7 +247,7 @@ export class Controls {
     if (rx || fz) {
       const sp = s.zoom * 0.9 * dt * (k.has('shift') ? 2 : 1), sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
       s.target.x += (cs * rx - sn * fz) * sp; s.target.z += (-sn * rx - cs * fz) * sp;
-      s.target.x = Math.min(this.ctx.client.size, Math.max(0, s.target.x)); s.target.z = Math.min(this.ctx.client.size, Math.max(0, s.target.z));
+      this.clampCam();
     }
     this.updateHover();
     const c = this.ctx; const ch = this.cursorHint(); c.cursor = ch && { ...ch, x: this.mx, y: this.my };

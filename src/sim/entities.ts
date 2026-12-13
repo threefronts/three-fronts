@@ -60,7 +60,7 @@ export class CapturePoint {
 export interface Marker { id: number; kind: 'attack' | 'defend'; team: number; owner: number; x: number; z: number; t: number; ttl: number }
 
 export interface Projectile {
-  x: number; y: number; z: number; vx: number; vy: number; vz: number; weapon: Weapon; tx: number; tz: number;
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; weapon: Weapon; tx: number; tz: number; ty: number;
   owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null;
 }
 

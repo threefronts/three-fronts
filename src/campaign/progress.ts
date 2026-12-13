@@ -28,7 +28,19 @@ export function campCtx(id: string): CampCtx {
 }
 // Linear in braided order, except a campaign with `requires` (the joint finale) waits for every listed mission.
 const REQ = (id: string) => STORY.campaigns.find((c) => c.missions.includes(id as never))?.requires;
-export const unlocked = (i: number, done = progress()) => { const id = MISSIONS[i].id, req = REQ(id); return done.includes(id) || (req ? req.every((x) => done.includes(x)) : i === 0 || done.includes(MISSIONS[i - 1].id)); };
+// Act one stays a strict chain (the tutorial order). After it a mission needs its own thread's previous mission and two of the previous act's three,
+// so one stuck faction no longer locks the other two. Only adds unlocks, so existing saves stay valid.
+const ACT = 3;
+const threadPrev = (i: number) => { for (let j = i - 1; j >= 0; j--) if (MISSIONS[j].campaign === MISSIONS[i].campaign) return MISSIONS[j].id; return undefined; };
+export const unlocked = (i: number, done = progress()) => {
+  const id = MISSIONS[i].id, req = REQ(id);
+  if (done.includes(id)) return true;
+  if (req) return req.every((x) => done.includes(x));
+  if (i < ACT) return i === 0 || done.includes(MISSIONS[i - 1].id);
+  const prev = MISSIONS.slice(ACT * Math.floor(i / ACT) - ACT, ACT * Math.floor(i / ACT)).filter((m) => done.includes(m.id)).length;
+  const tp = threadPrev(i);
+  return (!tp || done.includes(tp)) && prev >= 2;
+};
 export type MStatus = 'done' | 'open' | 'locked';
 export const status = (i: number, done = progress()): MStatus => (done.includes(MISSIONS[i].id) ? 'done' : unlocked(i, done) ? 'open' : 'locked');
 

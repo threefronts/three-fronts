@@ -186,8 +186,9 @@ const SCRIPTS: Partial<Record<MissionId, Script>> = {
   },
   usa5: {
     daynight: 'night',
-    features: () => ({ dawn: { at: 'objective:0:done', ramp: 20 }, power: ['North', 'Bridge', 'South'].map((n, i) => ({ gen: `gen${i}`, turrets: `line${i}`, name: `${n} turret line` })) }),
+    features: () => ({ dawn: { at: 'objective:0:done', ramp: 20 }, power: ['North', 'Bridge', 'South'].map((n, i) => ({ gen: `gen${i}`, turrets: `line${i}`, name: `${n} turret line` })), mutate: [{ on: 'flag:bridgeCut', blow: [160, 160, 8], text: 'The old bridge is already down from the Ashford cut.' }] }),
     setup(r, k) {
+      if (runHolds(r, ['bridgeCut'])) r.flags.bridgeCut = 1;
       r.spawn('howitzer', k.pid(0), ...k.at('arty'), 2, 'arty');
       const gens = r.live('gen');
       gens.forEach((g, i) => { r.tag(`gen${i}`, [g]); (g as Building).maxBlockHp *= 2; (g as Building).hp.fill((g as Building).maxBlockHp); });

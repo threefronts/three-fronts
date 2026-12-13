@@ -119,6 +119,7 @@ export function fire(w: World, u: Unit, t: Target) {
   u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);
+  if (d0.suicide) w.killUnit(u, -1);
 }
 
 function shoot(w: World, x: number, ay: number, z: number, heading: number, t: Target, d0: Gun, owner: number, team: number, accBonus: number, src: Unit | null = null) {
@@ -144,7 +145,7 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
   const sy = isBuilding(t) ? ty : Math.max(ground, ty - 0.5);
   w.spawnProj({
     x, y: ay, z, tx: sx, tz: sz, weapon: d.weapon, owner, team, dmg: d.dmg, splash: d.splash, src,
-    vx: (sx - x) / flight, vz: (sz - z) / flight, vy: (sy - ay + 0.5 * GRAV * flight * flight) / flight, life: flight + 1.5,
+    vx: (sx - x) / flight, vz: (sz - z) / flight, vy: (sy - ay + 0.5 * GRAV * flight * flight) / flight, ty: sy, life: flight + 1.5,
   });
   if (w.emitFx) w.emit({ t: 'muzzle', x, y: ay, z, h: heading, w: d.weapon });
 }
@@ -172,7 +173,8 @@ export function stepProjectiles(w: World, dt: number) {
     let boom = p.life <= 0;
     if (!boom && p.x >= 0 && p.z >= 0 && p.x <= w.terrain.size && p.z <= w.terrain.size) {
       const g = w.terrain.heightAt(p.x, p.z), arc = p.weapon === 'shell' || p.weapon === 'bomb';
-      if (p.y <= g && (arc || p.vy < 0 && Math.hypot(p.x - p.tx, p.z - p.tz) < 5 || p.life < 0.02)) { boom = true; p.y = g; }
+      if (p.y <= g && (arc || p.vy < 0)) { boom = true; p.y = g; }
+      else if (!arc && Math.hypot(p.x - p.tx, p.z - p.tz) < p.splash && Math.abs(p.y - p.ty) < p.splash) boom = true;
       else if (blockAt(w, p.x, p.y, p.z)) boom = true;
     } else if (!boom) boom = p.y < 0;
     if (boom) { ps[n] = ps[ps.length - 1]; ps.pop(); explode(w, p.x, p.y, p.z, p.splash, p.dmg, p.weapon, p.owner, p.team, p.src); }

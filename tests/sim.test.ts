@@ -339,3 +339,19 @@ describe('unit collision', () => {
     expect(min).toBeGreaterThan(2.9);
   });
 });
+
+describe('combat', () => {
+  it('direct-fire shells detonate on the target, not past it', () => {
+    const w = mk(); w.terrain.heightAt = (x: number) => 10 + 0.1 * x;
+    const a = w.spawnUnit('tank', 0, 112, 128), b = w.spawnUnit('tank', 1, 128, 128);
+    a.hp = a.maxHp = b.hp = b.maxHp = 1e7; b.order.type = 'idle'; a.order.type = 'attack'; a.order.target = b;
+    let shots = 0, hits = 0;
+    const od = w.damageUnit.bind(w);
+    w.damageUnit = (u, dmg, by, src = null) => { if (u === b && src === a) hits++; od(u, dmg, by, src); };
+    const sp = w.spawnProj.bind(w);
+    w.spawnProj = (p) => { if (p.src === a) shots++; sp(p); };
+    for (let i = 0; i < 30 * 25; i++) w.step(1 / 30);
+    expect(shots).toBeGreaterThan(5);
+    expect(hits / shots).toBeGreaterThan(0.9);
+  });
+});

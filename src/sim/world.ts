@@ -126,7 +126,7 @@ export class World {
   schedule(delay: number, ev: Scheduled) { this.pending.push({ at: this.time + delay, ev }); }
   private fire(e: Scheduled) {
     if (e.k === 'kill') { if (e.u?.alive) this.killUnit(e.u, -1); return; }
-    this.spawnProj({ x: e.x, y: 90, z: e.z, tx: e.x, tz: e.z, vx: 0, vz: 0, vy: -45, weapon: e.w, owner: e.pid, team: this.players[e.pid].team, dmg: e.dmg, splash: e.splash, life: 6 });
+    this.spawnProj({ x: e.x, y: 90, z: e.z, tx: e.x, tz: e.z, ty: 0, vx: 0, vz: 0, vy: -45, weapon: e.w, owner: e.pid, team: this.players[e.pid].team, dmg: e.dmg, splash: e.splash, life: 6 });
   }
 
   def(owner: number, kind: UnitKind): UnitDef { return this.players[owner]?.defs[kind] ?? this.cfg.units[kind]; }

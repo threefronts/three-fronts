@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/campaign/missions';
 import { allowOf, missionWorld, type Run } from '../src/campaign/mission';
+import { NORMAL, type CampCtx } from '../src/campaign/difficulty';
+import { cloneBalance } from '../src/sim/config';
 import { unlocked, unlockList } from '../src/campaign/progress';
 import { STORY } from '../src/campaign/story';
 import type { Building, Unit } from '../src/sim/entities';
@@ -12,6 +14,7 @@ const hq = (w: World, pid: number) => w.buildings.find((b) => b.owner === pid &&
 const give = (r: Run, type: 'bunker' | 'supplycenter' | 'factory' | 'barracks', x: number, z: number) => r.place(type, r.me, x, z)!;
 const move = (u: Unit, x: number, z: number) => { u.x = u.px = x; u.z = u.pz = z; };
 const T = 120000;
+const ctx = (o: Partial<CampCtx>): CampCtx => ({ ...NORMAL, ...o });
 
 describe('campaign missions', () => {
   for (const m of MISSIONS) it(`${m.id} runs 120 s and reports objectives`, () => {
@@ -143,5 +146,67 @@ describe('campaign integration', () => {
     for (const [n, p] of Object.entries(STORY.missions.find((s) => s.id === m.id)!.places)) for (const v of p) expect(v, `${m.id} place ${n}`).toBeLessThanOrEqual(w.size + 10);
     for (const t of ['hero', 'aa', 'towers', 'officers', 'gen', 'battery', 'cell', 'cmdo', 'team'] as const) if (r.total(t)) expect(r.live(t).length, `${m.id} ${t}`).toBe(r.total(t));
     if (m.base !== false) expect(w.allowed?.buildings?.length).toBeGreaterThan(0);
+  });
+});
+
+describe('dynamic maps and scripted support', () => {
+  it('sm_cutline starts in a small playable rect that cannot be left', () => {
+    const { w, r } = missionWorld('sm_cutline'), team = r.live('team') as Unit[];
+    w.orderMove(team, 260, 150); run(w, 20);
+    for (const u of team) expect(u.x).toBeLessThanOrEqual(171);
+  });
+  it('sm_cutline cuts the bridge and widens the playable area when the garrison falls', () => {
+    const { w, r } = missionWorld('sm_cutline'), team = r.live('team') as Unit[];
+    for (const u of r.live('guard') as Unit[]) w.killUnit(u, 1);
+    run(w, 1);
+    expect(r.st[0]).toBe('done');
+    expect(w.terrain.heightAt(152, 144)).toBeLessThan(w.terrain.waterLevel);
+    expect(r.s.banners.some((b) => b.text.includes('whole valley'))).toBe(true);
+    w.orderMove(team, 240, 250); run(w, 15);
+    expect(team.some((u) => u.x > 171 || u.z > 180)).toBe(true);
+  }, T);
+  it('sm_cutline schedules drops and air strikes on their timers', () => {
+    const { w, r } = missionWorld('sm_cutline');
+    run(w, 41); expect(r.flags.sup1).toBe(1); expect(r.flags.sup0).toBeUndefined();
+    run(w, 25); expect(r.flags.sup0).toBe(1);
+  });
+  it('usa5 opens with the bridge already down when the Ashford cut carried over', () => {
+    const plain = missionWorld('usa5'), cut = missionWorld('usa5', cloneBalance(), ctx({ flags: ['bridgeCut'] }));
+    run(plain.w, 1); run(cut.w, 1);
+    expect(plain.w.terrain.heightAt(160, 160)).toBeGreaterThan(cut.w.terrain.waterLevel);
+    expect(cut.w.terrain.heightAt(160, 160)).toBeLessThan(cut.w.terrain.waterLevel);
+  });
+});
+
+describe('soft-lock and branch fixes', () => {
+  it('a tagged reach objective fails when its whole tag is dead', () => {
+    const { w, r } = missionWorld('chn5');
+    for (const u of r.live('cmdo') as Unit[]) w.killUnit(u, 1);
+    run(w, 1);
+    expect(r.st[r.goals.findIndex((g) => g.id === 'bao')]).toBe('failed');
+  }, T);
+  it('usa2 pilot is shielded until the team reaches her, then the squads come', () => {
+    const { w, r } = missionWorld('usa2');
+    w.time = 361; run(w, 1);
+    const pilot = r.live('pilot') as Unit[]; expect(pilot.length).toBe(1); expect(pilot[0].inv).toBe(true);
+    run(w, 60); expect(r.live('pilot').length).toBe(1); expect(r.flags.pilotWave).toBeUndefined();
+    const [x, z] = [pilot[0].x, pilot[0].z]; const t = r.units()[0]; t.x = x; t.z = z;
+    run(w, 1);
+    expect(r.flags.pilotWave).toBe(1); expect(pilot[0].inv).toBe(false);
+  }, T);
+  it('unlocks are by act: one stuck faction does not lock the others', () => {
+    expect(unlocked(3, ['usa1', 'mec1'])).toBe(true);
+    expect(unlocked(4, ['usa1', 'mec1'])).toBe(false);
+    expect(unlocked(3, ['usa1', 'chn1'])).toBe(true);
+    expect(unlocked(9, ['usa1', 'chn1', 'mec1', 'usa2', 'chn2', 'mec2'])).toBe(false);
+    expect(unlocked(15, ['usa5', 'chn5'])).toBe(false);
+  });
+  it('the cheapest ending conditions are each one objective', () => {
+    expect(STORY.endings.find((e) => e.id === 'sunrise')!.when).toEqual(['cellTracked']);
+    expect(STORY.endings.find((e) => e.id === 'three_keys')!.when).toEqual(['allyStood']);
+  });
+  it('the camera clamp reports the play rect for campaign side ops', () => {
+    const { r } = missionWorld('sm_cutline');
+    expect(r.info().env?.play).toEqual([40, 110, 170, 180]);
   });
 });

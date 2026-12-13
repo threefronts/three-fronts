@@ -109,6 +109,7 @@ const sideDef = (sm: SideMission): MissionDef => {
     brief: sm.brief, unlock: {}, next: sm.next, campaign: next?.campaign,
     others: [{ name: ENEMY[sm.enemy.faction] ?? 'Enemy', faction: sm.enemy.faction, sub: sm.enemy.sub, ai: sm.enemy.ai }],
     patrols: sm.enemy.patrols,
+    features: { ...sm.features, play: { rect: sm.bounds, grow: sm.grow } },
     stealth: sm.stealth && {
       ...sm.stealth,
       onAlarm(r) {

@@ -13,8 +13,15 @@ export interface TrainSpec {
   tag: string; owner: number; path: P[]; speed: number; start: On; cars: { kind: UnitKind; tag?: string }[]; gap?: number; shield?: boolean;
   stops?: { at: P; tag: string }[]; branch?: { at: number; flag: string; path: P[] }; keys?: { start?: string; stop?: string; gone?: string };
 }
+export type Rect = [number, number, number, number];
+// Scripted support on a fixed clock: a drop of units at a friendly point, or a shelling run on a point.
+export interface SupportSpec { kind: 'drop' | 'strike'; every: number; first?: number; at: P; n?: number; unit?: UnitKind; max?: number; text?: string }
+export interface MutateSpec { on: On; blow: [number, number, number]; text?: string }
+// Playable rect for own units (they cannot step out of it); `grow` widens it once `on` fires.
+export interface PlaySpec { rect: Rect; grow?: { on: On; rect: Rect; text?: string } }
 export interface Features {
   flood?: FloodSpec; weather?: WeatherSpec[]; dawn?: { at: On; ramp?: number }; trains?: TrainSpec[];
+  support?: SupportSpec[]; mutate?: MutateSpec[]; play?: PlaySpec;
   power?: { gen: string; turrets: string; name?: string }[];
   corridor?: { path: P[]; width: number };
   shield?: string[];
@@ -25,7 +32,7 @@ export interface Features {
   switches?: { flag: string; at: P; rad: number; secs: number; text?: string }[];
   caravans?: { tag: string; stops: P[]; every: number; first?: number; owned?: number; bonus: number; kind?: UnitKind; max?: number }[];
 }
-export interface Env { water?: number; vision?: number; cycle?: Run['w']['cfg']['cycle']; flood?: number }
+export interface Env { water?: number; vision?: number; cycle?: Run['w']['cfg']['cycle']; flood?: number; play?: Rect }
 
 // Shared by usa4 and chn4 so both banks of Wending Dam flood on the same mission clock.
 export const WENDING_FLOOD: FloodSpec = { first: 150, period: 150, dur: 25, warn: 10, rise: 4.5, dmg: 0.08, slow: 0.5 };
@@ -172,6 +179,16 @@ export function featuresTick(r: Run) {
   }
   for (const t of F.trains ?? []) trainStart(r, t);
   for (const c of F.caravans ?? []) caravans(r, c);
+  F.mutate?.forEach((m, i) => r.once(`mut${i}`, when(r, m.on), () => { const [x, z, rad] = m.blow; r.blow(x, z, rad); if (m.text) r.say(m.text); }));
+  F.support?.forEach((s, i) => {
+    const k = `sup${i}`, n = r.flags[k] ?? 0;
+    if (n >= (s.max ?? Infinity) || w.time < (s.first ?? s.every) + n * s.every) return;
+    r.flags[k] = n + 1; const [x, z] = s.at;
+    if (s.kind === 'drop') r.drop(s.unit ?? 'squad', s.n ?? 2, x, z);
+    else { for (let j = 0; j < 3; j++) w.schedule(1.5 + j * 0.6, { k: 'shell', x: x + (j - 1) * 4, z, dmg: 110, splash: 6, w: 'shell', pid: r.me }); w.emit({ t: 'incoming', x, z, r: 14, d: 1.5, owner: r.me }); }
+    if (s.text) r.say(s.text);
+  });
+  if (F.play?.grow) { const g = F.play.grow; r.once('play:grow', when(r, g.on), () => { const [x0, z0, x1, z1] = g.rect; r.w.reveals.push({ team: r.team, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.max(x1 - x0, z1 - z0) / 2, until: 1e9 }); if (g.text) r.say(g.text); }); }
 }
 
 // Every sim step (1/30 s): things that must move smoothly or cannot leak between mission steps.
@@ -185,11 +202,16 @@ export function featuresFrame(r: Run, dt: number) {
     const now = project(c.path, [u.x, u.z]), was = project(c.path, [u.px, u.pz]);
     if (now.off < c.width / 2 && (was.off >= c.width / 2 || now.d > was.d)) { u.x = u.px; u.z = u.pz; }
   }
+  if (F.play) {
+    const [x0, z0, x1, z1] = playRect(r)!, inside = (x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    for (const u of r.units()) if (!inside(u.x, u.z) && inside(u.px, u.pz)) { u.x = u.px; u.z = u.pz; }
+  }
   const f = F.flood, t = r.w.terrain;
   if (f?.slow && r.flags.flood) for (const u of r.w.units) if (u.alive && u.kind !== 'heli' && t.heightAt(u.x, u.z) < t.waterLevel + 0.1) { u.x = u.px + (u.x - u.px) * f.slow; u.z = u.pz + (u.z - u.pz) * f.slow; }
 }
 
-export const featuresEnv = (r: Run): Env | undefined => (r.m.features ? { water: r.w.terrain.waterLevel, vision: r.w.visionK, cycle: r.w.cfg.cycle, flood: r.flags.flood ?? 0 } : undefined);
+export const playRect = (r: Run): Rect | undefined => { const p = r.m.features?.play; if (!p) return undefined; const g = p.grow; return g && when(r, g.on) ? g.rect : p.rect; };
+export const featuresEnv = (r: Run): Env | undefined => (r.m.features ? { water: r.w.terrain.waterLevel, vision: r.w.visionK, cycle: r.w.cfg.cycle, flood: r.flags.flood ?? 0, play: playRect(r) } : undefined);
 // Places that move with the battle: 'beach' = the player's landing slot, 'train' = the lead car of the first train still running.
 export function livePlaces(r: Run): Record<string, P> {
   const out: Record<string, P> = { beach: [r.p.baseX, r.p.baseZ] }, t = r.m.features?.trains?.[0], at = t && trainPos(r, t.tag);

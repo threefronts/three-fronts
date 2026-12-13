@@ -1,13 +1,14 @@
 // Red Cell campaign narrative data: speakers, story arc, cutscenes, dialog, game voice, difficulty, side missions.
 // Pure serialisable data; consumers own playback. Shapes are documented in docs/campaign-story.md.
 import type { BuildingType, Difficulty, UnitKind } from '../sim/config';
+import type { Features, PlaySpec } from './features';
 
 // ---------- ids ----------
 // One braided campaign in date order (ORDER), three faction threads of five missions each, then the joint finale red1.
 export type MissionId = 'usa1' | 'chn1' | 'mec1' | 'usa2' | 'chn2' | 'mec2' | 'chn3' | 'usa3' | 'mec3' | 'usa4' | 'chn4' | 'mec4' | 'chn5' | 'usa5' | 'mec5' | 'red1';
 export type CampaignId = 'usa' | 'chn' | 'mec' | 'joint';
 export type SideId =
-  | 'sm_wire' | 'sm_goatpath' | 'sm_longwalk' | 'sm_littlehawk' | 'sm_spotters' | 'sm_halo' | 'sm_ferryman' | 'sm_wetpowder' | 'sm_magpie' | 'sm_paymaster'
+  | 'sm_wire' | 'sm_goatpath' | 'sm_longwalk' | 'sm_littlehawk' | 'sm_spotters' | 'sm_halo' | 'sm_cutline' | 'sm_ferryman' | 'sm_wetpowder' | 'sm_magpie' | 'sm_paymaster'
   | 'sm_dryfeet' | 'sm_letters' | 'sm_flightline' | 'sm_witness' | 'sm_tunnels' | 'sm_lamplighter' | 'sm_threeflags';
 export type FactionId = 'aegis' | 'dominion' | 'militia';
 export type EndingId = 'sunrise' | 'three_keys' | 'ashes' | 'epi_usa' | 'epi_chn' | 'epi_mec';
@@ -21,7 +22,7 @@ export type Flag =
   | 'relayCut' | 'relayIntact' | 'ridgeScouted' | 'civiliansOut' | 'civiliansLost' | 'scoutsFreed' | 'scoutsMoved'
   | 'gunsSpotted' | 'haloFueled' | 'westShore' | 'causewaySaved' | 'saboteursCaught' | 'magpieSaved' | 'magpieDead' | 'paymasterDown'
   | 'brigadeSpared' | 'guestList' | 'damWest' | 'damEast' | 'suFreed' | 'cellTracked' | 'baoSafe' | 'gaoDefeated' | 'vossCaptured' | 'lanternRouted'
-  | 'fordsMarked' | 'arsenalMapped' | 'aaBlind' | 'defectorSafe' | 'tunnelsReady' | 'codesStolen' | 'jointNet';
+  | 'fordsMarked' | 'arsenalMapped' | 'aaBlind' | 'defectorSafe' | 'tunnelsReady' | 'codesStolen' | 'jointNet' | 'bridgeCut';
 // Line/ending condition: a carry-over Flag or a run flag (r.flags key such as 'alarm'), '!' prefix negates.
 export type Cond = string;
 
@@ -468,12 +469,15 @@ export const LINES: Line[] = [
     ['bao', 'ending:sunrise', 'triumphant', 'We plug it into the Old Quarter grid. Ten thousand homes, lights on all winter.'],
     ['nadira', 'ending:sunrise', 'calm', 'A weapon that cooks dinner. Now that is a lot worth bidding on.'],
     ['lantern', 'ending:sunrise', 'grim', '...I would have sold it for so much more.'],
+    ['lan', 'ending:sunrise', 'calm', 'Then the Iron Gate can sleep. It has been awake for a long time.'],
     ['su', 'ending:three_keys', 'calm', 'Three keys. One for each of us. Let the generals argue in some other war.'],
     ['callaway', 'ending:three_keys', 'calm', 'Off the record, it was a pleasure. On the record, we never met.'],
     ['magpie', 'ending:three_keys', 'calm', 'For the record, I knew you would all get along. Invoice to follow.'],
+    ['lan', 'ending:three_keys', 'calm', 'Three armies, three keys, and not one of us trusts the others. That is how it should be.'],
     ['nadira', 'ending:ashes', 'grim', 'Bury it under the Rock. Pour concrete. Nobody gets to own the sun.'],
     ['callaway', 'ending:ashes', 'grim', 'The Lantern is in custody. His buyers are not. Somebody always gets away.'],
     ['lan', 'ending:ashes', 'calm', 'Dr. Bao will build another one day. I hope he builds it slower.'],
+    ['magpie', 'ending:ashes', 'grim', 'Somebody will buy the sunrise anyway. Remember that when you bid.'],
   ]),
 ];
 
@@ -1488,8 +1492,8 @@ export const STORY: { title: string; premise: string; campaigns: Campaign[]; act
   ],
   // red1 ending: first entry whose conditions all hold.
   endings: [
-    { id: 'sunrise', title: 'Sunrise', when: ['cellTracked', 'brigadeSpared', 'civiliansOut'], text: 'The cell is recovered intact and wired into the Old Quarter grid under joint guard. Ten thousand homes have light. The Lantern is jailed, and he is bitter about the price.' },
-    { id: 'three_keys', title: 'Three Keys', when: ['allyStood', 'magpieSaved', 'jointNet'], text: 'The cell is sealed in the vault with three keys, one each for Callaway, Lan and Nadira. Three armies keep a secret together.' },
+    { id: 'sunrise', title: 'Sunrise', when: ['cellTracked'], text: 'The cell is recovered intact and wired into the Old Quarter grid under joint guard. Ten thousand homes have light. The Lantern is jailed, and he is bitter about the price.' },
+    { id: 'three_keys', title: 'Three Keys', when: ['allyStood'], text: 'The cell is sealed in the vault with three keys, one each for Callaway, Lan and Nadira. Three armies keep a secret together.' },
     { id: 'ashes', title: 'Ashes', when: [], text: 'Nadira buries the cell under concrete. The Lantern is taken, his buyers are not, and every army goes home claiming it won.' },
   ],
 };
@@ -1560,6 +1564,7 @@ export interface SideMission {
   enemy: { faction: FactionId; sub: string; ai?: Difficulty; units: ForceSpec[]; buildings: BuildingSpec[]; patrols?: Record<string, Pt[]>; waves?: { at: number; units: { kind: UnitKind; n: number }[]; from: Pt; to: At }[]; orders?: { at: number; tag: string; to: At }[] };
   stealth?: { watchers: string[]; range: number; cone: number; towers?: string[]; towerRange?: number };
   objectives: ObjectiveSpec[];
+  features?: Pick<Features, 'support' | 'mutate'>; grow?: PlaySpec['grow']; // bounds is the start rect; grow widens it
   brief: string[];
   onSuccess: Effects; onFail: Effects; onSkip: Effects;
   consequence: { success?: string; fail?: string; skip?: string }; // SIDE_LINES ids played at next-mission start
@@ -1790,6 +1795,23 @@ export const SIDE_MISSIONS: SideMission[] = [
     brief: ['Three armies, three radio nets, no common language.', 'A Lantern relay on a Grey Sea islet can bridge them. Take it and keep it on air.'],
     onSuccess: { flags: ['jointNet'] }, onFail: {}, onSkip: {},
     consequence: { success: 'vo.sm_threeflags.101' } },
+  { id: 'sm_cutline', name: 'Cut the Ashford Line', kind: 'Demolition · air support', after: 'mec1', next: 'usa2', faction: 'aegis', sub: 'strike', map: 'm_ashford', seed: 41, daynight: 'day', money: 0, base: false,
+    bounds: [40, 110, 170, 180], grow: { on: 'objective:0:done', rect: [0, 0, 288, 288], text: 'The bridge is down. Scouts can see the whole valley now.' },
+    start: [{ kind: 'squad', n: 5, at: [62, 150], tag: 'team' }, { kind: 'rpg', n: 2, at: [66, 156], tag: 'team' }],
+    enemy: { faction: 'dominion', sub: 'horde', units: [{ kind: 'squad', n: 3, at: [206, 118], tag: 'guard' }], buildings: [{ type: 'bunker', at: [206, 118] }],
+      waves: [{ at: 150, units: [{ kind: 'squad', n: 2 }], from: [244, 150], to: [152, 144] }] },
+    features: {
+      mutate: [{ on: 'objective:0:done', blow: [152, 144, 8], text: 'Engineers blew the bridge. The armour column is stuck on the far bank.' }],
+      support: [{ kind: 'drop', every: 100, first: 60, at: [60, 140], n: 2, text: 'Ranger reinforcements are dropping on the near bank.' }, { kind: 'strike', every: 60, first: 40, at: [206, 118], max: 4, text: 'Air strike on the far-bank garrison!' }],
+    },
+    objectives: [
+      { tier: 'primary', text: 'Clear the garrison on the far bank', pred: 'destroy', args: ['guard'], limit: 420, at: [206, 118] },
+      { tier: 'primary', text: 'Capture the west rig (air support on call)', pred: 'capture', args: [96, 214], after: 0, at: [96, 214] },
+      { tier: 'bonus', text: 'Lose no more than 4 units', pred: 'losses', args: [4] },
+    ],
+    brief: ['Dominion armour is massing on the far bank of the Ashford river.', 'Clear the bridge garrison, then cut the bridge behind you. Air strikes and drops are on a timer while you work.', 'Once the bridge is down, the valley opens up. Take the west rig before the column breaks through.'],
+    onSuccess: { flags: ['bridgeCut'] }, onFail: {}, onSkip: {},
+    consequence: {} },
 ];
 
 export const ALL_LINES: Line[] = [...LINES, ...SIDE_LINES, ...GAME_LINES];

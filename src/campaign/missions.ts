@@ -151,7 +151,8 @@ const BUILT: MissionDef[] = [
     },
     tick(r) {
       const f = r.foes[0];
-      r.once('pilot', r.w.time >= 360, () => { r.flags.pilot = 1; r.spawn('squad', r.me, 226, 214, 1, 'pilot'); r.wave(f, { squad: 3 }, [262, 150], [226, 214]); r.cam(226, 214, 'Mayday! Halo is down east of the plateau. Bring her home.'); });
+      r.once('pilot', r.w.time >= 360, () => { r.flags.pilot = 1; for (const u of r.spawn('squad', r.me, 226, 214, 1, 'pilot')) u.inv = true; r.cam(226, 214, 'Mayday! Halo is down east of the plateau. Bring her home.'); });
+      r.once('pilotWave', r.flags.pilot === 1 && r.units().some((u) => !r.s.tags.pilot?.includes(u.id) && Math.hypot(u.x - 226, u.z - 214) < 40), () => { for (const u of r.live('pilot') as Unit[]) u.inv = false; r.wave(f, { squad: 3 }, [262, 150], [226, 214]); r.say('Enemy squads are closing on the pilot!'); });
       r.every('heli', 540, 240, 3, (k) => { r.wave(f, { heli: 1 + (k >> 1) }, hqOf(r, f), hqOf(r, r.me)); r.say('Radar: enemy gunships inbound.'); });
       r.once('titan', r.st[2] === 'done', () => { const k = heroOf(r.p.faction); if (k) r.w.orderMove(r.spawn(k, r.me, 12, 272, 1, 'hero'), 110, 210); });
       r.once('wakeup', r.live('guns').length < 3, () => { r.wake(f); r.say('The Chinese commander knows we are coming.'); });
@@ -228,4 +229,4 @@ const BUILT: MissionDef[] = [
   },
 ];
 // The braided campaign: hand-built missions first, design-stage ones compiled from story.ts, in date order.
-export const MISSIONS: MissionDef[] = ORDER.flatMap((id) => BUILT.find((m) => m.id === id) ?? []);
+export const MISSIONS: MissionDef[] = ORDER.flatMap((id) => BUILT.find((m) => m.id === id) ?? designDefs().find((m) => m.id === id) ?? []);

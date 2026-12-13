@@ -273,7 +273,7 @@ export const hqDown = (pick?: (r: Run) => number[]): Pred => {
 };
 export const survive = (secs: number): Pred => ({ test: (r) => done(r.w.time - r.t0 >= secs), prog: (r) => fmt(secs - (r.w.time - r.t0)) });
 export const reach = (x: number, z: number, rad = 14, tag?: string): Pred => ({
-  test: (r) => done((tag ? r.live(tag) as Unit[] : r.units()).some((u) => Math.hypot(u.x - x, u.z - z) < rad)),
+  test: (r) => (tag && r.total(tag) && !r.live(tag).length ? 'failed' : done((tag ? r.live(tag) as Unit[] : r.units()).some((u) => Math.hypot(u.x - x, u.z - z) < rad))),
 });
 export const escort = (tag: string, x: number, z: number, rad = 14): Pred => ({
   test: (r) => { const us = r.live(tag) as Unit[]; if (us.some((u) => Math.hypot(u.x - x, u.z - z) < rad)) return 'done'; return r.total(tag) && !us.length ? 'failed' : undefined; },
