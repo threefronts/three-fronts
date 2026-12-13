@@ -73,7 +73,7 @@ function snapshot(world: World): Snap {
     units[o + 11] = u.flash > 0 ? 1 : 0; units[o + 12] = u.target ? (u.target as any).id : 0; units[o + 13] = u.rank; units[o + 14] = u.order.type === 'idle' && !u.garrison ? 1 : 0;
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + 16] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
-      | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0)
+      | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
       | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0);
     units[o + 17] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });

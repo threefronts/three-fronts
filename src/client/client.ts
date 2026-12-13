@@ -8,7 +8,7 @@ import type { MissionInfo } from '../campaign/mission';
 import type { Balance, UnitKind } from '../sim/config';
 import type { PlaceEnv } from '../sim/placement';
 
-export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: number; x: number; z: number; y: number; heading: number; turret: number; hp: number; maxHp: number; garrison: number; flash: number; target: number; seen: number; rank: number; idle: boolean; deploy: number; horde: boolean; frenzy: boolean; stealth: boolean; heal: boolean; painted: boolean; dug: boolean; flags: number; packed: string | null }
+export interface ViewUnit { id: number; kind: UnitKind; owner: number; team: number; x: number; z: number; y: number; heading: number; turret: number; hp: number; maxHp: number; garrison: number; flash: number; target: number; seen: number; rank: number; idle: boolean; deploy: number; horde: boolean; frenzy: boolean; stealth: boolean; heal: boolean; painted: boolean; dug: boolean; cover: boolean; flags: number; packed: string | null }
 // rec: recovery progress 0..1 while its owner can still recover it, else -1.
 export interface ViewWreck { id: number; kind: UnitKind; owner: number; x: number; z: number; y: number; heading: number; t: number; rec: number; scrap: number }
 export interface ViewBuilding {
@@ -143,12 +143,12 @@ export class SimClient {
     const seen = now, next: ViewUnit[] = [];
     for (const [id, bo] of b.map) {
       const ao = a.map.get(id), bu = b.units; let u = this.unitById.get(id);
-      if (!u) { u = { id, kind: KINDS[bu[bo + 1]], owner: bu[bo + 2], team: 0, x: 0, z: 0, y: 0, heading: 0, turret: 0, hp: 0, maxHp: 0, garrison: 0, flash: 0, target: 0, seen, rank: 0, idle: false, deploy: 0, horde: false, frenzy: false, stealth: false, heal: false, painted: false, dug: false, flags: 0, packed: null }; this.unitById.set(id, u); }
+      if (!u) { u = { id, kind: KINDS[bu[bo + 1]], owner: bu[bo + 2], team: 0, x: 0, z: 0, y: 0, heading: 0, turret: 0, hp: 0, maxHp: 0, garrison: 0, flash: 0, target: 0, seen, rank: 0, idle: false, deploy: 0, horde: false, frenzy: false, stealth: false, heal: false, painted: false, dug: false, cover: false, flags: 0, packed: null }; this.unitById.set(id, u); }
       const au = a.units, k = ao === undefined ? 1 : t;
       const ax = ao === undefined ? bu[bo + 3] : au[ao + 3], az = ao === undefined ? bu[bo + 4] : au[ao + 4], ay = ao === undefined ? bu[bo + 5] : au[ao + 5];
       u.x = ax + (bu[bo + 3] - ax) * k; u.z = az + (bu[bo + 4] - az) * k; u.y = ay + (bu[bo + 5] - ay) * k;
       u.heading = ao === undefined ? bu[bo + 6] : lerpAng(au[ao + 6], bu[bo + 6], k); u.turret = ao === undefined ? bu[bo + 7] : lerpAng(au[ao + 7], bu[bo + 7], k);
-      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; const f = u.flags = bu[bo + 16]; u.horde = (f & UF.horde) > 0; u.frenzy = (f & UF.frenzy) > 0; u.stealth = (f & UF.stealth) > 0; u.heal = (f & UF.heal) > 0; u.painted = (f & UF.painted) > 0; u.dug = (f & UF.dug) > 0; u.packed = bu[bo + 17] >= 0 ? BTYPES[bu[bo + 17]] : null; u.seen = seen;
+      u.hp = bu[bo + 8]; u.maxHp = bu[bo + 9]; u.garrison = bu[bo + 10]; u.flash = bu[bo + 11]; u.target = bu[bo + 12]; u.rank = bu[bo + 13]; u.idle = bu[bo + 14] === 1; u.deploy = bu[bo + 15]; const f = u.flags = bu[bo + 16]; u.horde = (f & UF.horde) > 0; u.frenzy = (f & UF.frenzy) > 0; u.stealth = (f & UF.stealth) > 0; u.heal = (f & UF.heal) > 0; u.painted = (f & UF.painted) > 0; u.dug = (f & UF.dug) > 0; u.cover = (f & UF.cover) > 0; u.packed = bu[bo + 17] >= 0 ? BTYPES[bu[bo + 17]] : null; u.seen = seen;
       u.team = this.players[u.owner]?.team ?? 0; next.push(u);
     }
     for (const [id, u] of this.unitById) if (u.seen !== seen) this.unitById.delete(id);

@@ -2,14 +2,14 @@ import { clamp, smooth } from './rng';
 
 export class Terrain {
   readonly n: number;
-  h: Float32Array; scorch: Float32Array; rubble: Float32Array; paved: Float32Array;
+  h: Float32Array; scorch: Float32Array; rubble: Float32Array; paved: Float32Array; craters: Float32Array;
   dirty = true; version = 0; waterLevel: number;
   // Changed vertex bounds [x0, z0, x1, z1]: rect is drained by snapshot terrain sends, navRect by NavGrid.rebuild.
   rect = [0, 0, 1e9, 1e9]; navRect = [0, 0, 1e9, 1e9];
   constructor(public readonly size = 256, waterLevel = 2.4) {
     this.n = size + 1; this.waterLevel = waterLevel;
     const c = this.n * this.n;
-    this.h = new Float32Array(c); this.scorch = new Float32Array(c); this.rubble = new Float32Array(c); this.paved = new Float32Array(c);
+    this.h = new Float32Array(c); this.scorch = new Float32Array(c); this.rubble = new Float32Array(c); this.paved = new Float32Array(c); this.craters = new Float32Array(c);
   }
 
   flatten(x: number, z: number, hw: number, hd: number, h: number, margin = 3) {
@@ -25,6 +25,7 @@ export class Terrain {
 
   scorchAt(x: number, z: number) { return this.scorch[Math.min(this.size, Math.max(0, Math.round(z))) * this.n + Math.min(this.size, Math.max(0, Math.round(x)))]; }
   pavedAt(x: number, z: number) { return this.paved[Math.min(this.size, Math.max(0, Math.round(z))) * this.n + Math.min(this.size, Math.max(0, Math.round(x)))]; }
+  craterAt(x: number, z: number) { return this.craters[Math.min(this.size, Math.max(0, Math.round(z))) * this.n + Math.min(this.size, Math.max(0, Math.round(x)))]; }
 
   markDirty(x0 = 0, z0 = 0, x1 = this.size, z1 = this.size) {
     this.dirty = true; this.version++;
@@ -54,6 +55,7 @@ export class Terrain {
         const t = d / r, bowl = t < 1 ? (1 - t * t) : 0;
         const rim = t >= 0.8 && t < 1.35 ? Math.sin((t - 0.8) / 0.55 * Math.PI) * 0.12 : 0;
         this.h[k] += -depth * bowl * bowl + depth * rim;
+        if (t < 1) this.craters[k] = Math.min(1, Math.max(this.craters[k], bowl * Math.min(1, depth / 0.6)));
         if (t < 1.1) this.paved[k] *= 1 - Math.min(1, (1.1 - t) * 1.4);
       }
       if (d < scorchR) this.scorch[k] = Math.min(1, this.scorch[k] + (1 - d / scorchR) * 1.2);

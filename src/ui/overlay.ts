@@ -109,6 +109,7 @@ export class Overlay {
         this.text('LOCKED', p.x, p.y - r - 6, '#ff6e5e', 9);
       }
       if (u.dug) { const b = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z); if (!on(b)) continue; g.beginPath(); g.ellipse(b.x, b.y + 3, 11, 5, 0, 0.1, Math.PI - 0.1); g.strokeStyle = '#b8955a'; g.lineWidth = 2.5; g.stroke(); }
+      if (u.cover) { const b = this.P(u.x, u.y + 1.8, u.z); if (on(b)) this.text('⛨', b.x + 12, b.y - 4, '#8cd8ff', 11); }
     }
     for (const b of cl.buildings) {
       if (b.type === 'speaker' && b.construct >= 1 && b.state === 0 && cl.explored(b.cx, b.cz)) {

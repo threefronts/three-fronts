@@ -178,9 +178,10 @@ export class Hud {
     if (fid === 'militia') return `<div title="Scrap: infantry scavenge it from wrecks and rubble. Spend it on vehicle bolt-ons."><span class="lbl">Scrap</span><b>${Math.floor(me.scrap)} ⚙</b></div>`;
     return '';
   }
-  private statusLines(sel: { owner: number; kind: string; dug: boolean; painted: boolean; flags: number; packed: string | null }[]) {
+  private statusLines(sel: { owner: number; kind: string; dug: boolean; cover: boolean; painted: boolean; flags: number; packed: string | null }[]) {
     const c = this.ctx, mine = sel.filter((u) => u.owner === c.me), out: string[] = [];
     const dug = mine.filter((u) => u.dug).length; if (dug) out.push(`<div style="color:#d9b46a">⛉ ${dug} dug in · −${Math.round((1 - c.cfg.fx.dig.dmg) * 100)}% damage taken</div>`);
+    const cov = mine.filter((u) => u.cover).length; if (cov) out.push(`<div style="color:#8cd8ff">⛨ ${cov} in crater cover · −25% damage taken</div>`);
     const bolts = BOLTS.filter(([, , bit]) => mine.some((u) => u.flags & bit)).map(([, n]) => n); if (bolts.length) out.push(`<div style="color:#ffb35a">⚙ ${bolts.join(' · ')}</div>`);
     const pk = mine.find((u) => u.packed); if (pk) out.push(`<div style="color:#d9b46a">Packed ${nameOf(c, pk.packed!)} · Unpack to set it up</div>`);
     if (sel.some((u) => u.owner !== c.me && u.painted)) out.push('<div style="color:#ff6b5a">◎ Painted · +20% damage from US forces</div>');

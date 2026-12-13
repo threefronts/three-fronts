@@ -10,7 +10,7 @@ export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market', 'uplink', 'recoverybay', 'farm', 'speaker', 'cache'] as const;
 export const U_STRIDE = 18, W_STRIDE = 10, P_STRIDE = 7, BI_STRIDE = 13, PT_STRIDE = 7;
 // Unit flag bits (units[o + 16]); aux (units[o + 17]) = packed building index for convoys, else -1.
-export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256 } as const;
+export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512 } as const;
 
 export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }

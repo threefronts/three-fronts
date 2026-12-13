@@ -169,9 +169,12 @@ export class World {
     this.units.push(u); return u;
   }
 
+  inCraterCover(u: Unit) { return isInf(u.kind) && !u.garrison && !u.ride && this.terrain.craterAt(u.x, u.z) > 0.25; }
+
   damageUnit(u: Unit, dmg: number, by: number, src: Unit | null = null) {
     if (!u.alive || dmg <= 0 || u.inv) return;
     if (dugIn(this, u)) dmg *= this.cfg.fx.dig.dmg;
+    if (this.inCraterCover(u)) dmg *= 0.75;
     u.hp -= dmg; u.lastHit = this.time;
     if (u.hp <= 0) { this.killUnit(u, by); if (src?.alive) this.addXp(src, this.def(u.owner, u.kind).cost); }
   }

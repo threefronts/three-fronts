@@ -438,6 +438,29 @@ describe('tactical orders', () => {
   });
 });
 
+describe('crater foxhole cover', () => {
+  it('reduces damage to infantry standing in craters but not vehicles', () => {
+    const w = mk();
+    w.terrain.crater(128, 128, 5, 1.2, 6);
+    expect(w.terrain.craterAt(128, 128)).toBeGreaterThan(0.5);
+
+    const infIn = w.spawnUnit('squad', 0, 128, 128);
+    const infOut = w.spawnUnit('squad', 0, 160, 160);
+    const tankIn = w.spawnUnit('tank', 0, 128, 128);
+    const tankOut = w.spawnUnit('tank', 0, 160, 160);
+    expect(w.inCraterCover(infIn)).toBe(true);
+    expect(w.inCraterCover(infOut)).toBe(false);
+    expect(w.inCraterCover(tankIn)).toBe(false);
+
+    const infIn0 = infIn.hp, infOut0 = infOut.hp, tankIn0 = tankIn.hp, tankOut0 = tankOut.hp;
+    w.damageUnit(infIn, 20, 1); w.damageUnit(infOut, 20, 1);
+    w.damageUnit(tankIn, 40, 1); w.damageUnit(tankOut, 40, 1);
+    expect(infIn0 - infIn.hp).toBeCloseTo(15, 2);
+    expect(infOut0 - infOut.hp).toBeCloseTo(20, 2);
+    expect(tankIn0 - tankIn.hp).toBeCloseTo(tankOut0 - tankOut.hp, 2);
+  });
+});
+
 describe('tunnel exit waypoint', () => {
   it('sends evacuated units to the tunnel rally point', () => {
     const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3, undefined, 'valley'); w.emitFx = false;
