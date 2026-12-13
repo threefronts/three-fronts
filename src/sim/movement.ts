@@ -2,7 +2,7 @@ import { Building, Unit } from './entities';
 import { isInf } from './config';
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
-import { effRange, fire, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
+import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
 import { deploying } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
@@ -60,13 +60,48 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   if (u.cd > 0) u.cd -= dt; if (u.flash > 0) u.flash -= dt;
   if (u.garrison?.type === 'tunnel') { u.target = null; return; }
   if (u.ride) { u.x = u.ride.x; u.z = u.ride.z; u.target = null; return; }
-  if (u.target && !validTarget(w, u, u.target)) u.target = null;
+  if (u.target && !validTarget(w, u, u.target, o.type === 'forceFire')) u.target = null;
 
   let dest: [number, number] | null = null, useField = false, chasing = false;
   if (!u.garrison) {
     switch (o.type) {
       case 'move': dest = [o.fx, o.fz]; useField = true; break;
       case 'attackMove': if (!u.target) { dest = [o.fx, o.fz]; useField = true; } break;
+      case 'hold': break;
+      case 'guard': {
+        const anchor = o.target && (isBuilding(o.target) ? !o.target.dead : o.target.alive) ? [o.target.x, o.target.z] as [number, number] : [o.fx, o.fz] as [number, number];
+        const leash = Math.max(24, d.range * 1.15);
+        if (u.target && Math.hypot(u.target.x - anchor[0], u.target.z - anchor[1]) <= leash) {
+          const tY = targetY(u.target);
+          if (targetDist(u, u.target) > effRange(w, u, tY) * 0.92) { dest = [u.target.x, u.target.z]; chasing = true; useField = true; }
+        } else if (Math.hypot(anchor[0] - u.x, anchor[1] - u.z) > (o.target ? 6 : 2.5)) {
+          dest = anchor; useField = true;
+        }
+        break;
+      }
+      case 'forceFire': {
+        if (o.target) {
+          const t = o.target;
+          if (!validTarget(w, u, t, true)) { o.type = 'idle'; o.target = null; break; }
+          u.target = t;
+          const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+          const seen = d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null);
+          if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
+        } else if (d.dmg > 0) {
+          const gy = surfaceH(w, o.x, o.z), gd = Math.hypot(o.x - u.x, o.z - u.z), inRange = gd <= effRange(w, u, gy) * 0.95 && gd >= d.minRange;
+          if (!inRange) { dest = [o.x, o.z]; useField = true; }
+          else {
+            const aim = Math.atan2(o.z - u.z, o.x - u.x);
+            let aligned = true;
+            if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') {
+              const diff = angDiff(u.turret, aim), m = d.turn * 1.6 * dt;
+              u.turret += clamp(diff, -m, m); aligned = Math.abs(angDiff(u.turret, aim)) < 0.14;
+            } else { u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt); u.turret = u.heading; aligned = Math.abs(angDiff(u.heading, aim)) < 0.18; }
+            if (aligned && u.cd <= 0 && !deploying(w, u)) fireGround(w, u, o.x, o.z);
+          }
+        }
+        break;
+      }
       case 'attack': {
         const t = o.target;
         if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
@@ -107,7 +142,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
 
   const moving = dest !== null && u.deployT < 0;
   u.scan -= dt;
-  if (o.type !== 'attack' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving)) {
+  if (o.type !== 'attack' && o.type !== 'forceFire' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving)) {
     u.scan = 0.35 + w.rng.next() * 0.3; u.target = findTarget(w, u);
   }
   const t = u.target;
@@ -155,7 +190,12 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
   const o = u.order, ground = u.kind !== 'heli', cls = clsOf(u);
   let gx = dest[0], gz = dest[1];
   const dd = Math.hypot(gx - u.x, gz - u.z);
-  if (o.type !== 'attack' && dd < 1.1) { if (o.type !== 'attackMove' || !u.target) o.type = 'idle'; return; }
+  if (o.type !== 'attack' && o.type !== 'guard' && dd < 1.3) {
+    const next = o.waypoints?.shift();
+    if (next) { o.x = o.fx = next[0]; o.z = o.fz = next[1]; o.field = null; return; }
+    if (o.type !== 'attackMove' || !u.target) o.type = 'idle';
+    return;
+  }
   if (ground && useField && dd > 5) {
     let f = o.field;
     if (!f || w.nav.version - f.version > STALE || ((o.type === 'attack' || o.type === 'harvest' || o.type === 'board') && Math.hypot(f.tx * 2 - gx, f.tz * 2 - gz) > 14)) f = o.field = w.nav.field(cls, gx, gz, dd > 40);

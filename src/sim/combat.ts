@@ -40,8 +40,8 @@ export function effRange(w: World, u: Unit, tgtY: number) {
   return r;
 }
 
-export function validTarget(w: World, u: Unit, t: Target) {
-  if (isBuilding(t)) return !t.dead && (t.team >= 0 ? t.team !== u.team : t.gTeam >= 0 && t.gTeam !== u.team);
+export function validTarget(w: World, u: Unit, t: Target, force = false) {
+  if (isBuilding(t)) return !t.dead && (force || (t.team >= 0 ? t.team !== u.team : t.gTeam >= 0 && t.gTeam !== u.team));
   return t.alive && !t.garrison && !t.ride && t.team !== u.team && !stealthed(w, t);
 }
 
@@ -151,6 +151,23 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
     vx: (sx - x) / flight, vz: (sz - z) / flight, vy: (sy - ay + 0.5 * GRAV * flight * flight) / flight, ty: sy, life: flight + 1.5,
   });
   if (w.emitFx) w.emit({ t: 'muzzle', x, y: ay, z, h: heading, w: d.weapon });
+}
+
+export function fireGround(w: World, u: Unit, gx: number, gz: number) {
+  const d = w.def(u.owner, u.kind), fy = fireY(w, u), ty = surfaceH(w, gx, gz) + 0.3;
+  u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2) * (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
+  u.flash = 0.12; u.firedT = w.time;
+  const dmg = d.dmg * (1 + w.cfg.vet.dmg * u.rank) * (u.bolts ? boltDmg(w, u) : 1);
+  if (d.weapon === 'rifle') {
+    if (w.emitFx) w.emit({ t: 'tracer', k: u.kind, x0: u.x, y0: fy, z0: u.z, x1: gx, y1: ty, z1: gz });
+    explode(w, gx, ty, gz, Math.max(1.2, d.splash), dmg, d.weapon, u.owner, u.team, u);
+    return;
+  }
+  const dx = gx - u.x, dz = gz - u.z, dist = Math.hypot(dx, dz) || 1;
+  const spd = d.weapon === 'shell' ? 42 : d.weapon === 'rocket' ? 38 : 65;
+  const flight = dist / spd, vy = (ty - fy) / flight + 0.5 * (d.weapon === 'shell' ? 22 : 6) * flight;
+  w.spawnProj({ x: u.x, y: fy, z: u.z, tx: gx, ty, tz: gz, vx: dx / flight, vz: dz / flight, vy, weapon: d.weapon, owner: u.owner, team: u.team, dmg, splash: Math.max(1.5, d.splash), life: flight + 1.5, src: u });
+  if (w.emitFx) w.emit({ t: 'muzzle', x: u.x, y: fy, z: u.z, a: u.turret, w: d.weapon });
 }
 
 export function stepGun(w: World, b: Building, g: Gun, dt: number) {

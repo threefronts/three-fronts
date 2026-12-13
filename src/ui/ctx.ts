@@ -9,7 +9,7 @@ import type { Stage } from '../render/stage';
 import type { WorldView } from '../render/worldView';
 import type { Controls } from './input';
 
-export type Mode = null | 'attackMove' | 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'markA' | 'markD' | 'build';
+export type Mode = null | 'attackMove' | 'guard' | 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'markA' | 'markD' | 'build';
 export interface Alert { x: number; z: number; t: number; text: string }
 export interface DebugState { showAI: boolean; showRange: boolean; showPerf: boolean; clickSpawn: boolean; spawnKind: UnitKind; spawnN: number; spawnOwner: number; showHeight: boolean }
 export interface Ctx {

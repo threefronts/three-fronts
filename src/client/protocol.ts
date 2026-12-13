@@ -19,8 +19,12 @@ export type Cmd =
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
-  | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean }
+  | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean; q?: boolean }
   | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number }
+  | { c: 'hold'; ids: number[] }
+  | { c: 'guard'; ids: number[]; x: number; z: number; tk?: 'u' | 'b'; tid?: number }
+  | { c: 'scatter'; ids: number[] }
+  | { c: 'forceFire'; ids: number[]; x: number; z: number; bid?: number }
   | { c: 'garrison'; ids: number[]; bid: number }
   | { c: 'stop'; ids: number[] }
   | { c: 'rally'; pid: number; bid: number; x: number; z: number }

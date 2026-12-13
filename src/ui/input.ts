@@ -114,6 +114,9 @@ export class Controls {
     const bt = buildFor(c, k); if (bt) c.startBuild(bt);
     if (k === 'a') c.mode = 'attackMove'; if (k === 'r') c.mode = 'barrage'; if (k === 't') c.mode = 'carpet'; if (k === 'z') c.mode = 'markA'; if (k === 'x') c.mode = 'markD';
     if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
+    if (k === 'j' && c.sel.size) { c.client.send({ c: 'hold', ids: [...c.sel] }); this.flash('Hold Position'); }
+    if (k === 'g' && c.sel.size) c.mode = 'guard';
+    if (k === 'v' && c.sel.size) { c.client.send({ c: 'scatter', ids: [...c.sel] }); this.ack('move'); this.flash('Scatter!'); }
     if (k === 'd' && this.howitzers()) c.client.send({ c: 'deploy', ids: [...c.sel] });
     if (k === 'u') { const b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; if (b?.capacity) c.client.send({ c: 'unload', pid: c.me, bid: b.id }); for (const u of this.mine()) if (u.owner === c.me && u.kind === 'apc') c.client.send({ c: 'unload', pid: c.me, bid: u.id }); }
     if (k === ' ' || k === 'h') { e.preventDefault(); this.centerBase(); }
@@ -159,7 +162,7 @@ export class Controls {
       c.buildAnchor = { x: c.ghost.cx, z: c.ghost.cz };
       c.buildDir = c.buildYaw + Math.PI / 2;
     }
-    if (e.button === 2) { if (c.spectate) return; if (c.mode) { this.cancelMode(); return; } this.command(e.shiftKey); }
+    if (e.button === 2) { if (c.spectate) return; if (c.mode) { this.cancelMode(); return; } this.command(e.shiftKey, e.ctrlKey || e.metaKey); }
   }
 
   private onMove(e: MouseEvent) {
@@ -182,7 +185,17 @@ export class Controls {
       c.buildAnchor = null; c.buildDir = null;
       return;
     }
-    if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
+    if (c.mode === 'attackMove') { if (h.ok) { this.ping(h.x, h.z, '#ff7a45'); c.client.send({ c: 'move', ids: [...c.sel], x: h.x, z: h.z, attack: true, q: e.shiftKey }); this.ack('attack'); } if (!e.shiftKey) c.mode = null; return; }
+    if (c.mode === 'guard') {
+      if (h.ok) {
+        const ids = [...c.sel];
+        if (h.unit && h.unit.team === this.myTeam()) { this.ping(h.unit.x, h.unit.z, '#7ec8ff'); c.client.send({ c: 'guard', ids, x: h.unit.x, z: h.unit.z, tk: 'u', tid: h.unit.id }); }
+        else if (h.bld && h.bld.team === this.myTeam()) { this.ping(h.bld.cx, h.bld.cz, '#7ec8ff'); c.client.send({ c: 'guard', ids, x: h.bld.cx, z: h.bld.cz, tk: 'b', tid: h.bld.id }); }
+        else { this.ping(h.x, h.z, '#7ec8ff'); c.client.send({ c: 'guard', ids, x: h.x, z: h.z }); }
+        this.ack('move');
+      }
+      c.mode = null; return;
+    }
     if ((c.mode === 'barrage' || c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal' || c.mode === 'storm') && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return; }
     if (c.mode === 'carpet' && c.carpet) {
       const s = c.carpet; let dx = h.x - s.x, dz = h.z - s.z; const l = Math.hypot(dx, dz);
@@ -224,9 +237,14 @@ export class Controls {
   private ping(x: number, z: number, c: string) { this.ctx.pings.push({ x, z, t: performance.now(), c }); }
   flash(text: string) { this.note = text; this.noteT = performance.now() + 1800; }
 
-  private command(shift: boolean) {
+  private command(shift: boolean, force = false) {
     const c = this.ctx, ids = [...c.sel].filter((id) => c.client.unitById.get(id)?.owner === c.me), h = c.hover; if (!h.ok) return;
     if (!ids.length) { const bid = this.rallyTarget(); if (bid !== undefined) { this.ping(h.x, h.z, '#7dd3ff'); c.client.send({ c: 'rally', pid: c.me, bid, x: h.x, z: h.z }); } return; }
+    if (force) {
+      if (h.bld) { this.ping(h.bld.cx, h.bld.cz, '#ff5940'); c.client.send({ c: 'forceFire', ids, x: h.bld.cx, z: h.bld.cz, bid: h.bld.id }); }
+      else { this.ping(h.x, h.z, '#ff5940'); c.client.send({ c: 'forceFire', ids, x: h.x, z: h.z }); }
+      this.ack('attack'); return;
+    }
     const kind = (id: number) => c.client.unitById.get(id)?.kind;
     const squads = ids.filter((id) => isInf(kind(id) ?? 'tank')), builders = ids.filter((id) => kind(id) === 'builder');
     const wreck = builders.length ? this.recoverableWreck(this.mx, this.my) : null;
@@ -234,15 +252,15 @@ export class Controls {
     const rubble = builders.length && this.habit('dominion') && !h.bld ? this.rubbleAt(h.x, h.z) : undefined;
     if (rubble) { this.ping(rubble.cx, rubble.cz, '#f2b33d'); c.client.send({ c: 'fort', pid: c.me, bid: rubble.id, ids: builders }); this.ack('move'); return; }
     if (h.unit && h.unit.team !== this.myTeam()) { this.ping(h.unit.x, h.unit.z, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'u', tid: h.unit.id }); this.ack('attack'); return; }
-    if (h.unit?.kind === 'apc' && h.unit.owner === c.me && squads.length) { const v = h.unit, rest = ids.filter((id) => !squads.includes(id) && id !== v.id); this.ping(v.x, v.z, '#5ad1ff'); c.client.send({ c: 'board', ids: squads, tid: v.id }); if (rest.length) c.client.send({ c: 'move', ids: rest, x: v.x, z: v.z, attack: shift }); this.ack('move'); return; }
+    if (h.unit?.kind === 'apc' && h.unit.owner === c.me && squads.length) { const v = h.unit, rest = ids.filter((id) => !squads.includes(id) && id !== v.id); this.ping(v.x, v.z, '#5ad1ff'); c.client.send({ c: 'board', ids: squads, tid: v.id }); if (rest.length) c.client.send({ c: 'move', ids: rest, x: v.x, z: v.z, attack: false, q: shift }); this.ack('move'); return; }
     if (h.bld) {
       if (this.isEnemyB(h.bld)) { this.ping(h.bld.cx, h.bld.cz, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'b', tid: h.bld.id }); this.ack('attack'); return; }
-      if (this.workable(h.bld) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id, q: shift }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: shift }); return; }
+      if (this.workable(h.bld) && builders.length) { this.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id, q: shift }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: false, q: shift }); return; }
       if (h.bld.type === 'tunnel' && h.bld.owner === c.me && h.bld.construct >= 1) { this.ping(h.bld.cx, h.bld.cz, '#d9b46a'); c.client.send({ c: 'garrison', ids, bid: h.bld.id }); return; }
       if (h.bld.capacity > 0 && squads.length) { this.ping(h.bld.cx, h.bld.cz, '#5ad1ff'); c.client.send({ c: 'garrison', ids: squads, bid: h.bld.id }); return; }
     }
     const tx = h.pt ? h.pt.x : h.x, tz = h.pt ? h.pt.z : h.z;
-    this.ping(tx, tz, '#7dff9a'); c.client.send({ c: 'move', ids, x: tx, z: tz, attack: shift }); this.ack(shift ? 'attack' : 'move');
+    this.ping(tx, tz, shift ? '#7dd3ff' : '#7dff9a'); c.client.send({ c: 'move', ids, x: tx, z: tz, attack: false, q: shift }); this.ack('move');
   }
 
   private cursorHint(): { text: string; col: string } | null {
@@ -317,7 +335,7 @@ export class Controls {
         c.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.buildYaw);
       }
     }
-    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'storm' ? 'Sandstorm: click the area to blind' :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
+    c.hint = c.mode === 'build' ? (blocked || (c.ghost && !c.ghost.ok ? c.ghost.reason : c.unpack !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel')) : c.mode === 'guard' ? 'Guard: click a point or friendly unit/building to defend (Esc cancel)' : c.mode === 'storm' ? 'Sandstorm: click the area to blind' :  c.mode === 'attackMove' ? 'Attack-move: click target (Esc cancel)' : c.mode === 'barrage' ? 'Artillery Barrage: click target area' : c.mode === 'repair' ? 'Emergency Repair: click your units or base' : c.mode === 'frenzy' ? 'Battle Cry: click your troops' : c.mode === 'reveal' ? 'Informants: click any area to reveal' :c.mode === 'carpet' ? 'Carpet Bomb: press at start, drag to set direction' :
       c.mode === 'markA' ? 'Attack ping: click location' : c.mode === 'markD' ? 'Defend ping: click location' : performance.now() < this.noteT ? this.note : '';
   }
 }

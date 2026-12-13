@@ -31,7 +31,7 @@ export const buildBlock = (c: Ctx, t: BuildingType) => {
   return buildLock(c, t) || ((c.client.players[c.me]?.money ?? 0) < cost ? `Need $${cost}` : '');
 };
 const BOLTS = [['armor', 'Armor Plates', UF.armor], ['rockets', 'Rocket Rack', UF.rockets], ['turbo', 'Turbo', UF.turbo]] as const;
-const SHORT: Record<string, string> = { uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', unpack: 'Unpack', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
+const SHORT: Record<string, string> = { hold: 'Hold', guard: 'Guard', scatter: 'Scatter', uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', unpack: 'Unpack', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
 const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
   repair: (p) => `<b>Emergency Repair</b> · $${p.cost}<br>Restores ${p.heal * 100}% HP to your units and structures in the area<br><i>${p.cooldown}s cooldown</i>`,
   frenzy: (p) => `<b>Battle Cry</b> · $${p.cost}<br>Your units in the area fire ${p.rof * 100}% faster for ${p.duration}s<br><i>${p.cooldown}s cooldown</i>`,
@@ -95,7 +95,11 @@ export class Hud {
     }, isHero(k));
     sep(); this.upSep = prod.lastElementChild as HTMLElement;
     for (const [id, u] of Object.entries(ctx.cfg.upgrades)) btn('up:' + id, u.name, '', u.icon, () => ctx.client.send({ c: 'research', pid: ctx.me, id, bid: this.trainBuilding()?.id }), true);
-    sep(); cur = 'unit'; btn('deploy', 'Deploy', 'D', 'howitzer', () => ctx.client.send({ c: 'deploy', ids: [...ctx.sel] }));
+    sep(); cur = 'unit';
+    btn('hold', 'Hold Position', 'J', 'markD', () => ctx.client.send({ c: 'hold', ids: [...ctx.sel] }));
+    btn('guard', 'Guard', 'G', 'bunker', () => (ctx.mode = 'guard'));
+    btn('scatter', 'Scatter', 'V', 'jeep', () => ctx.client.send({ c: 'scatter', ids: [...ctx.sel] }));
+    btn('deploy', 'Deploy', 'D', 'howitzer', () => ctx.client.send({ c: 'deploy', ids: [...ctx.sel] }));
     btn('unload', 'Evacuate', 'U', 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && u.kind === 'apc') ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } });
     for (const [k, name] of BOLTS) btn(k, name, '', k, () => ctx.client.send({ c: 'bolt', pid: ctx.me, ids: this.boltTargets(k), k }));
     btn('unpack', 'Unpack', '', 'pack', () => this.startUnpack()); sep();
@@ -136,6 +140,9 @@ export class Hud {
     else if (BOLTS.some((b) => b[0] === id)) { const X = cfg.fx.bolts; h = `<b>${BOLTS.find((b) => b[0] === id)![1]}</b> · ${X[id as 'armor']} scrap<br>${id === 'armor' ? `+${X.armorHp * 100}% HP` : id === 'rockets' ? `+${X.rocketsDmg * 100}% damage` : `+${X.turboSpeed * 100}% speed`} for one selected vehicle<br><i>Infantry scavenge scrap from wrecks and rubble</i>`; }
     else if (id === 'unpack') h = `<b>Unpack</b><br>Place the packed building; the convoy drives there and sets it up in ${cfg.fx.pack.unpack}s`;
     else if (id === 'deploy') h = `<b>Deploy</b><br>${cfg.abilities.deploy.setup}s setup, then +${cfg.abilities.deploy.range * 100}% range<br><i>Cannot move while deployed · a move order packs up</i>`;
+    else if (id === 'hold') h = `<b>Hold Position (J)</b><br>Units stay put and engage enemies in range without chasing<br><i>Ideal for snipers and dug-in infantry</i>`;
+    else if (id === 'guard') h = `<b>Guard (G)</b><br>Patrol and defend a point or friendly unit/structure, returning after engaging nearby threats`;
+    else if (id === 'scatter') h = `<b>Scatter (V)</b><br>Spread selected units radially outward to dodge incoming artillery and bombs`;
     else h = id === 'markA' ?'<b>Attack Ping</b><br>Calls your allies to attack here' : '<b>Defend Ping</b><br>Calls your allies to defend here';
     if ((b as HTMLElement).dataset.lock) h += `<br><b style="color:#ff9a8a">🔒 ${(b as HTMLElement).dataset.lock}</b>`;
     const z = parseFloat(getComputedStyle(this.root).zoom) || 1;
@@ -220,7 +227,8 @@ export class Hud {
     const hz = sel.filter((u) => u.owner === c.me && u.kind === 'howitzer');
     const apcs = sel.filter((u) => u.owner === c.me && u.kind === 'apc');
     const bolters = sel.filter((u) => u.owner === c.me && this.boltable(u.kind)), convoys = sel.filter((u) => u.owner === c.me && u.kind === 'convoy');
-    const show = { build: sel.some((u) => u.kind === 'builder'), train: !!tb, unit: hz.length > 0 || apcs.length > 0 || bolters.length > 0 || convoys.length > 0, power: true, none: false };
+    const combatSel = sel.filter((u) => u.owner === c.me && u.kind !== 'builder' && u.kind !== 'truck');
+    const show = { build: sel.some((u) => u.kind === 'builder'), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0 || convoys.length > 0, power: true, none: false };
     show.none = !show.build && !show.train && !show.unit;
     for (const [g, els] of this.grp) for (const e of els) sty(e, 'display', show[g as keyof typeof show] ? '' : 'none');
     const pal = paletteFor(c), skirm = !classic(c);
@@ -254,6 +262,9 @@ export class Hud {
       b.disabled = done || me.defeated || (!mineR && (!!lock || !!r || busy || me.money < u.cost));
     }
     this.upSep.style.display = Object.keys(c.cfg.upgrades).some((id) => !this.btns.get('up:' + id)!.style.display) ? '' : 'none';
+    sty(this.btns.get('hold')!, 'display', combatSel.length ? '' : 'none');
+    sty(this.btns.get('guard')!, 'display', combatSel.length ? '' : 'none'); this.btns.get('guard')!.classList.toggle('active', c.mode === 'guard');
+    sty(this.btns.get('scatter')!, 'display', combatSel.length ? '' : 'none');
     sty(this.btns.get('unload')!, 'display', apcs.length ? '' : 'none'); this.btns.get('unload')!.disabled = !apcs.some((v) => this.occupants(v.id).length);
     const db = this.btns.get('deploy')!; sty(db, 'display', hz.length ? '' : 'none'); const setting = hz.some((u) => u.deploy === 1), dl2 = setting ? 'Setting Up' : hz.length && hz.every((u) => u.deploy === 2) ? 'Pack Up' : 'Deploy';
     db.classList.toggle('active', hz.some((u) => u.deploy > 0)); txt(db.querySelector('.n .ln') as HTMLElement, dl2); txt(db.querySelector('.n .sn') as HTMLElement, dl2);

@@ -133,8 +133,12 @@ function handle(c: Cmd) {
     case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir, c.yaw); break;
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
-    case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack); break;
+    case 'move': w.orderMove(free(w, c.ids), c.x, c.z, c.attack, !!c.q); break;
     case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(free(w, c.ids), t); break; }
+    case 'hold': w.orderHold(ids(w, c.ids)); break;
+    case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(free(w, c.ids), c.x, c.z, t ?? null); break; }
+    case 'scatter': w.orderScatter(free(w, c.ids)); break;
+    case 'forceFire': { const b = c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(free(w, c.ids), c.x, c.z, b); break; }
     case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
     case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;

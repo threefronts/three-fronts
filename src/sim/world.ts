@@ -317,18 +317,54 @@ export class World {
     const exit = this.tunnels(u.owner).sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z))[0] ?? g;
     this.ejectUnit(u, exit, (u.id % 10));
   }
-  orderMove(us: Unit[], x: number, z: number, attackMove = false) {
-    const n = us.length;
+  orderMove(us: Unit[], x: number, z: number, attackMove = false, queue = false) {
     us.forEach((u, i) => {
-      this.release(u, x, z); u.deployT = -1;
       const r = 2.6 * Math.sqrt(i), a = i * 2.4;
-      u.unpackAt = null;
-      const o = u.order; o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null;
-      o.fx = clamp(x + Math.cos(a) * r, 3, this.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, this.size - 3);
+      const fx = clamp(x + Math.cos(a) * r, 3, this.size - 3), fz = clamp(z + Math.sin(a) * r, 3, this.size - 3);
+      const o = u.order;
+      if (queue && (o.type === 'move' || o.type === 'attackMove')) {
+        if (!o.waypoints) o.waypoints = [];
+        o.waypoints.push([fx, fz]);
+        return;
+      }
+      this.release(u, x, z); u.deployT = -1; u.unpackAt = null;
+      o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null; o.waypoints = [];
+      o.fx = fx; o.fz = fz;
       o.field = u.kind === 'heli' ? null : this.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
       if (!attackMove) u.target = null;
     });
-    void n;
+  }
+  orderHold(us: Unit[]) {
+    for (const u of us) {
+      const o = u.order; o.type = 'hold'; o.target = null; o.building = null; o.waypoints = []; o.field = null;
+    }
+  }
+  orderGuard(us: Unit[], x: number, z: number, target: Unit | Building | null = null) {
+    us.forEach((u, i) => {
+      this.release(u, x, z); u.deployT = -1; u.unpackAt = null;
+      const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+      const o = u.order; o.type = 'guard'; o.x = x; o.z = z; o.target = target; o.building = null; o.waypoints = [];
+      o.fx = clamp(x + Math.cos(a) * r, 3, this.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, this.size - 3);
+      o.field = null;
+    });
+  }
+  orderScatter(us: Unit[]) {
+    if (!us.length) return;
+    const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length;
+    us.forEach((u, i) => {
+      this.release(u, u.x, u.z); u.deployT = -1; u.unpackAt = null;
+      const dx = u.x - cx, dz = u.z - cz, len = Math.hypot(dx, dz);
+      const ang = len > 0.4 ? Math.atan2(dz, dx) : (i / us.length) * Math.PI * 2;
+      const tx = clamp(u.x + Math.cos(ang) * 10, 3, this.size - 3), tz = clamp(u.z + Math.sin(ang) * 10, 3, this.size - 3);
+      const o = u.order; o.type = 'move'; o.x = o.fx = tx; o.z = o.fz = tz; o.target = null; o.building = null; o.waypoints = []; o.field = null; u.target = null;
+    });
+  }
+  orderForceFire(us: Unit[], x: number, z: number, b: Building | null = null) {
+    for (const u of us) {
+      this.release(u, x, z);
+      const o = u.order; o.type = 'forceFire'; o.x = x; o.z = z; o.target = b; o.building = null; o.waypoints = []; o.field = null;
+      if (!b) u.target = null;
+    }
   }
   orderAttack(us: Unit[], t: Target) {
     for (const u of us) { this.release(u, t.x, t.z); const o = u.order; o.type = 'attack'; o.target = t; o.field = null; }

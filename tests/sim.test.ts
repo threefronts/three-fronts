@@ -399,6 +399,45 @@ describe('arbitrary-angle building placement', () => {
   });
 });
 
+describe('tactical orders', () => {
+  it('hold position stays put, scatter spreads outward, and move waypoints chain in order', () => {
+    const w = mk();
+    const a = w.spawnUnit('tank', 0, 120, 120), b = w.spawnUnit('tank', 0, 123, 120);
+    w.orderHold([a]);
+    const enemy = w.spawnUnit('squad', 1, 165, 120); enemy.order.type = 'idle';
+    for (let i = 0; i < 60; i++) w.step(1 / 30);
+    expect(Math.hypot(a.x - 120, a.z - 120)).toBeLessThan(2);
+
+    const d0 = Math.hypot(a.x - b.x, a.z - b.z);
+    w.orderScatter([a, b]);
+    for (let i = 0; i < 90; i++) w.step(1 / 30);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(d0 + 6);
+
+    const m = w.spawnUnit('jeep', 0, 100, 120);
+    w.orderMove([m], 112, 120, false, false);
+    w.orderMove([m], 112, 134, false, true);
+    expect(m.order.waypoints.length).toBe(1);
+    for (let i = 0; i < 30 * 10; i++) w.step(1 / 30);
+    expect(Math.hypot(m.x - 112, m.z - 134)).toBeLessThan(4);
+  });
+
+  it('guard engages within leash and returns to post, and force-fire damages neutral structures', () => {
+    const w = mk();
+    const g = w.spawnUnit('tank', 0, 120, 120);
+    w.orderGuard([g], 120, 120);
+    g.x = 135; g.z = 120;
+    for (let i = 0; i < 30 * 6; i++) w.step(1 / 30);
+    expect(Math.hypot(g.x - 120, g.z - 120)).toBeLessThan(5);
+
+    const house = w.buildings.find((b) => b.owner < 0 && b.type === 'house')!;
+    const t = w.spawnUnit('tank', 0, house.cx - 18, house.cz);
+    const hp0 = house.health;
+    w.orderForceFire([t], house.cx, house.cz, house);
+    for (let i = 0; i < 30 * 5; i++) w.step(1 / 30);
+    expect(house.health).toBeLessThan(hp0);
+  });
+});
+
 describe('tunnel exit waypoint', () => {
   it('sends evacuated units to the tunnel rally point', () => {
     const w = new World([{ name: 'a', human: true, team: 0, faction: 'militia' }, { name: 'b', human: false, team: 1 }], 3, undefined, 'valley'); w.emitFx = false;
