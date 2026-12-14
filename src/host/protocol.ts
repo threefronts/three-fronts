@@ -2,8 +2,6 @@ import type { Balance, BuildingType, Difficulty, PowerKind, UnitKind } from '../
 import type { Effective } from '../sim/factions';
 import type { Marker, Tally } from '../sim/entities';
 import type { GameEvent, PlayerSpec } from '../sim/world';
-import type { MissionInfo } from '../campaign/mission';
-import type { CampCtx } from '../campaign/difficulty';
 
 export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
@@ -13,7 +11,7 @@ export const U_FLAGS_SLOT = 16, U_AUX_SLOT = 17;
 export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024 } as const;
 
 export type Cmd =
-  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
+  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string }
   | { c: 'save' }
   | { c: 'load'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
@@ -61,9 +59,9 @@ export interface Snap {
   m: 'snap'; time: number; tick: number; speed: number; paused: boolean; stepMs: number; stepsPerSec: number;
   units: Float32Array; wrecks: Float32Array; projs: Float32Array; binfo: Float32Array; bdirty: BDirty[]; points: Float32Array;
   players: PlayerInfo[]; markers: Marker[]; chat: { t: number; owner: number; team: number; text: string }[];
-  fog?: Uint8Array; fogN: number; events: GameEvent[]; newB: StaticBuilding[]; terrain?: Float32Array; terrainRect?: number[]; winner: number; ai: AiInfo[]; queues: { id: number; q: { kind: UnitKind; t: number }[] }[]; research: { id: number; r: string; t: number }[]; mission?: MissionInfo; counts: { hash: number; proj: number; pending: number };
+  fog?: Uint8Array; fogN: number; events: GameEvent[]; newB: StaticBuilding[]; terrain?: Float32Array; terrainRect?: number[]; winner: number; ai: AiInfo[]; queues: { id: number; q: { kind: UnitKind; t: number }[] }[]; research: { id: number; r: string; t: number }[]; counts: { hash: number; proj: number; pending: number };
   zones: { kind: string; team: number; x: number; z: number; r: number; until: number }[];
   koth?: { team: number; left: number };
 }
-export interface SavedReply { m: 'saved'; data: Uint8Array; time: number; mission?: string }
+export interface SavedReply { m: 'saved'; data: Uint8Array; time: number }
 export type Reply = InitReply | Snap | SavedReply | { m: 'error'; text: string };

@@ -1,6 +1,5 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
-import { installMission, type Run } from '../campaign/mission';
 import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
 import { World } from '../sim/world';
 import { Building, Unit } from '../sim/entities';
@@ -8,7 +7,7 @@ import { deployed, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
-let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
+let w: World | null = null, viewer = -1, fogSent = -1;
 const sent = new Set<number>(), ptSeen = new Map<number, number[]>();
 const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity, yaw: b.yaw });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
@@ -30,22 +29,22 @@ function packTerrain(world: World, full = true) {
 function init(c: Extract<Cmd, { c: 'init' }>) {
   const nw = new World(c.specs, c.seed, c.cfg, c.map);
   installAI(nw, c.ai);
-  begin(nw, c.mission ? installMission(nw, c.mission, c.camp) : null, true);
+  begin(nw, true);
 }
 
 function load(data: Uint8Array) {
-  unpack(data).then(loadWorld).then((r) => { for (const b of r.w.buildings) b.dirty = true; begin(r.w, r.mission, false); })
+  unpack(data).then(loadWorld).then((r) => { for (const b of r.w.buildings) b.dirty = true; begin(r.w, false); })
     .catch((e) => postMessage({ m: 'error', text: `Could not load save: ${e?.message ?? e}` }));
 }
 
 function save() {
   if (!w) return;
-  const d = saveWorld(w, mission);
-  pack(d).then((data) => postMessage({ m: 'saved', data, time: d.time, mission: d.mission?.id }, [data.buffer]), (e) => postMessage({ m: 'error', text: `Save failed: ${e?.message ?? e}` }));
+  const d = saveWorld(w);
+  pack(d).then((data) => postMessage({ m: 'saved', data, time: d.time }, [data.buffer]), (e) => postMessage({ m: 'error', text: `Save failed: ${e?.message ?? e}` }));
 }
 
-function begin(nw: World, m: Run | null, fresh: boolean) {
-  w = nw; mission = m;
+function begin(nw: World, fresh: boolean) {
+  w = nw;
   viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear(); ptSeen.clear();
   if (viewer >= 0 && fresh) w.stepVision(1);
   primeSave(w);
@@ -110,7 +109,7 @@ function snapshot(world: World): Snap {
     m: 'snap', time: world.time, tick: world.tickN, speed, paused, stepMs: stepMsAvg, stepsPerSec: sps, units, wrecks, projs, binfo, bdirty, newB: newB.map(staticB), points: pts,
     players: playerInfo(world), markers: world.markers, chat: world.chat.slice(-8), events, winner: world.winner,
     ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
-    fog, fogN: world.vn, queues, research, mission: mission?.info(), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
+    fog, fogN: world.vn, queues, research, counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
     zones: world.zones.map((z) => ({ kind: z.kind, team: z.team, x: z.x, z: z.z, r: z.r, until: z.until })),
     koth: world.cfg.mutators?.koth ? { team: world.kothTeam, left: world.kothLeft } : undefined,
   };

@@ -1,5 +1,4 @@
 import { AIPlayer, installAI } from '../ai/brain';
-import { getMission, Run, type RunState } from '../campaign/mission';
 import { cloneBalance, POWERS, type Balance, type Difficulty } from '../sim/config';
 import { Building, CapturePoint, Unit, emptyTally, habitDefaults, nextUid } from '../sim/entities';
 import { getMap, buildTerrain } from '../sim/maps';
@@ -11,13 +10,12 @@ type J = any;
 export interface SaveData {
   v: number; map: string; seed: number; specs: PlayerSpec[]; uid: number; rng: number; time: number; cfg: Balance;
   world: J; units: J[]; wrecks: J[]; buildings: J[]; points: J[]; terrain: J; nav: J; fields: { cls: NavClass; tx: number; tz: number }[];
-  ais: J[]; shared: J[]; mission?: { id: string; s: RunState; run: J };
+  ais: J[]; shared: J[];
 }
 interface Enc { fields: Field[]; fi: Map<Field, number> }
 interface Refs { u: Map<number, Unit>; b: Map<number, Building>; p: Map<number, CapturePoint>; f: (Field | null)[] }
 
 const WORLD_SKIP = new Set(['cfg', 'rng', 'map', 'size', 'seed', 'terrain', 'nav', 'hash', 'bById', 'ais', 'events', 'emitFx', 'units', 'wrecks', 'buildings', 'points']);
-const RUN_SKIP = new Set(['w', 'm', 'goals', 'ents', 's']);
 const isField = (v: object): v is Field => (v as Field).dist instanceof Float32Array && 'cls' in v;
 
 function b64(v: ArrayBufferView) {
@@ -81,7 +79,7 @@ function baseTerrain(w: World, wl: number) {
 
 export const primeSave = (w: World) => void baseTerrain(w, w.terrain.waterLevel);
 
-export function saveWorld(w: World, mission: Run | null = null): SaveData {
+export function saveWorld(w: World): SaveData {
   const c: Enc = { fields: [], fi: new Map() }, nav = w.nav;
   const t0 = performance.now(), drop = new Set<Field>();
   for (const f of new Set([...nav.cache.values(), ...w.units.map((u) => u.order.field).filter((f): f is Field => !!f)])) {
@@ -105,7 +103,7 @@ export function saveWorld(w: World, mission: Run | null = null): SaveData {
     world: body(w, c, WORLD_SKIP), units: w.units.map((u) => body(u, c)), wrecks: w.wrecks.map((u) => body(u, c)), buildings: w.buildings.map((b) => body(b, c)), points: w.points.map((p) => body(p, c)),
     terrain: { wl, version: t.version, h: enc(xor(t.h, base.h), c), scorch: enc(t.scorch, c), rubble: enc(t.rubble, c), paved: enc(xor(t.paved, base.paved), c) },
     nav: { version: nav.version, blocked: enc(nav.blocked, c), slope: enc(nav.slope, c), bld: enc(nav.bld, c), top: enc(nav.top, c), cache: [] as [string, number][] },
-    fields: [], ais, shared: [], mission: mission ? { id: mission.m.id, s: mission.save(), run: body(mission, c, RUN_SKIP) } : undefined,
+    fields: [], ais, shared: [],
   };
   d.shared = shared.map((x) => enc(x, c));
   d.nav.cache = [...nav.cache].map(([k, f]) => [k, enc(f, c).$f]);
@@ -113,7 +111,7 @@ export function saveWorld(w: World, mission: Run | null = null): SaveData {
   return d;
 }
 
-export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
+export function loadWorld(d: SaveData): { w: World } {
   if (d.v !== SAVE_VERSION) throw new Error(`Unsupported save version ${d.v}`);
   const w = new World(d.specs, d.seed, backfillDefaults(structuredClone(d.cfg), cloneBalance()), d.map);
   installAI(w, d.ais.map((a) => ({ pid: a.pid as number, diff: a.diff as Difficulty })));
@@ -135,14 +133,8 @@ export function loadWorld(d: SaveData): { w: World; mission: Run | null } {
   w.zones ??= []; w.habitT ??= 0;
   const shared = d.shared.map((x) => dec(x, r));
   w.ais.forEach((a, i) => Object.assign(a, Object.fromEntries(Object.entries(d.ais[i]).map(([k, x]) => [k, x && typeof x === 'object' && '$sh' in x ? shared[(x as J).$sh] : dec(x, r)]))));
-  let mission: Run | null = null;
-  if (d.mission) {
-    const m = getMission(d.mission.id); if (!m) throw new Error(`Unknown mission ${d.mission.id}`);
-    const run = mission = Object.create(Run.prototype) as Run; Object.assign(run, dec(d.mission.run, r), { w, m, goals: m.goals(), ents: new Map() });
-    run.load(d.mission.s); w.ais.push(run);
-  }
   w.rng.state = d.rng; nextUid(d.uid);
-  return { w, mission };
+  return { w };
 }
 
 async function pipe(data: Uint8Array, s: GenericTransformStream) {

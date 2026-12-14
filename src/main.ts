@@ -16,13 +16,10 @@ import { Minimap, Overlay } from './ui/overlay';
 import { Spectate } from './ui/spectate';
 import { Director } from './ui/director';
 import { startAttract } from './ui/attract';
-import { layout, launch, takeLaunch, takeMenuFlag, takeCampaignFlag, backToMenu, firstVisit } from './ui/session';
+import { layout, launch, takeLaunch, takeMenuFlag, backToMenu } from './ui/session';
 import { gameSettings, gfx, storedQuality } from './ui/settings';
 import { dayNightCycle } from './sim/daycycle';
-import { missionLobby, mountMission, showCampaign } from './ui/campaign/campaign';
-import { missionSetup } from './campaign/mission';
-import { campCtx } from './campaign/progress';
-import { mountVoice } from './ui/campaign/voice';
+import { mountVoice } from './ui/voice';
 import { playMusic, preloadMusic } from './render/music';
 import { mountSaves, slotBytes } from './ui/saves';
 import { afterFrames, raiseCurtain } from './ui/curtain';
@@ -39,7 +36,7 @@ function matchFromUrl(q: URLSearchParams): LobbyResult {
   };
 }
 
-const menuChoice = async (): Promise<LobbyResult | null> => ((await showTitle()) === 'campaign' ? showCampaign() : showLobby());
+const menuChoice = async (): Promise<LobbyResult | null> => { await showTitle(); return showLobby(); };
 
 async function runMenus(): Promise<LobbyResult | null> {
   const music = preloadMusic('title'), boot = showBootLoading(), screen = document.getElementById('screen')!;
@@ -48,10 +45,8 @@ async function runMenus(): Promise<LobbyResult | null> {
   await Promise.race([Promise.all([attract.ready.catch(() => {}), music]), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
   attract.play(); playMusic('title');
-  if (firstVisit()) { raiseCurtain(); await attract.intro(); }
-  const first = takeCampaignFlag() ? showCampaign() : menuChoice();
   screen.style.opacity = ''; raiseCurtain();
-  let r = await first;
+  let r = await menuChoice();
   while (!r) r = await menuChoice();
   return r;
 }
@@ -59,18 +54,17 @@ async function runMenus(): Promise<LobbyResult | null> {
 async function chooseMatch(): Promise<LobbyResult | null> {
   const q = new URLSearchParams(location.search), stored = takeLaunch(), toMenu = takeMenuFlag();
   if (stored) return stored;
-  if (q.has('mission') && !toMenu) return missionLobby(q.get('mission')!);
   if (q.has('auto') && !toMenu) return matchFromUrl(q);
   const r = await runMenus(); if (r) launch(r);
   return null;
 }
 
 async function startSim(menu: LobbyResult, load: Loading): Promise<{ client: SimClient; cfg: Balance } | null> {
-  const cfg = loadBalance(), camp = menu.mission ? campCtx(menu.mission) : undefined, { specs, ai } = menu.mission ? missionSetup(menu.mission, camp!) : layout(menu);
+  const cfg = loadBalance(), { specs, ai } = layout(menu);
   cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient(), firstSnap = new Promise<void>((r) => (client.onSnap = r));
   const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null;
-  if (saved) client.load(saved); else client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map, mission: menu.mission, camp });
+  if (saved) client.load(saved); else client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map });
   client.send({ c: 'speed', v: menu.speed });
   try { await client.ready; } catch (e) { alert((e as Error).message); backToMenu(); return null; }
   await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;
@@ -157,7 +151,7 @@ async function boot() {
   hud.mmCanvas.replaceWith(minimap.canvas); minimap.canvas.style.cssText = `position:static;width:${MINIMAP_PX}px;height:${MINIMAP_PX}px;border-radius:2px;cursor:pointer`;
   overlay.resize(); addEventListener('resize', () => overlay.resize());
   createDebug(ctx);
-  if (menu.mission) mountMission(ctx); else mountVoice(ctx, false);
+  mountVoice(ctx);
   controls.centerBase();
   await load.set(0.8, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera);
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };

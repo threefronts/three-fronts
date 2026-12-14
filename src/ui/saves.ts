@@ -1,10 +1,11 @@
-import { fmt, getMission } from '../campaign/mission';
 import type { Ctx } from './ctx';
 import type { LobbyResult } from './lobby';
 import { launch } from './session';
 import { getFaction } from '../sim/factions';
 
-export interface Slot { id: string; name: string; at: number; map: string; mapName: string; mission?: string; t: number; thumb: string; lobby: LobbyResult; data: Blob }
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export interface Slot { id: string; name: string; at: number; map: string; mapName: string; t: number; thumb: string; lobby: LobbyResult; data: Blob }
 type Mode = 'save' | 'load';
 
 const STORE = 'saves', AUTOSAVE = 120, LOADED = 'bf.loaded';
@@ -34,17 +35,17 @@ export async function saveGame(id = 'quick', label = id === 'quick' ? 'Quicksave
   if (!game) return;
   const { ctx, menu } = game, cl = ctx.client, shot = thumb(ctx);
   try {
-    const data = await cl.save(), m = menu.mission ? getMission(menu.mission) : undefined;
+    const data = await cl.save();
     const me = menu.seats.find((s) => s.kind === 'human'), sizes = [...menu.seats.filter((s) => s.kind !== 'closed').reduce((a, s) => a.set(s.team, (a.get(s.team) ?? 0) + 1), new Map<number, number>()).values()];
     const mode = menu.spectate || !me ? 'Spectating' : `${getFaction(me.faction).name} · ${sizes.length > 2 && sizes.every((n) => n === 1) ? 'FFA' : sizes.join('v')} skirmish`;
-    await putSlot({ id, name: `${label ? `${label} · ` : ''}${m?.name ?? mode}`, at: Date.now(), map: menu.map, mapName: cl.mapName, mission: menu.mission, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]) });
+    await putSlot({ id, name: `${label ? `${label} · ` : ''}${mode}`, at: Date.now(), map: menu.map, mapName: cl.mapName, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]) });
     note(label === 'Autosave' ? 'Autosaved' : 'Saved');
   } catch (e) { note(`Save failed: ${(e as Error).message}`); }
 }
 
 // Loading always goes through a page reload, so the renderer starts clean exactly like a new game.
 export async function loadGame(src?: string | Blob) {
-  const id = src instanceof Blob ? await importSave(src) : src ?? (await listSlots()).find((s) => !game?.menu.mission || s.mission === game.menu.mission)?.id;
+  const id = src instanceof Blob ? await importSave(src) : src ?? (await listSlots())[0]?.id;
   const s = id ? await getSlot(id) : undefined;
   if (!s) { note('No saved game'); return; }
   sessionStorage.setItem(LOADED, '1'); launch({ ...s.lobby, load: s.id });
@@ -102,12 +103,6 @@ export async function openSlots(mode: Mode, onClose?: () => void) {
     }));
   };
   await draw();
-}
-
-export async function continueButton(host: HTMLElement, mission: string) {
-  const s = (await listSlots().catch(() => [] as Slot[])).find((x) => x.mission === mission); if (!s || !host.isConnected) return;
-  const b = document.createElement('button'); b.className = 'ghost'; b.textContent = `CONTINUE SAVED GAME · ${fmt(s.t)}`; b.title = s.name; b.onclick = () => loadGame(s.id);
-  host.before(b);
 }
 
 export function mountSaves(ctx: Ctx, menu: LobbyResult) {

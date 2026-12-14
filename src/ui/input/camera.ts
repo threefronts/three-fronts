@@ -37,7 +37,7 @@ export class CameraRig {
   }
 
   private clamp() {
-    const c = this.ctx, s = c.stage, size = c.client.size, [x0, z0, x1, z1] = c.client.mission?.env?.play ?? [0, 0, size, size];
+    const c = this.ctx, s = c.stage, size = c.client.size, [x0, z0, x1, z1] = [0, 0, size, size];
     s.target.x = Math.min(x1, Math.max(x0, s.target.x)); s.target.z = Math.min(z1, Math.max(z0, s.target.z));
   }
 }

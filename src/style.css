@@ -260,7 +260,8 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .tcta .cta.alt strong { color:var(--acc2); }
 .title .tcta .cta.alt small { color:var(--mute); opacity:1; }
 .title .tcta .cta.alt kbd { background:rgba(0,0,0,.5); border-color:var(--line2); color:var(--acc2); }
-.title .tcta .cta.alt:hover { border-color:var(--acc); background:linear-gradient(180deg,rgba(62,76,92,.98),rgba(28,36,46,.98)); }
+.title .tcta .cta.alt:hover:not(:disabled) { border-color:var(--acc); background:linear-gradient(180deg,rgba(62,76,92,.98),rgba(28,36,46,.98)); }
+.title .tcta .cta:disabled { filter:grayscale(.95) brightness(.65); opacity:.62; cursor:not-allowed; pointer-events:none; box-shadow:3px 3px 0 #000; }
 .title .tsec { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .title .tsec .ghost { margin-top:0; padding:10px 12px; display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:rgba(6,9,13,.62); border:1px solid var(--line); border-left:3px solid rgba(255,255,255,.14); box-shadow:3px 3px 0 rgba(0,0,0,.75); letter-spacing:.14em; font-size:12px; }
 .title .tsec .ghost small { font-size:10px; font-weight:600; letter-spacing:.05em; text-transform:none; color:var(--mute); }

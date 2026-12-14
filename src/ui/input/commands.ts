@@ -20,9 +20,9 @@ export class Commands {
     const kind = (id: number) => c.client.unitById.get(id)?.kind;
     const squads = ids.filter((id) => isInf(kind(id) ?? 'tank')), builders = ids.filter((id) => canBuildWith(kind(id) ?? 'tank')), haulers = ids.filter((id) => kind(id) === 'worker' || kind(id) === 'truck');
     const wreck = builders.length ? recoverableWreck(c, this.pointer.x, this.pointer.y) : null;
-    if (wreck) { fb.ping(wreck.x, wreck.z, '#7dff9a'); c.client.send({ c: 'recover', ids: builders, wid: wreck.id }); fb.ack('move'); return; }
+    if (wreck) { fb.ping(wreck.x, wreck.z, '#7dff9a'); c.client.send({ c: 'recover', ids: builders, wid: wreck.id }); fb.ack('repair'); return; }
     const rubble = builders.length && hasHabit(c, 'dominion') && !h.bld ? rubbleAt(c, h.x, h.z) : undefined;
-    if (rubble) { fb.ping(rubble.cx, rubble.cz, '#f2b33d'); c.client.send({ c: 'fort', pid: c.me, bid: rubble.id, ids: builders }); fb.ack('move'); return; }
+    if (rubble) { fb.ping(rubble.cx, rubble.cz, '#f2b33d'); c.client.send({ c: 'fort', pid: c.me, bid: rubble.id, ids: builders }); fb.ack('build'); return; }
     if (h.unit && h.unit.team !== myTeam(c)) { fb.ping(h.unit.x, h.unit.z, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'u', tid: h.unit.id }); fb.ack('attack'); return; }
     if (h.unit && h.unit.owner === c.me && seats(c, h.unit) && squads.some((id) => id !== h.unit!.id)) {
       const v = h.unit, riders = squads.filter((id) => id !== v.id), rest = ids.filter((id) => !riders.includes(id) && id !== v.id);
@@ -32,7 +32,7 @@ export class Commands {
     }
     if (h.bld) {
       if (isEnemyBuilding(c, h.bld)) { fb.ping(h.bld.cx, h.bld.cz, '#ff4d4d'); c.client.send({ c: 'attack', ids, tk: 'b', tid: h.bld.id }); fb.ack('attack'); return; }
-      if (workable(c, h.bld) && builders.length) { fb.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id, q: shift }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: false, q: shift }); return; }
+      if (workable(c, h.bld) && builders.length) { fb.ping(h.bld.cx, h.bld.cz, '#f2b33d'); c.client.send({ c: 'buildAt', ids: builders, bid: h.bld.id, q: shift }); const rest = ids.filter((id) => !builders.includes(id)); if (rest.length) c.client.send({ c: 'move', ids: rest, x: h.x, z: h.z, attack: false, q: shift }); fb.ack(h.bld.construct < 1 ? 'build' : 'repair'); return; }
       if (h.bld.type === 'tunnel' && h.bld.owner === c.me && h.bld.construct >= 1) { fb.ping(h.bld.cx, h.bld.cz, '#d9b46a'); c.client.send({ c: 'garrison', ids, bid: h.bld.id }); return; }
       if (h.bld.capacity > 0 && squads.length) { fb.ping(h.bld.cx, h.bld.cz, '#5ad1ff'); c.client.send({ c: 'garrison', ids: squads, bid: h.bld.id }); return; }
     }

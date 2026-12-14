@@ -1,7 +1,0 @@
-.wm-mk.side .wm-ring { stroke-dasharray:3 2; stroke-width:1.8; }
-.wm-mk.side .wm-core { fill:#cfd6dc; }
-.wm-mk.side .wm-lbl rect { stroke-dasharray:4 2; }
-.wm-mk.side .wm-lbl text { font-size:9px; fill:#c3cbd2; } .wm-mk.side.done .wm-lbl text { fill:#6cf29a; }
-.wm-diff { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px; }
-.wm-diff button { margin:0; padding:6px 4px; font-size:11px; letter-spacing:.12em; }
-.wm-diff button.on { border-color:var(--acc); color:var(--acc2); background:rgba(242,179,61,.12); }

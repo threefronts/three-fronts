@@ -26,7 +26,7 @@ export function recordMatch(m: Match, store: Storage = localStorage): Earned[] |
 
 export function endMatch(cl: SimClient, pid: number, won: boolean): Earned[] {
   const me = cl.players[pid];
-  return recordMatch({ id: cl.matchId, final: true, won, faction: cl.setup[pid]?.faction ?? '', time: cl.time, campaign: !!cl.mission, cash: me.earned, spent: me.spent, tally: me.tally }) ?? [];
+  return recordMatch({ id: cl.matchId, final: true, won, faction: cl.setup[pid]?.faction ?? '', time: cl.time, campaign: false, cash: me.earned, spent: me.spent, tally: me.tally }) ?? [];
 }
 
 const n = (x: number) => Math.round(x).toLocaleString('en-US');

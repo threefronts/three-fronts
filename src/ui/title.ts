@@ -7,7 +7,7 @@ import { keysHtml } from './keys';
 import { careerHtml } from './career';
 import { musicVolume, setMusicVolume } from '../render/music';
 
-export function showTitle(): Promise<'play' | 'campaign'> {
+export function showTitle(): Promise<'play'> {
   const el = document.getElementById('screen')!;
   el.style.display = 'flex';
   el.innerHTML = `<div class="title">
@@ -20,8 +20,8 @@ export function showTitle(): Promise<'play' | 'campaign'> {
         <h1>THREE FRONTS</h1>
         <p class="tag2">Build · Flank · Dominate</p>
         <div class="tcta">
-          <button class="cta" data-a="campaign"><span><strong>CAMPAIGN</strong><small>Story operations</small></span><kbd>1</kbd></button>
-          <button class="cta alt" data-a="play"><span><strong>SKIRMISH</strong><small>Custom battles vs AI</small></span><kbd>2</kbd></button>
+          <button class="cta" data-a="play"><span><strong>SKIRMISH</strong><small>Custom battles vs AI</small></span><kbd>1</kbd></button>
+          <button class="cta alt" data-a="campaign" disabled aria-disabled="true"><span><strong>CAMPAIGN</strong><small>Coming soon</small></span></button>
         </div>
         <nav class="tsec">
           <button class="ghost" data-a="load"><span>LOAD GAME</span><small>Saved operations</small></button>
@@ -34,7 +34,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       <aside class="tpanel" hidden></aside>
     </div>
     <footer class="tfoot">
-      <span><kbd>1</kbd> Campaign &nbsp; <kbd>2</kbd> Skirmish &nbsp; <kbd>ESC</kbd> Close Panel</span>
+      <span><kbd>1</kbd> Skirmish &nbsp; <kbd>ESC</kbd> Close Panel</span>
     </footer>
   </div>`;
   const fs = el.querySelector<HTMLElement>('.tfs')!, drawFs = () => (fs.lastElementChild!.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
@@ -50,17 +50,17 @@ export function showTitle(): Promise<'play' | 'campaign'> {
     panel.querySelector<HTMLElement>('.tx')!.onclick = () => show(null);
   };
   return new Promise((res) => {
-    const finish = (choice: 'play' | 'campaign') => { removeEventListener('keydown', onKey); res(choice); };
+    const finish = (choice: 'play') => { removeEventListener('keydown', onKey); res(choice); };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || document.getElementById('slots')) return;
       if (e.key === 'Escape' && !panel.hidden) { show(null); return; }
-      if (e.key === '1') { finish('campaign'); return; }
-      if (e.key === '2') { finish('play'); return; }
+      if (e.key === '1') { finish('play'); return; }
     };
     addEventListener('keydown', onKey);
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
       const a = b.dataset.a;
-      if (a === 'play' || a === 'campaign') { finish(a); return; }
+      if (a === 'campaign') return;
+      if (a === 'play') { finish(a); return; }
       if (a === 'load') { openSlots('load'); return; }
       if (a === 'career') { show(panel.dataset.v === 'career' ? null : 'Service Record', careerHtml(), 'career'); return; }
       if (a === 'controls') { show(panel.dataset.v === 'controls' ? null : 'Field Manual', `<div class="keys">${keysHtml()}</div>`, 'controls'); return; }

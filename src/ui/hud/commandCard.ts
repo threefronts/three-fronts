@@ -2,7 +2,6 @@ import { UNIT_NAMES } from '../../sim/names';
 import { BUILDABLE, BUILD_GROUPS, canBuildWith, isHero, isLabor, POWERS, POWER_FACTION, UNIT_REQUIRES, upgradeHost, upgradeLock, type BuildingType, type PowerKind, type UnitKind } from '../../sim/config';
 import { powerRequires, unitAllowed } from '../../sim/factions';
 import { seats } from '../input/rules';
-import { missionLock } from '../../campaign/allow';
 import { classic, costMult, factionOf, nameOf, paletteFor, unitDef, unitPrice, type Ctx } from '../ctx';
 import { KEYS, keyFor } from '../keys';
 import { ICONS } from '../icons';
@@ -114,14 +113,14 @@ export class CommandCard {
       setTextIfChanged(b.querySelector('.c') as HTMLElement, hcd > 0 ? `${Math.ceil(hcd)}s` : `$${cost}`); setTextIfChanged(b.querySelector('.q') as HTMLElement, qn[k] ? `×${qn[k]}` : hero ? '♛' : '');
       if (hero) setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(hcd / c.cfg.hero.respawn) * 100}%`);
       const busy = hero && (cl.units.some((u) => u.owner === c.me && isHero(u.kind)) || cl.buildings.some((x) => x.owner === c.me && x.queue.some((q) => isHero(q.kind))));
-      const req = UNIT_REQUIRES[k], ml = missionLock(c.client.mission?.allow, 'units', k), lock = !!ml || (!!req && !mineB.some((x) => x.type === req && x.construct >= 1));
-      b.disabled = me.money < cost || me.defeated || lock || busy || hcd > 0; b.classList.toggle('locked', lock); b.dataset.lock = ml || (lock ? `Requires ${nameOf(c, req!)}` : busy ? 'Only one hero at a time' : hcd > 0 ? `Rebuild in ${Math.ceil(hcd)}s` : '');
+      const req = UNIT_REQUIRES[k], lock = !!req && !mineB.some((x) => x.type === req && x.construct >= 1);
+      b.disabled = me.money < cost || me.defeated || lock || busy || hcd > 0; b.classList.toggle('locked', lock); b.dataset.lock = lock ? `Requires ${nameOf(c, req!)}` : busy ? 'Only one hero at a time' : hcd > 0 ? `Rebuild in ${Math.ceil(hcd)}s` : '';
     }
     const ups = new Set(me.ups ?? []), has = (t: BuildingType) => mineB.some((x) => x.type === t && x.construct >= 1);
     for (const [id, u] of Object.entries(c.cfg.upgrades)) {
       const b = this.btns.get('up:' + id)!, r = tb?.research, mineR = r?.r === id, busy = cl.buildings.some((x) => x.owner === c.me && x.research?.r === id);
       setStyleIfChanged(b, 'display', show.train && tb!.type === upgradeHost(u, fac?.id ?? '', !skirm) && (!u.faction || u.faction === fac?.id) ? '' : 'none'); if (b.style.display) continue;
-      const lock = missionLock(c.client.mission?.allow, 'upgrades', id) || upgradeLock(c.cfg, id, fac?.id ?? '', ups, has, (t) => nameOf(c, t), !skirm), done = ups.has(id);
+      const lock = upgradeLock(c.cfg, id, fac?.id ?? '', ups, has, (t) => nameOf(c, t), !skirm), done = ups.has(id);
       setTextIfChanged(b.querySelector('.c') as HTMLElement, done ? '' : mineR ? `${Math.ceil(r!.t)}s` : `$${u.cost}`); setTextIfChanged(b.querySelector('.q') as HTMLElement, done ? '✔' : '');
       setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', mineR ? `${(1 - r!.t / u.time) * 100}%` : '0%');
       b.classList.toggle('active', mineR); b.classList.toggle('locked', !!lock && !done); b.dataset.lock = done ? '' : lock || (!mineR && (r || busy) ? 'Research in progress' : '');
@@ -139,6 +138,6 @@ export class CommandCard {
     const powerOn = (id: PowerKind) => { const f = POWER_FACTION[id]; return (!f || f === fac?.id) && (id !== 'storm' || skirm); };
     for (const id of POWERS) setStyleIfChanged(this.btns.get(id)!, 'display', powerOn(id) ? '' : 'none');
     const pws = POWERS.map((id) => [id, me.cd?.[id] ?? 0, c.cfg.powers[id].cooldown, Math.round(c.cfg.powers[id].cost * (em?.powerCost ?? 1))] as const);
-    for (const [id, cd, tot, cost] of pws) { const b = this.btns.get(id)!, req = powerRequires(fac?.id ?? 'aegis', id, !skirm), ml = missionLock(c.client.mission?.allow, 'powers', id), lock = !!ml || !mineB.some((x) => x.type === req && x.construct >= 1); b.classList.toggle('locked', lock); b.dataset.lock = ml || (lock ? `Requires ${nameOf(c, req)}` : ''); setTextIfChanged(b.querySelector('.c') as HTMLElement, cd > 0 ? `${Math.ceil(cd)}s` : `$${cost}`); setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(cd / tot) * 100}%`); b.classList.toggle('active', c.mode === id); b.disabled = cd > 0 || me.money < cost || lock; }
+    for (const [id, cd, tot, cost] of pws) { const b = this.btns.get(id)!, req = powerRequires(fac?.id ?? 'aegis', id, !skirm), lock = !mineB.some((x) => x.type === req && x.construct >= 1); b.classList.toggle('locked', lock); b.dataset.lock = lock ? `Requires ${nameOf(c, req)}` : ''; setTextIfChanged(b.querySelector('.c') as HTMLElement, cd > 0 ? `${Math.ceil(cd)}s` : `$${cost}`); setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(cd / tot) * 100}%`); b.classList.toggle('active', c.mode === id); b.disabled = cd > 0 || me.money < cost || lock; }
   }
 }

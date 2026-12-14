@@ -43,3 +43,8 @@ All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see 
 | rumble | low-rumbling | Musheran | https://opengameart.org/content/low-rumbling |
 | rifle_1, rifle_2 | Gunshot Sounds (sks, mosin; single shots trimmed) | Tabasco upload of recordings by Vincent Sevedge (page lists CC0; bundled text says CC-BY 3.0, so credited) | https://opengameart.org/content/gunshot-sounds |
 | whistle | Procedurally generated (swept resonant noise), made for this project | — | — |
+
+## Voices
+
+Unit acknowledgements (soldiers, armor, gunships, bulldozers/engineers including construction & repair, supply trucks, heroes) and command-net announcer callouts in `public/voice/*.mp3` are synthesized from `src/audio/voiceLines.ts` (`GAME_LINES`) via `scripts/generate-voices.py` using Microsoft Edge Neural TTS (`edge-tts`) with `ffmpeg` tactical VHF radio EQ, soft mic compression, unit/tool ambience, combat gunfire beds on under-fire lines, and silence trimming (24 kHz mono MP3, 48 kbps). Regenerate with `npm run voices`.
+

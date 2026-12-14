@@ -88,21 +88,6 @@ describe('AI', () => {
   }, 180000);
 });
 
-describe('campaign', () => {
-  it('MEC-side missions use workers instead of builders and can train them when builders are unlocked', async () => {
-    const { missionWorld } = await import('../src/campaign/mission');
-    const { STORY } = await import('../src/campaign/story');
-    const ids = STORY.campaigns.flatMap((c) => (c.faction === 'militia' ? c.missions : []));
-    expect(ids.length).toBeGreaterThan(0);
-    for (const id of ids) {
-      const { w, r } = missionWorld(id);
-      run(w, 1);
-      expect(r.units(r.me, ['builder']).length).toBe(0);
-      if (w.allows(r.me, 'units', 'builder')) { w.players[r.me].money = 1e4; if (w.buildings.some((b) => b.owner === r.me && b.type === 'hq' && b.done)) expect(w.queueUnit(r.me, 'worker')).toBe(true); }
-    }
-  }, 120000);
-});
-
 describe('fog rules', () => {
   it('buildings only go where you can see; passive income needs the tech lab; captured points give vision', () => {
     const w = mk('militia', 'aegis'), p = w.players[0], foe = w.players[1];

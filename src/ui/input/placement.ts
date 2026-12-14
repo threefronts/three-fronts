@@ -19,9 +19,10 @@ export class BuildPlacement {
     const yaw = c.build.yaw, dir = c.build.dir ?? (yaw + Math.PI / 2);
     if (c.build.ghost?.ok && c.build.convoy !== null) {
       c.client.send({ c: 'unpack', pid: c.me, uid: c.build.convoy, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw });
-      this.fb.ping(c.build.ghost.cx, c.build.ghost.cz, '#d9b46a'); c.mode = null; c.build.ghost = null; c.build.convoy = null;
+      this.fb.ping(c.build.ghost.cx, c.build.ghost.cz, '#d9b46a'); this.fb.ack('build'); c.mode = null; c.build.ghost = null; c.build.convoy = null;
     } else if (c.build.ghost?.ok) {
       c.client.send({ c: 'build', pid: c.me, type: c.build.type, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw, q: shift, ids: mineOf(c).filter((u) => u.kind === 'builder' || u.kind === 'worker').map((u) => u.id) });
+      this.fb.ack('build');
       if (!shift) { c.mode = null; c.build.ghost = null; }
     }
     c.build.anchor = null; c.build.dir = null;

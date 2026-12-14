@@ -36,11 +36,11 @@ export const costMult = (c: Ctx, pid = c.me): Effective | undefined => {
 };
 export const unitDef = (c: Ctx, kind: UnitKind, pid = c.me) => { const e = costMult(c, pid); return e ? unitDefFor(c.cfg, e, kind) : c.cfg.units[kind]; };
 export const unitPrice = (c: Ctx, kind: UnitKind) => {
-  const me = c.client.players[c.me], moraleMult = c.client.mission ? 1 : moraleCostMult(c.cfg, me?.morale ?? 0, isInf(kind));
+  const me = c.client.players[c.me], moraleMult = moraleCostMult(c.cfg, me?.morale ?? 0, isInf(kind));
   return discountedCost(c.cfg, unitDef(c, kind).cost, kind, !!me?.heroLost, moraleMult);
 };
 export const factionOf = (c: Ctx, pid = c.me) => { const s = c.client.setup[pid]; return s ? getFaction(s.faction) : null; };
 export const nameOf = (c: Ctx, k: string, pid = c.me) => factionOf(c, pid)?.names[k as UnitKind] ?? (UNIT_NAMES as Record<string, string>)[k] ?? BUILD_NAMES[k] ?? k;
 
-export const classic = (c: Ctx) => !!c.client.mission;
+export const classic = (_c: Ctx) => false;
 export const paletteFor = (c: Ctx) => paletteOf(factionOf(c)?.id ?? 'aegis', classic(c));

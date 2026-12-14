@@ -108,7 +108,7 @@ export class Sfx {
     return clamp((dx * Math.cos(this.cam.yaw) - dz * Math.sin(this.cam.yaw)) / reach, -0.9, 0.9);
   }
 
-  ack(what: 'select' | 'move' | 'attack') {
+  ack(what: 'select' | 'move' | 'attack' | 'build' | 'repair') {
     this.voice?.(what);
     if (what === 'select') this.cue('ui_click', 1, 1, 'ack:select', 700);
     else this.cue('ui_confirm', 1, what === 'attack' ? 0.92 : 1, 'ack:' + what, 450);
