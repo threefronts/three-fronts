@@ -20,12 +20,10 @@ canvas { position:fixed; inset:0; display:block; }
 #hud { position:fixed; inset:0; pointer-events:none; }
 kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; background:rgba(255,255,255,.08); border:1px solid var(--line); border-bottom-width:2px; font:600 10.5px/16px var(--font); color:var(--ink); text-align:center; }
 
-/* panels */
 .panel { position:absolute; background:var(--brackets), var(--scan), var(--steel); border:2px solid #05070a; outline:1px solid var(--line); outline-offset:-3px; border-radius:2px; backdrop-filter:blur(10px) saturate(1.15); pointer-events:auto; box-shadow:var(--shadow), inset 0 1px 0 var(--hi); }
 .panel h4, #queue h4, #sel h4, #goals h4 { margin:0 0 7px; font-size:10.5px; color:var(--acc); text-transform:uppercase; letter-spacing:.18em; font-weight:700; display:flex; align-items:center; gap:7px; }
 .panel h4::before { content:''; width:6px; height:6px; background:var(--acc); transform:rotate(45deg); box-shadow:0 0 8px var(--acc); }
 
-/* top bar */
 #top { top:10px; left:50%; transform:translateX(-50%); display:flex; padding:0; align-items:stretch; font-variant-numeric:tabular-nums; overflow:hidden; clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 100%,0 100%); border-radius:0; padding:0 10px; }
 #top > div { padding:6px 15px 7px; border-right:1px solid var(--line); display:flex; flex-direction:column; justify-content:center; white-space:nowrap; gap:0; }
 #top > div:last-child { border-right:0; }
@@ -59,10 +57,8 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 #menuBtn { top:10px; right:12px; width:42px; height:42px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; }
 #menuBtn i { width:16px; height:2px; background:var(--ink); transition:background .12s; } #menuBtn:hover i { background:var(--acc); } #menuBtn:hover { border-color:var(--line2); }
 
-/* minimap */
 #mm { bottom:12px; left:12px; padding:6px; } #mm canvas { position:static; width:236px; height:236px; border-radius:2px; cursor:pointer; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
 
-/* command card */
 #prod { bottom:12px; left:524px; max-width:calc(100% - 536px); display:flex; justify-content:center; gap:6px; padding:9px 10px; align-items:center; }
 #prod .bgrid { display:grid; grid-template-rows:repeat(2,88px); grid-auto-flow:column; grid-auto-columns:minmax(60px,86px); gap:6px; }
 #prod .bgrp { display:flex; flex-direction:column; gap:3px; padding:4px 6px 5px; border-radius:4px; background:rgba(0,0,0,.22); border-top:2px solid var(--cat,#5fb8e8); }
@@ -96,7 +92,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 #tip { position:fixed; transform:translateX(-50%); display:none; padding:9px 12px; background:var(--brackets), rgba(9,12,16,.97); border:1px solid var(--line2); font-size:12px; line-height:1.55; pointer-events:none; z-index:12; white-space:nowrap; box-shadow:var(--shadow); }
 #tip b { color:var(--acc2); letter-spacing:.03em; } #tip i { color:var(--mute); font-style:normal; } #tip .role { color:var(--info); font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
 
-/* selection */
 #sel { bottom:12px; left:264px; width:250px; min-height:88px; padding:10px 13px; }
 #sel div { opacity:.94; } #sel .mute { color:var(--mute); font-size:11.5px; margin-top:3px; } #sel .inc { color:var(--ok); font-weight:700; margin-top:3px; letter-spacing:.03em; }
 #sel .su { display:grid; grid-template-columns:24px 1fr 58px; align-items:center; gap:7px; margin:3px 0; }
@@ -125,7 +120,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 #goals .x { background:none; border:0; color:var(--mute); cursor:pointer; font-size:16px; line-height:1; pointer-events:auto; } #goals .x:hover { color:var(--acc); }
 #goals div { color:var(--mute); padding-left:2px; } #goals .now { color:var(--ink); font-weight:700; } #goals .ok { color:var(--ok); text-decoration:line-through; opacity:.65; }
 
-/* custom select */
 .csel { position:relative; width:100%; min-width:0; display:flex; align-items:center; gap:6px; padding:7px 28px 7px 10px; background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.025)); border:1px solid var(--line); border-radius:2px; color:var(--ink); font:600 12px var(--font); letter-spacing:.03em; cursor:pointer; text-align:left; transition:border-color .12s, background .12s; }
 .csel span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .csel i { position:absolute; right:10px; top:50%; width:7px; height:7px; margin-top:-5px; border-right:2px solid var(--acc); border-bottom:2px solid var(--acc); transform:rotate(45deg); transition:transform .15s, margin .15s; }
@@ -138,7 +132,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 .csel-it b { font-weight:700; font-size:12.5px; letter-spacing:.03em; } .csel-it small { color:var(--mute); font-size:11px; max-width:300px; white-space:normal; line-height:1.35; }
 .csel-it:hover { background:color-mix(in srgb,var(--acc) 12%,transparent); border-left-color:var(--acc); } .csel-it.on { background:color-mix(in srgb,var(--acc) 7%,transparent); } .csel-it.on b { color:var(--acc2); }
 
-/* screens */
 #screen, #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:20; overflow:auto; }
 #screen { background:radial-gradient(ellipse at 50% 20%, rgba(52,44,22,.55), transparent 60%), radial-gradient(ellipse at 50% 40%, rgba(22,32,44,.85), rgba(3,5,8,.97) 75%), var(--scan); }
 #menu { display:none; z-index:30; background:rgba(4,6,9,.62); backdrop-filter:blur(6px) saturate(.7); } #menu.on { display:flex; animation:fade .15s ease-out; }
@@ -170,7 +163,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 #screen .end h1 { margin:6px 0 4px; font:900 italic 46px var(--font); letter-spacing:.16em; transform:none; background:none; -webkit-text-fill-color:currentColor; -webkit-text-stroke:0; text-shadow:3px 3px 0 #000; filter:drop-shadow(0 0 20px currentColor); }
 #screen .end .lk { display:block; color:var(--acc2); letter-spacing:.2em; text-transform:uppercase; font-size:11px; }
 
-/* lobby */
 #screen .menu.lobby { width:min(1340px,97vw); max-height:96vh; overflow:auto; padding:20px 26px 14px; }
 .lobby h1 { font-size:32px !important; }
 .lcols { display:grid; grid-template-columns:290px minmax(400px,1fr) 270px; gap:22px; align-items:start; }
@@ -206,7 +198,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 .fdesc > span { color:var(--mute); display:block; } .fdesc .fsub { margin-top:6px; color:var(--ink); } .fdesc .fsub b { color:var(--acc2); }
 .froster { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; } .froster em { font-style:normal; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; padding:2px 7px; border:1px solid var(--line); color:var(--mute); background:rgba(0,0,0,.25); }
 
-/* pause menu */
 .pmenu { width:460px; padding:24px 28px 22px; }
 .pmenu .ph { display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
 .pmenu .ph .tag { font-size:15px; padding:8px 10px; --c:var(--acc); color:#1a1305; background:var(--acc); }
@@ -222,7 +213,6 @@ kbd { display:inline-block; min-width:18px; padding:0 5px; border-radius:3px; ba
 @media (min-width:1760px) and (min-height:1000px) { #hud { zoom:1.2; } }
 @media (max-width:1100px) { .lcols { grid-template-columns:1fr; } }
 
-/* faction themes (set on <body data-fac>) */
 body[data-fac=aegis] { --acc:#4ea3ff; --acc2:#cfe6ff; --steel:linear-gradient(180deg,rgba(26,38,56,.94),rgba(9,14,24,.95)); --cta:linear-gradient(180deg,#9fd0ff,#4ea3ff 55%,#2264b0); --ink-cta:#04101f; }
 body[data-fac=dominion] { --acc:#e2412f; --acc2:#ffd36b; --steel:linear-gradient(180deg,rgba(48,20,18,.94),rgba(18,8,8,.95)); --cta:linear-gradient(180deg,#ffd36b,#e8a323 50%,#b8281a); --ink-cta:#1c0604; }
 body[data-fac=militia] { --acc:#c9a04a; --acc2:#f0dca0; --steel:linear-gradient(180deg,rgba(42,36,24,.94),rgba(18,15,10,.95)); --cta:linear-gradient(180deg,#e8d29a,#c9a04a 55%,#7a6228); --ink-cta:#1a1406; }
@@ -244,7 +234,6 @@ body[data-fac=militia] #prod, body[data-fac=militia] #sel { border-top:2px solid
 #stamp[data-tone=warn] { --st:#ff944d; }
 body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:color-mix(in srgb,var(--acc) 35%,transparent); --tick:linear-gradient(var(--acc),var(--acc)); --brackets: var(--tick) top left/12px 2px no-repeat, var(--tick) top left/2px 12px no-repeat, var(--tick) bottom right/12px 2px no-repeat, var(--tick) bottom right/2px 12px no-repeat; }
 
-/* title screen (Generals: Zero Hour tactical command console) */
 .title { position:fixed; inset:0; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; }
 .title::before { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(90deg, rgba(6,9,13,.92) 0%, rgba(6,9,13,.68) 28%, rgba(6,9,13,.08) 56%, rgba(6,9,13,.12) 100%), linear-gradient(180deg, rgba(5,8,12,.72) 0%, transparent 14%, transparent 86%, rgba(5,8,12,.82) 100%); }
 .title .tbar, .title .tfoot { position:relative; z-index:3; display:flex; align-items:center; justify-content:space-between; padding:9px 24px; background:linear-gradient(180deg,rgba(15,20,27,.94),rgba(8,11,16,.92)); border-bottom:1px solid var(--line2); font-size:10.5px; letter-spacing:.2em; text-transform:uppercase; color:var(--mute); backdrop-filter:blur(8px); }
@@ -325,7 +314,6 @@ body.spec #hud > :not(#mm):not(#spec) { display:none; }
 .loading .lstep { margin-top:8px; color:var(--mute); font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
 .loading .tip { margin:18px 0 0 !important; padding-top:12px; border-top:1px solid var(--line); color:var(--ink) !important; font-size:13px !important; letter-spacing:.02em !important; line-height:1.5; } .loading .tip b { color:var(--acc); margin-right:6px; letter-spacing:.14em; }
 
-/* campaign */
 #screen .menu.campaign { width:min(1180px,96vw); max-height:96vh; overflow:auto; }
 .ccols { display:grid; grid-template-columns:330px 1fr; gap:26px; align-items:start; }
 .clist h3 { margin-top:14px !important; } .clist h3:first-child { margin-top:0 !important; }

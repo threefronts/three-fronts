@@ -23,7 +23,6 @@ const frame = (dx, dz, zoom) => p.evaluate(([dx, dz, zoom]) => {
 }, [dx, dz, zoom]);
 const send = (cmd) => p.evaluate((c) => window.__game.client.send(c), cmd);
 
-// 1. construction time-lapse: place a barracks, capture at 0/25/50/75/100% build progress
 for (const fac of ['aegis', 'dominion', 'militia']) {
   await open(`map=valley&fac=${fac}`);
   const [hx, hz] = await frame(14, 4, 40);
@@ -37,7 +36,6 @@ for (const fac of ['aegis', 'dominion', 'militia']) {
   await send({ c: 'speed', v: 1 });
 }
 
-// 2. animation strips: 4 frames 250 ms apart of units that must visibly move parts (rotors, turrets, walk cycles, dishes)
 await open('map=valley&fac=aegis');
 const [hx, hz] = await frame(30, 12, 34);
 for (const [pid, kind, n, dx, dz] of [[0, 'heli', 2, 4, 0], [0, 'tank', 2, 10, 4], [0, 'howitzer', 1, 10, -4], [0, 'squad', 4, 16, 2], [0, 'jeep', 1, 18, 8], [0, 'aa', 1, 6, 10]]) await send({ c: 'debug', op: 'spawn', pid, kind, n, x: hx + dx + 30, z: hz + dz + 24 });
@@ -46,7 +44,6 @@ await p.waitForTimeout(500);
 await p.evaluate(() => { const c = window.__game.client; c.send({ c: 'move', ids: c.units.filter((u) => u.owner === 0 && u.kind !== 'builder').map((u) => u.id), x: window.__game.stage.target.x + 22, z: window.__game.stage.target.z, attack: true }); });
 for (let i = 0; i < 4; i++) { await p.waitForTimeout(250); await shot(`anim-${i}`); }
 
-// 3. base overviews per faction, day and night
 for (const night of [false, true]) for (const [map, fac] of [['valley', 'dominion'], ['city', 'aegis'], ['dunes', 'militia']]) {
   await open(`map=${map}&fac=${fac}`, night);
   await frame(26, 26, 62);

@@ -29,19 +29,16 @@ const nearest = <T extends Ent>(xs: T[], p: P) => xs.slice().sort((a, b) => dist
 const strike = (r: Run, army: Unit[], t: Ent) => { const p = at(t); if (army.some((u) => dist(u, p) < 70)) r.w.orderAttack(army, t); else go(r, army, p); return true; };
 const hunt = (tag: string): Act => (r, army) => { const ts = r.live(tag); return ts.length ? strike(r, army, nearest(ts, centre(army, [r.p.baseX, r.p.baseZ]))) : false; };
 const stand = (p: P): Act => (r, army) => go(r, army, p);
-// Walk a route waypoint by waypoint (memory per key); returns the current waypoint.
 const route = (key: string, lead: { x: number; z: number } | undefined, via: P[], rad = 12) => { let i = mem[key] ?? 0; while (lead && i < via.length - 1 && dist(lead, via[i]) < rad) i++; mem[key] = i; return via[i]; };
 const escort = (tags: string[], via: P[]): Act => (r, army) => {
   const vip = tags.flatMap((t) => r.live(t) as Unit[]); if (!vip.length) return false;
   const lead = nearest(vip, via[via.length - 1]), wp = route(`esc${tags}`, lead, via, 14), ahead: P = [lead.x + (wp[0] - lead.x) * 0.5, lead.z + (wp[1] - lead.z) * 0.5];
   const foe = r.w.units.filter((e) => e.alive && e.team !== r.team && (dist(e, wp) < 45 || dist(e, [lead.x, lead.z]) < 40)), guard = army.filter((u) => !vip.includes(u));
-  // Trucks hold while anything hostile is near them or the next waypoint; the army clears it first.
   if (foe.length) { r.w.stop(vip.filter((u) => u.order.type !== 'idle')); return go(r, guard, [foe[0].x, foe[0].z]); }
   const lag = vip.filter((u) => dist(u, [lead.x, lead.z]) > 18), fwd = vip.filter((u) => !lag.includes(u));
   r.w.orderMove(fwd, ...wp); if (lag.length) r.w.orderMove(lag, lead.x, lead.z);
   return go(r, guard, ahead);
 };
-// Infiltration: snipers pick off nearby watchers, the rest hang back; otherwise the team walks its route.
 const sneak = (team: string, via: P[]): Act => (r, army) => {
   const us = (r.live(team) as Unit[]).filter((u) => army.includes(u) || u.owner === r.me); if (!us.length) return false;
   const st = r.m.stealth, watch = st && !r.flags.alarm ? st.watchers.flatMap((t) => r.live(t) as Unit[]).filter((e) => us.some((u) => dist(u, [e.x, e.z]) < 64)) : [];
@@ -58,10 +55,8 @@ const seq = (...acts: Act[]): Act => (r, army) => acts.some((a) => a(r, army));
 const others = (r: Run, army: Unit[], tags: string[]) => army.filter((u) => !tags.some((t) => r.s.tags[t]?.includes(u.id)));
 const split = (tags: string[], team: Act, rest: Act): Act => (r, army) => { team(r, army); rest(r, others(r, army, tags)); return true; };
 const inTurn = (pts: P[]): Act => (r, army) => { const p = pts.find((q) => !r.owns(r.point(...q))); return p ? capture(p)(r, army) : false; };
-// Guns covering the point (turrets, bunkers, flak) are knocked out before standing on it.
 const guns = (r: Run, p: P, rad: number) => r.w.buildings.filter((b) => b.team !== r.team && b.owner >= 0 && !b.dead && !!r.w.cfg.buildings[b.type].gun && dist({ x: b.cx, z: b.cz }, p) < rad);
-// First enemy within 45 of a building, if any (defend what is under attack).
-const w0 = (r: Run, b: Building): P | undefined => { const e = r.w.units.find((u) => u.alive && u.team !== r.team && dist(u, [b.cx, b.cz]) < 45); return e && [e.x, e.z]; };
+const threatNear = (r: Run, b: Building): P | undefined => { const e = r.w.units.find((u) => u.alive && u.team !== r.team && dist(u, [b.cx, b.cz]) < 45); return e && [e.x, e.z]; };
 const capture = (p: P): Act => (r, army) => { const pt = r.point(...p), g = guns(r, p, 40); if (g.length) return strike(r, army, nearest(g, centre(army, p))); if (pt && r.owns(pt)) return go(r, army.slice(0, 4), p); return go(r, army, p); };
 
 const PLAN: Record<string, Plan> = {
@@ -86,7 +81,7 @@ const PLAN: Record<string, Plan> = {
     lab: (r, army) => go(r, [...army, ...(r.live('cmdo') as Unit[])], [176, 140]),
   } },
   usa5: { build: [['turret', 104, 120], ['turret', 112, 206], ['turret', 84, 222]], train: ['tank', 'squad', 'rpg'], research: ['optics'], home: 0.2, acts: {
-    night: (r, army) => { const hot = (r.live('gen') as Building[]).map((g) => w0(r, g)).find((e) => e); return go(r, army, hot ?? [96, 162]); },
+    night: (r, army) => { const hot = (r.live('gen') as Building[]).map((g) => threatNear(r, g)).find((e) => e); return go(r, army, hot ?? [96, 162]); },
     voss: (r, army) => { const [v] = r.live('voss') as Unit[]; if (!v) return false; if (v.inv) { r.w.orderMove(r.units(r.me, ['squad', 'rpg']), v.x, v.z); return true; } return strike(r, army, v); },
   } },
   mec5: { build: [['barracks', 80, 250], ['factory', 90, 290]], train: ['rpg', 'squad', 'tank'], acts: {

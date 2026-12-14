@@ -1,5 +1,4 @@
-import * as C from '../sim/config';
-import { DEFAULT_BALANCE, type BuildingType, type UnitKind } from '../sim/config';
+import { DEFAULT_BALANCE, HERO as HEROES, type BuildingType, type UnitKind } from '../sim/config';
 import type { Unit } from '../sim/entities';
 import { getFaction } from '../sim/factions';
 import {
@@ -11,8 +10,6 @@ import { designDefs } from './fromDesign';
 import { ORDER } from './story';
 
 const P = 'primary', S = 'secondary', X = 'bonus';
-// Read defensively so missions survive a hero table that changes shape or disappears.
-const HEROES = (C as { HERO?: Record<string, UnitKind> }).HERO ?? {};
 const heroOf = (faction: string) => (HEROES[faction] && HEROES[faction] in DEFAULT_BALANCE.units ? HEROES[faction] : undefined);
 const heroGoal = (faction: string): Goal[] => (heroOf(faction) ? [{ id: 'hero', tier: S, text: 'Keep your hero alive', ...protect('hero') }] : []);
 const giveHero = (r: Run, x: number, z: number, tags = ['hero']) => { const k = heroOf(r.p.faction); if (k) { const u = r.spawn(k, r.me, x, z); for (const t of tags) r.tag(t, u); } };

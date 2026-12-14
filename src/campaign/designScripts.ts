@@ -107,9 +107,8 @@ export const DESIGN_BEATS: Partial<Record<MissionId, DesignBeat>> = {
       rivalPush(r, k, 'eastHq');
       r.once('lz', r.st[1] === 'done', () => {
         const lz = k.at('lz'); r.tag('hero', r.drop(HERO.aegis, 1, ...lz)); r.drop('tank', 3, ...lz); r.drop('builder', 1, ...lz);
+        const full = allowOf(r.m.id, true); Object.assign(r.w.allowed!, { units: full.units, buildings: full.buildings });
       });
-      // w.allowed is not saved, so base building is reopened every step.
-      if (r.flags.lz && !r.w.allowed?.units?.length) r.w.allowed = { pid: r.me, ...allowOf(r.m.id, true) };
       r.once('rival', r.units(k.pid(0)).some((u) => r.w.visible(r.team, u.x, u.z)), () => {});
     },
   },
