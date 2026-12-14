@@ -243,7 +243,8 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .tstat { display:flex; align-items:center; gap:9px; color:var(--ink); font-weight:700; }
 .title .tpulse { width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 10px var(--ok); animation:tpulse 1.8s ease-in-out infinite; }
 @keyframes tpulse { 50% { opacity:.35; transform:scale(.85); } }
-.title .tmeta { color:var(--acc2); font-weight:700; opacity:.85; }
+.title .tmeta { color:var(--acc2); font-weight:700; opacity:.85; display:flex; align-items:center; gap:18px; }
+.title .tfs { display:flex; align-items:center; gap:7px; padding:3px 8px; background:none; border:1px solid transparent; color:var(--mute); font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer; } .title .tfs:hover { color:var(--ink); border-color:var(--line); } .title .tfs:focus-visible { outline:none; border-color:var(--acc); color:var(--ink); } .title .tfs svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.8; }
 .title .tmain { position:relative; z-index:2; flex:1; display:flex; align-items:center; gap:24px; padding:18px 28px 18px clamp(20px,4.5vw,56px); min-height:0; }
 .title .trail { width:min(416px,88vw); padding:22px 24px 20px; background:var(--brackets), var(--scan), linear-gradient(180deg,rgba(20,26,33,.93),rgba(9,12,17,.94)); border:2px solid #05070a; outline:1px solid var(--line); outline-offset:-3px; box-shadow:8px 10px 0 rgba(0,0,0,.65), 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 var(--hi); backdrop-filter:blur(10px) saturate(1.1); clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px)); }
 .title h1 { display:inline-block; white-space:nowrap; padding-right:.14em; font-size:clamp(28px,2.7vw,38px) !important; letter-spacing:.1em !important; line-height:1; margin-bottom:8px !important; }

@@ -45,13 +45,15 @@ const FSK = 'bf.fs', enterFs = () => document.documentElement.requestFullscreen(
 // Match start/quit reload the page, which drops fullscreen; browsers only allow re-entering on a user gesture.
 if (localStorage.getItem(FSK) === '1') ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { if (!document.fullscreenElement) void enterFs(); }, { once: true }));
 
+export function toggleFullscreen() {
+  const on = !document.fullscreenElement; localStorage.setItem(FSK, on ? '1' : '0');
+  void (on ? enterFs() : document.exitFullscreen().catch(() => {}));
+}
+
 export function fullscreenButton(): HTMLButtonElement {
   const b = document.createElement('button'), draw = () => (b.textContent = `FULLSCREEN: ${document.fullscreenElement ? 'ON' : 'OFF'}`);
   b.type = 'button'; b.className = 'ghost';
-  b.onclick = () => {
-    const on = !document.fullscreenElement; localStorage.setItem(FSK, on ? '1' : '0');
-    void (on ? enterFs() : document.exitFullscreen().catch(() => {}));
-  };
+  b.onclick = toggleFullscreen;
   document.onfullscreenchange = draw; draw();
   return b;
 }

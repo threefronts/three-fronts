@@ -1,6 +1,6 @@
 import type { Quality } from '../render/stage';
 import { cselect, slider } from './select';
-import { fullscreenButton, saveQuality, storedQuality } from './settings';
+import { fullscreenButton, saveQuality, storedQuality, toggleFullscreen } from './settings';
 import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
 import { keysHtml } from './keys';
@@ -13,7 +13,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
   el.innerHTML = `<div class="title">
     <header class="tbar">
       <div class="tstat"><i class="tpulse"></i><span>LIVE FEED</span></div>
-      <div class="tmeta">v0.4</div>
+      <div class="tmeta"><button class="tfs" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg><span></span></button>v0.4</div>
     </header>
     <div class="tmain">
       <div class="trail">
@@ -37,6 +37,8 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       <span><kbd>1</kbd> Campaign &nbsp; <kbd>2</kbd> Skirmish &nbsp; <kbd>ESC</kbd> Close Panel</span>
     </footer>
   </div>`;
+  const fs = el.querySelector<HTMLElement>('.tfs')!, drawFs = () => (fs.lastElementChild!.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
+  fs.onclick = toggleFullscreen; document.addEventListener('fullscreenchange', drawFs); drawFs();
   const panel = el.querySelector('.tpanel') as HTMLElement;
   const setActive = (key: string) => el.querySelectorAll<HTMLElement>('.tsec [data-a]').forEach((b) => b.classList.toggle('on', b.dataset.a === key));
   const show = (title: string | null, html?: string, key = '') => {
