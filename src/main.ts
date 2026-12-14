@@ -109,7 +109,8 @@ const perfText = (ctx: Ctx, fps: number, frameAvg: number, info: { calls: number
 };
 
 function playerAudio(ctx: Ctx) {
-  const { client, stage, sfx, me } = ctx, team = client.players[me]?.team;
+  // -2 matches no owner (neutral is -1), so spectators get world sounds without player-only cues
+  const { client, stage, sfx } = ctx, me = ctx.spectate ? -2 : ctx.me, team = client.players[me]?.team ?? -2;
   sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === team, me, team, stage.yaw);
   sfx.ambient(client, me, stage.target.x, stage.target.z, stage.zoom);
 }
@@ -125,7 +126,7 @@ function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, 
     if (spec?.directed) director.update(dt, client); else controls.update(dt);
     groundY += (client.terrain.heightAt(stage.target.x, stage.target.z) - groundY) * Math.min(1, dt * 4);
     stage.updateCamera(dt, groundY); view.update(t, dt);
-    if (!ctx.spectate) { playerAudio(ctx); hud.handleEvents(client.events); }
+    playerAudio(ctx); if (!ctx.spectate) hud.handleEvents(client.events);
     view.setGhost(ghostOf(ctx));
     overlay.draw(t); minimap.draw(t); fx.update(dt);
     fps += (1000 / Math.max(1, raw) - fps) * 0.05; frameAvg += (raw - frameAvg) * 0.05;
