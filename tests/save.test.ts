@@ -28,7 +28,7 @@ describe('save games', () => {
     run(w, 200);
     const p = w.players[0], hq = w.buildings.find((b) => b.owner === 0 && b.type === 'hq')!;
     p.money += 5000;
-    const site = w.placeBuilding(0, 'barracks', hq.cx + 30, hq.cz + 30) ?? w.placeBuilding(0, 'barracks', hq.cx - 30, hq.cz - 30);
+    const site = [[30, 30], [-30, -30], [30, -30], [-30, 30], [0, 40], [40, 0], [0, -40], [-40, 0]].reduce<ReturnType<World['placeBuilding']>>((b, [dx, dz]) => b ?? w.placeBuilding(0, 'barracks', hq.cx + dx, hq.cz + dz, w.units.filter((u) => u.owner === 0 && u.kind === 'builder').map((u) => u.id)), null);
     const [upId] = Object.entries(w.cfg.upgrades).find(([, u]) => w.buildings.some((b) => b.owner === 0 && b.type === u.building && b.done && !b.dead && !b.research)) ?? [];
     if (upId) w.buildings.find((b) => b.owner === 0 && b.type === w.cfg.upgrades[upId].building && b.done && !b.dead && !b.research)!.research = { id: upId, t: 40 };
     const how = w.spawnUnit('howitzer', 0, hq.cx + 12, hq.cz); w.toggleDeploy([how]);

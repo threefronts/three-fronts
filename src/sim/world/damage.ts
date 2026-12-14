@@ -29,7 +29,8 @@ export function killUnit(w: World, u: Unit, by: number) {
   u.alive = false; u.hp = 0;
   if (u.garrison) { u.garrison.garrison.splice(u.garrison.garrison.indexOf(u), 1); u.garrison = null; }
   if (u.ride) { u.ride.riders.splice(u.ride.riders.indexOf(u), 1); u.ride = null; }
-  u.riders.slice().forEach((r, k) => { dismount(w, r, k); damageUnit(w, r, r.maxHp * w.cfg.transport.ejectDmg, by); });
+  const crash = u.armor === 'air' ? 1 : w.cfg.transport.ejectDmg;
+  u.riders.slice().forEach((r, k) => { dismount(w, r, k); damageUnit(w, r, r.maxHp * crash, by); });
   onUnitKilled(w, u, by);
   const v = w.players[u.owner]; v.lost++; bump(v.tally.lost, u.kind);
   if (by >= 0 && w.players[by]) { const p = w.players[by], kv = p.kv ??= {}; p.kills++; kv[u.owner] = (kv[u.owner] ?? 0) + 1; bump(p.tally.killed, u.kind); }

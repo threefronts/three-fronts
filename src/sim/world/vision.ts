@@ -30,5 +30,6 @@ export function stepVision(w: World, dt: number) {
     const bvm = flares.length && lit(b.cx, b.cz) ? Math.max(vm, w.visionK) : vm;
     stamp(b.team, b.cx, b.cz, (!b.done ? 26 : w.cfg.buildings[b.type].vision ?? 42) * bvm);
   }
+  for (const p of w.points) if (p.kind !== 'supply' && p.owner >= 0) stamp(p.owner, p.x, p.z, w.cfg.economy.pointVision * vm);
   w.reveals = w.reveals.filter((r) => r.until > w.time); for (const r of w.reveals) stamp(r.team, r.x, r.z, r.r);
 }

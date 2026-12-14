@@ -1,4 +1,4 @@
-import { isHero, type UnitKind } from '../sim/config';
+import { canBuildWith, isHero, type UnitKind } from '../sim/config';
 import { Building, type Unit } from '../sim/entities';
 import { getFaction } from '../sim/factions';
 import type { CampCtx } from './difficulty';
@@ -99,7 +99,7 @@ const spotOf = (id: string) => (spots ??= (() => {
   }
   return out;
 })())[id];
-const noFightersLeft = (r: Run) => r.total('team') > 0 && !(r.live('team') as Unit[]).some((u) => u.kind !== 'builder');
+const noFightersLeft = (r: Run) => r.total('team') > 0 && !(r.live('team') as Unit[]).some((u) => !canBuildWith(u.kind));
 const sideDef = (sm: SideMission): MissionDef => {
   const fac = sm.faction === 'pick' ? 'aegis' : sm.faction, next = MISSIONS.find((m) => m.id === sm.next);
   return {
@@ -120,7 +120,7 @@ const sideDef = (sm: SideMission): MissionDef => {
     goals: () => sm.objectives.map(goalOf),
     setup(r) {
       const f = r.foes[0];
-      r.remove(r.units()); r.remove(r.units(f).filter((u) => u.kind === 'builder'));
+      r.remove(r.units()); r.remove(r.units(f).filter((u) => canBuildWith(u.kind)));
       for (const s of sm.start) { const us = r.spawn(s.kind, r.me, ...where(r, s.at), s.n, s.tag ?? 'team'); if (sm.hero && isHero(s.kind)) r.tag('hero', us); }
       for (const u of sm.enemy.units) r.spawn(u.kind, f, ...where(r, u.at), u.n, u.tag);
       for (const b of sm.enemy.buildings) r.place(b.type, f, ...where(r, b.at), b.tag);

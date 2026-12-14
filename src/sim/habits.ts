@@ -21,7 +21,7 @@ export function paint(w: World, src: Unit, t: Unit | Building) {
 
 export const paintMult = (w: World, t: Unit | Building, owner: number) => (habit(w, owner, 'aegis') && painted(w, t, w.players[owner].team) ? 1 + w.cfg.fx.paint.dmg : 1);
 
-const unrecoverable = new Set(['heli', 'vbied', 'convoy']);
+const unrecoverable = new Set(['heli', 'chinook', 'vbied', 'convoy']);
 export const recoverable = (w: World, wreck: Unit) =>
   !wreck.alive && !isHero(wreck.kind) && !unrecoverable.has(wreck.kind) && habit(w, wreck.owner, 'aegis') && (wreck.recover > 0 || wreck.wreckT < w.cfg.fx.recovery.window);
 
@@ -189,7 +189,7 @@ function tryUnpack(w: World, u: Unit) {
 export const hiddenCache = (w: World, b: Building, team: number) => b.type === 'cache' && b.team !== team && !enemyNear(w, b, team, w.cfg.fx.cache.radius);
 function enemyNear(w: World, b: Building, team: number, r: number) {
   let found = false;
-  w.hash.each<Unit>(b.cx, b.cz, r, (e) => { if (!found && e.alive && e.team === team && e.kind !== 'heli' && Math.hypot(e.x - b.cx, e.z - b.cz) <= r) found = true; });
+  w.hash.each<Unit>(b.cx, b.cz, r, (e) => { if (!found && e.alive && e.team === team && e.armor !== 'air' && Math.hypot(e.x - b.cx, e.z - b.cz) <= r) found = true; });
   return found;
 }
 
@@ -198,7 +198,7 @@ function stepCache(w: World, b: Building, step: number) {
   w.hash.each<Unit>(b.cx, b.cz, C.radius, (e) => { if (e.alive && e.owner === b.owner && e.hp < e.maxHp && Math.hypot(e.x - b.cx, e.z - b.cz) <= C.radius) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * C.heal * step); });
   if (b.charges <= 0) return;
   let foe = false;
-  w.hash.each<Unit>(b.cx, b.cz, C.trigger, (e) => { if (!foe && e.alive && e.team !== b.team && e.kind !== 'heli' && Math.hypot(e.x - b.cx, e.z - b.cz) <= C.trigger) foe = true; });
+  w.hash.each<Unit>(b.cx, b.cz, C.trigger, (e) => { if (!foe && e.alive && e.team !== b.team && e.armor !== 'air' && Math.hypot(e.x - b.cx, e.z - b.cz) <= C.trigger) foe = true; });
   if (!foe) return;
   b.charges = 0;
   for (let i = 0; i < C.ambush; i++) { const a = (i / C.ambush) * Math.PI * 2; w.spawnUnit('squad', b.owner, b.cx + Math.cos(a) * 5, b.cz + Math.sin(a) * 5); }

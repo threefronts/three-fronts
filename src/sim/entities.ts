@@ -1,4 +1,4 @@
-import { B, floorH, isInf, type Armor, type BuildingType, type PointKind, type PowerKind, type UnitKind, type Weapon } from './config';
+import { B, floorH, isAir, isInf, type Armor, type BuildingType, type PointKind, type PowerKind, type UnitKind, type Weapon } from './config';
 import type { Field } from './nav';
 import type { Effective } from './factions';
 import type { UnitDef } from './config';
@@ -88,4 +88,4 @@ export interface Player {
   reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean;
 }
 export const habitDefaults = (period: number) => ({ reqT: period, reqLost: 0, morale: 0, surgeT: 0, scrap: 0, uplink: false });
-export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : k === 'heli' ? 'air' : 'veh');
+export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : isAir(k) ? 'air' : 'veh');

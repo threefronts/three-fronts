@@ -12,7 +12,11 @@ export const rofMult = (w: World, u: Unit) => 1 + (u.horde ? w.cfg.abilities.hor
 
 export function toggleDeploy(w: World, us: Unit[]) {
   const hs = us.filter((u) => u.alive && hasAbility(u, 'deploy') && !u.garrison), on = hs.some((u) => u.deployT < 0);
-  for (const u of hs) if (on) { if (u.deployT < 0) { u.deployT = 0; u.order.type = 'idle'; u.order.field = null; } } else u.deployT = -1;
+  for (const u of hs) if (on) { if (u.deployT < 0 && (u.kind !== 'chinook' || canLand(w, u.x, u.z))) { u.deployT = 0; u.order.type = 'idle'; u.order.field = null; } } else u.deployT = -1;
+}
+
+export function canLand(w: World, x: number, z: number) {
+  return w.terrain.heightAt(x, z) > w.terrain.waterLevel + 0.3 && !w.nav.isBlocked(0, x, z) && !w.nav.isBlocked(0, x + 3, z) && !w.nav.isBlocked(0, x - 3, z) && !w.nav.isBlocked(0, x, z + 3) && !w.nav.isBlocked(0, x, z - 3) && w.terrain.slopeAt(x, z, 3) < 0.45;
 }
 
 function medic(w: World, h: Unit) {

@@ -1,4 +1,4 @@
-import { POWERS, cloneBalance, type Balance, type BuildingType, type PowerKind, type UnitDef, type UnitKind } from './config';
+import { POWERS, cloneBalance, listed, type Balance, type BuildingType, type PowerKind, type UnitDef, type UnitKind } from './config';
 import { effectiveFor, effectiveUnits } from './factions';
 import { applyBolt, fortRubble, onBuildingLost, orderRecover, orderUnpack, packBuilding, painted, type BoltKind, type Zone } from './habits';
 import { toggleDeploy } from './abilities';
@@ -12,7 +12,7 @@ import { baseSupply, buildTerrain, getMap, populate, type MapDef } from './maps'
 import { addBuilding, advanceBuild, buildEnv, canConstruct, hasBuilding, orderBuild, pickBuilders, placeBuilding } from './world/construction';
 import { buildingIncome, sellBuilding } from './world/economy';
 import { ejectUnit, tunnelUnits, dismount } from './world/garrison';
-import { addMarker, orderAttack, orderForceFire, orderGuard, orderHold, orderMove, orderScatter, setRally, stop } from './world/orders';
+import { addMarker, orderAttack, orderForceFire, orderGuard, orderHarvest, orderHold, orderMove, orderScatter, setRally, stop } from './world/orders';
 import { canBuildHero, dequeue, heroLock, heroQueued, queueUnit, setRepeat } from './world/production';
 import { addXp, damageUnit, inCraterCover, killUnit } from './world/damage';
 import { cancelResearch, canResearch, grantUpgrade, research, researching, researchLock } from './world/research';
@@ -44,7 +44,7 @@ export class World {
   id = Math.random().toString(36).slice(2);
   emitFx = true; winner = -2; navDirty = false; navAt = 0; ais: Ticker[] = []; abilT = 0; reveals: { team: number; x: number; z: number; r: number; until: number }[] = [];
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
-  allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || l.includes(id); }
+  allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || listed(l, id); }
   get skirmish() { return !this.allowed; }
   zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   gatherT = 0; pointT = 0; victT = 0; markerId = 1;
@@ -72,7 +72,7 @@ export class World {
     }
     if (this.cfg.mutators?.scrapyard) spawnScrapyard(this);
     this.nav.rebuild();
-    ensureConnected(this); this.nav.rebuild();
+    ensureConnected(this); this.nav.rebuild(); stepVision(this, 0);
   }
 
   buildEnv() { return buildEnv(this); }
@@ -122,6 +122,7 @@ export class World {
 
   orderMove(us: Unit[], x: number, z: number, attackMove = false, queue = false) { orderMove(this, us, x, z, attackMove, queue); }
   orderHold(us: Unit[]) { orderHold(us); }
+  orderHarvest(us: Unit[], depot: CapturePoint | null = null) { orderHarvest(this, us, depot); }
   orderGuard(us: Unit[], x: number, z: number, target: Unit | Building | null = null) { orderGuard(this, us, x, z, target); }
   orderScatter(us: Unit[]) { orderScatter(this, us); }
   orderForceFire(us: Unit[], x: number, z: number, b: Building | null = null) { orderForceFire(this, us, x, z, b); }

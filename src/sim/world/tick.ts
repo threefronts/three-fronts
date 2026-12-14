@@ -2,6 +2,7 @@ import { stepAbilities } from '../abilities';
 import { stepCollapse } from '../buildings';
 import { stepGun, stepProjectiles } from '../combat';
 import { bump, type Building } from '../entities';
+import { localUnit } from '../factions';
 import { onBuilt, stepHabits } from '../habits';
 import { placeY, stepUnit } from '../movement';
 import type { World } from '../world';
@@ -72,7 +73,7 @@ function stepBuildings(w: World, dt: number) {
 function completeBuilding(w: World, b: Building) {
   onBuilt(w, b); w.emit({ t: 'built', x: b.cx, z: b.cz, owner: b.owner, k: b.type });
   if (b.owner >= 0) bump(w.players[b.owner].tally.built, b.type);
-  if (b.type === 'supplycenter' && !b.selfBuild) deploy(w, b, 'truck');
+  if (b.type === 'supplycenter' && !b.selfBuild) deploy(w, b, localUnit(w.players[b.owner].faction, 'truck'));
 }
 
 function expireMarkers(w: World) {

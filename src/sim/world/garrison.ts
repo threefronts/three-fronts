@@ -16,9 +16,9 @@ export function evictWeakest(occ: Unit[], cap: number, incoming: number, out: (u
 }
 
 export function dismount(w: World, u: Unit, k = 0) {
-  const v = u.ride; if (!v) return;
+  const v = u.ride; if (!v || (v.alive && v.armor === 'air')) return;
   v.riders.splice(v.riders.indexOf(u), 1); u.ride = null;
-  const a = v.heading + Math.PI + (k - 2) * 0.6, r = 3.2 + (k & 1) * 1.4;
+  const a = v.heading + Math.PI + (k - 2) * 0.6, r = (v.kind === 'chinook' ? 6 : 3.2) + (k & 1) * 1.4 + (k >> 2) * 1.2;
   let x = clamp(v.x + Math.cos(a) * r, 3, w.size - 3), z = clamp(v.z + Math.sin(a) * r, 3, w.size - 3);
   if (w.nav.isBlocked(1, x, z)) { x = v.x; z = v.z; }
   u.x = u.px = x; u.z = u.pz = z; u.y = u.py = w.terrain.heightAt(x, z); u.heading = v.heading;

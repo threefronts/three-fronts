@@ -1,7 +1,8 @@
-import { DEFENSES, HERO, UNIT_FACTION, UNIT_REQUIRES, isHero, isInf, type AiDef, type BuildingType, type Difficulty, type UnitKind } from '../sim/config';
-import { buildRequires, incomeBuilding, localBuilding } from '../sim/factions';
+import { DEFENSES, HERO, UNIT_REQUIRES, canBuildWith, isAir, isHero, isInf, isLabor, type AiDef, type BuildingType, type Difficulty, type UnitKind } from '../sim/config';
+import { buildRequires, incomeBuilding, localBuilding, localUnit, unitAllowed } from '../sim/factions';
+import { carryCap, firePort } from '../sim/world/transport';
 import { BOLT, boltCost, boltable, habit, recoverCost, recoverable, type BoltKind } from '../sim/habits';
-import { checkPlacement } from '../sim/placement';
+import { checkPlacement, inSight } from '../sim/placement';
 import type { Building, CapturePoint, Unit } from '../sim/entities';
 import { canEnter } from '../sim/movement';
 import { damaged } from '../sim/buildings';
@@ -12,7 +13,7 @@ type Task = { type: 'capture'; pt: CapturePoint } | { type: 'garrison'; b: Build
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-type Anchor = 'depot' | 'outpost' | 'front' | 'expand';
+type Anchor = 'depot' | 'outpost' | 'front' | 'expand' | 'stage';
 type Step = { t: BuildingType; army: number; air?: boolean; at?: Anchor };
 const PLANS: Record<Difficulty, Step[]> = {
   easy: [{ t: 'barracks', army: 0 }, { t: 'supplycenter', army: 0 }, { t: 'factory', army: 4 }, { t: 'helipad', army: 14 }],
@@ -23,7 +24,7 @@ const PLANS: Record<Difficulty, Step[]> = {
 const HABIT_PLAN: Record<string, Step[]> = {
   aegis: [{ t: 'uplink', army: 7 }, { t: 'recoverybay', army: 9 }],
   dominion: [{ t: 'speaker', army: 6 }, { t: 'farm', army: 7 }, { t: 'speaker', army: 12, at: 'outpost' }, { t: 'farm', army: 15 }],
-  militia: [{ t: 'cache', army: 5, at: 'front' }, { t: 'cache', army: 9, at: 'outpost' }, { t: 'cache', army: 14, at: 'front' }],
+  militia: [{ t: 'tunnel', army: 2, at: 'front' }, { t: 'cache', army: 5, at: 'front' }, { t: 'tunnel', army: 7, at: 'stage' }, { t: 'cache', army: 9, at: 'outpost' }, { t: 'tunnel', army: 10, at: 'outpost' }, { t: 'cache', army: 14, at: 'front' }, { t: 'tunnel', army: 16, at: 'stage' }],
 };
 
 export interface Profile { name: string; strike: number; ratio: number; research: number; wt: Partial<Record<UnitKind, number>>; plan: Step[] }
@@ -35,6 +36,7 @@ export const PROFILES: Profile[] = [
   { name: 'tech', strike: 1.15, ratio: 1, research: 1.6, wt: { howitzer: 0.1, sniper: 0.1, tank: 0.1 }, plan: [{ t: 'techlab', army: 5 }, { t: 'radar', army: 8 }, { t: 'market', army: 10 }] },
 ];
 const LATE: UnitKind[] = ['ironside', 'hunter'];
+const CAP: Partial<Record<BuildingType, number>> = { recoverybay: 1, techlab: 1, radar: 1, uplink: 1, speaker: 2, helipad: 2, emplacement: 2, cache: 3 };
 const RESEARCH: Record<Difficulty, string[]> = {
   easy: ['hardened', 'supplylines', 'plating'],
   medium: ['supplylines', 'trade', 'fiveyear', 'smuggler', 'hardened', 'nationalism', 'triage', 'plating', 'overdrive', 'optics'],
@@ -61,7 +63,7 @@ export class AIPlayer implements Ticker {
     if (this.acc < this.def.think || this.me.defeated) return;
     this.acc = 0;
     if (this.w.rng.next() < this.def.sloppy) return;
-    const all = this.w.units.filter((u) => u.owner === this.pid && u.alive), own = all.filter((u) => u.kind !== 'builder' && u.kind !== 'truck' && !u.ride);
+    const all = this.w.units.filter((u) => u.owner === this.pid && u.alive), own = all.filter((u) => !isLabor(u.kind) && !u.ride);
     for (const [id, t] of this.tasks) if (!own.some((u) => u.id === id) || (t.type === 'scout' && t.until < this.w.time)) this.tasks.delete(id);
     const enemies = this.known();
     for (const e of enemies) this.seen[e.id] = { k: e.kind, t: this.w.time };
@@ -71,6 +73,7 @@ export class AIPlayer implements Ticker {
     this.hero(own);
     this.research(own);
     this.spend(own, enemies, all);
+    this.labor(all);
     this.captureTask(own);
     this.defend(own, enemies);
     this.garrisonTask(own);
@@ -86,10 +89,23 @@ export class AIPlayer implements Ticker {
   }
 
   private local(t: BuildingType) { return localBuilding(this.me.faction, t, !this.w.skirmish); }
+  private localU(k: UnitKind) { return localUnit(this.me.faction, k); }
+  private tunnels() { return this.w.buildings.filter((b) => b.type === 'tunnel' && b.owner === this.pid && b.done && !b.dead); }
+
+  private labor(all: Unit[]) {
+    const w = this.w; if (this.localU('truck') !== 'worker') return;
+    const ws = all.filter((u) => u.kind === 'worker' && !u.ride), tuns = this.diff === 'easy' ? [] : this.tunnels();
+    let need = (this.diff === 'easy' ? 1 : 2) - ws.filter((u) => u.order.type === 'build').length;
+    for (const u of ws.filter((x) => x.order.type === 'idle' || x.order.type === 'garrison').sort((a, b) => (b.garrison ? 1 : 0) - (a.garrison ? 1 : 0))) {
+      if (need-- > 0) { const t = !u.garrison && u.order.type === 'idle' && tuns.find((b) => dist(u, { x: b.cx, z: b.cz }) < 60 && canEnter(u, b, w)); if (t) w.orderGarrison([u], t); continue; }
+      if (u.garrison || u.order.type === 'garrison') w.orderMove([u], u.x, u.z);
+      u.order.type = 'harvest';
+    }
+  }
 
   private habits(all: Unit[]) {
     const w = this.w, me = this.me, hq = w.buildings.find((b) => b.owner === this.pid && b.type === 'hq' && !b.dead); if (!hq) return;
-    const idle = all.filter((u) => u.kind === 'builder' && u.order.type === 'idle'), home = { x: hq.cx, z: hq.cz };
+    const idle = all.filter((u) => canBuildWith(u.kind) && u.order.type === 'idle' && !u.garrison), home = { x: hq.cx, z: hq.cz };
     if (idle.length && habit(w, this.pid, 'aegis')) {
       const wr = w.wrecks.find((x) => x.owner === this.pid && x.recover === 0 && recoverable(w, x) && dist(x, home) < 120 && me.money >= recoverCost(w, x) + 150);
       if (wr) { w.recover([idle.shift()!], wr.id); }
@@ -169,9 +185,9 @@ export class AIPlayer implements Ticker {
 
   private spend(own: Unit[], enemies: Unit[], all: Unit[]) {
     const w = this.w, c = w.cfg.units, me = this.me;
-    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0 };
+    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0 };
     if (this.def.counterBuild) {
-      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0 } as Record<UnitKind, number>;
+      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0 } as Record<UnitKind, number>;
       if (this.diff === 'hard') for (const s of Object.values(this.seen)) n[s.k]++; else for (const e of enemies) n[e.kind]++;
       n.tank += 3 * (n.titan + n.dragon); n.squad += 3 * n.phantom;
       const tot = Object.values(n).reduce((a, b) => a + b, 0) || 1;
@@ -186,6 +202,7 @@ export class AIPlayer implements Ticker {
     if (nOf('hunter') >= 6) wt.hunter = 0;
     if (this.diff !== 'easy' && nOf('vbied') < 2 && w.buildings.some((b) => b.garrison.length && b.gTeam !== me.team)) wt.vbied += 0.04;
     if (inf >= 5 && nOf('medic') < Math.min(3, inf / 8)) wt.medic = 0.08;
+    if (this.diff !== 'easy' && inf >= 6 && nOf('chinook') < (this.diff === 'hard' ? 2 : 1)) wt.chinook = 0.12;
     for (const [k, v] of Object.entries(this.prof.wt)) wt[k as UnitKind] += v;
     if (!wantApc) wt.apc = 0;
     if (enemies.length < 3 && own.length > 14) { wt.tank += 0.4; wt.howitzer += 0.25; wt.squad = 0.1; }
@@ -194,9 +211,14 @@ export class AIPlayer implements Ticker {
     const have = (k: UnitKind) => all.filter((u) => u.kind === k).length + w.buildings.reduce((n, b) => n + (b.owner === this.pid ? b.queue.filter((q) => q.kind === k).length : 0), 0);
     const centers = w.buildings.filter((b) => b.owner === this.pid && b.type === 'supplycenter' && b.done && !b.dead).length;
     const trucks = this.diff === 'easy' ? 1 : Math.min(this.diff === 'hard' ? 5 : 4, Math.max(2, centers * 2));
-    if (have('builder') < (this.diff !== 'easy' && own.length >= 8 ? 2 : 1) && this.enqueue('builder')) return;
-    if (have('truck') < Math.min(trucks, 1 + Math.floor(own.length / 4)) && me.money >= c.truck.cost + 50 && this.enqueue('truck')) return;
+    const bk = this.localU('builder'), tk = this.localU('truck'), wantB = this.diff !== 'easy' && own.length >= 8 ? 2 : 1, wantT = Math.min(trucks, 1 + Math.floor(own.length / 4));
+    if (bk === tk) { if (have(bk) < wantB + Math.ceil(wantT * 0.8 / w.cfg.supply.workerLoad) && me.money >= c[bk].cost + 50 && this.enqueue(bk)) return; }
+    else {
+      if (have(bk) < wantB && this.enqueue(bk)) return;
+      if (have(tk) < wantT && me.money >= c[tk].cost + 50 && this.enqueue(tk)) return;
+    }
     const reserve = (this.def.powers && me.cd.barrage <= 10 && w.has(this.pid, 'techlab') ? this.def.reserve : 0) + this.reserve;
+    if (wt.chinook > 0 && !have('chinook') && me.money >= c.chinook.cost + reserve && this.enqueue('chinook')) return;
     const late = LATE.filter((k) => wt[k] > 0).sort((x, y) => wt[y] - wt[x])[0];
     if (late && this.diff !== 'easy') { if (me.money < c[late].cost + reserve) return; if (this.enqueue(late)) return; }
     const batch = this.diff === 'easy' ? 1 : 2;
@@ -211,30 +233,26 @@ export class AIPlayer implements Ticker {
     }
   }
 
-  private available(k: UnitKind) { const req = UNIT_REQUIRES[k]; return (UNIT_FACTION[k] ?? this.me.faction) === this.me.faction && (!req || this.w.has(this.pid, req)) && this.w.cfg.units[k].producedBy.some((t) => this.w.has(this.pid, t)); }
+  private available(k: UnitKind) { const req = UNIT_REQUIRES[k]; return unitAllowed(this.me.faction, k) && (!req || this.w.has(this.pid, req)) && this.w.cfg.units[k].producedBy.some((t) => this.w.has(this.pid, t)); }
 
   private buildTask(army: number, enemies: Unit[]) {
     const w = this.w, me = this.me, c = w.cfg.buildings, hard = this.diff === 'hard';
     const mine = w.buildings.filter((b) => b.owner === this.pid && !b.dead);
     const count = (t: BuildingType) => mine.filter((b) => b.type === t).length;
     const hq = mine.find((b) => b.type === 'hq'); this.reserve = 0; if (!hq) return;
-    const hurt = mine.find((b) => b.done && damaged(b)), idle = w.units.filter((u) => u.alive && u.owner === this.pid && u.kind === 'builder' && u.order.type === 'idle');
-    if (hurt && idle.length) w.orderBuild(idle, hurt);
-    const plan = this.plan, airThreat = enemies.some((e) => e.kind === 'heli');
+    const hurt = mine.find((b) => b.done && damaged(b)), idle = w.units.filter((u) => u.alive && u.owner === this.pid && canBuildWith(u.kind) && u.order.type === 'idle' && !u.ride);
+    const orphan = mine.find((b) => !b.done && !w.units.some((u) => u.owner === this.pid && u.alive && u.order.type === 'build' && (u.order.building === b || u.order.queue.includes(b))));
+    if (orphan) w.orderBuild(w.pickBuilders(this.pid, [], orphan.cx, orphan.cz), orphan);
+    else if (hurt && idle.length) w.orderBuild(idle.slice(0, 2), hurt);
+    const plan = this.plan, airThreat = enemies.some((e) => isAir(e.kind)), trade = incomeBuilding(me.faction, !w.skirmish);
     const have: Record<string, number> = {}; let next: BuildingType | null = null, idx = 0, anchor: { x: number; z: number; id?: number } | undefined;
     for (let i = 0; i < plan.length; i++) {
-      const s = plan[i], t = this.local(s.t); if ((s.air && !airThreat) || !t) continue;
+      const s = plan[i], t = s.t === 'market' ? trade : this.local(s.t); if ((s.air && !airThreat) || !t || count(t) >= (CAP[t] ?? 99)) continue;
       const at = s.at && this.anchorFor(s.at, mine, hq); if (s.at && !at) continue;
       have[t] = (have[t] ?? 0) + 1; if (count(t) < have[t]) { if (army >= s.army) { next = t; idx = i; anchor = at || undefined; } break; }
     }
-    if (!next && this.diff !== 'easy') {
-      const lowDepot = w.points.some((p) => p.kind === 'supply' && p.stock < 4500 && dist(p, { x: hq.cx, z: hq.cz }) < 55);
-      const wantExpand = (lowDepot || (w.time > (hard ? 180 : 260) && count('supplycenter') < 2)) && count('supplycenter') < (hard ? 4 : 3);
-      const depSpot = wantExpand ? this.anchorFor('depot', mine, hq) : undefined;
-      if (depSpot) { next = 'supplycenter'; anchor = depSpot; }
-    }
-    const trade = incomeBuilding(me.faction, !w.skirmish);
-    if (!next && this.diff !== 'easy' && w.time > 600 && me.income < 40 && count(trade) < 6) next = trade;
+    const ec = this.econ(mine, hq, count);
+    if (ec && (!next || ec.urgent)) { next = ec.t; anchor = ec.at; idx = ec.t === 'supplycenter' ? 0 : plan.length; }
     if (!next && me.money >= 1200) {
       idx = plan.length;
       const expandSpot = this.diff !== 'easy' ? this.anchorFor('expand', mine, hq) : undefined;
@@ -248,7 +266,7 @@ export class AIPlayer implements Ticker {
     const blocker = (t: BuildingType): BuildingType => { const r = reqs(t).find((x) => !mine.some((b) => b.type === x)); return r ? blocker(r) : t; };
     if (reqs(next).some((r) => !w.has(this.pid, r))) { const b = blocker(next); if (b === next || !w.canConstruct(this.pid, b)) return; next = b; }
     const underway = mine.filter((b) => !b.done).length;
-    if (underway >= 1 && next !== 'barracks' && next !== 'supplycenter') return;
+    if (underway >= (hard ? 2 : 1) && next !== 'barracks' && next !== 'supplycenter') return;
     const def = c[next]; this.reserve = me.money >= def.cost * 0.6 ? Math.min(def.cost, 500) : 0;
     const extra = idx >= 3;
     if (me.money < def.cost + (extra ? 300 : 0) || (underway && me.money < def.cost + 200)) return;
@@ -260,14 +278,31 @@ export class AIPlayer implements Ticker {
     const r0 = dep ? 12 : isDef ? 22 : rear ? 18 : 16;
     const base = Math.atan2(mid - az, mid - ax) + (rear ? Math.PI : 0);
     const minClear = Math.max(def.w, def.d) + 5;
+    let unseen: { x: number; z: number } | null = null;
     for (const spaced of [true, false]) {
       for (let r = r0; r <= 48; r += 5) for (let k = 0; k < 16; k++) {
         const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4 + w.rng.range(-0.1, 0.1);
         const px = ax + Math.cos(a) * r, pz = az + Math.sin(a) * r;
         if (spaced && mine.some((b) => Math.hypot(px - b.cx, pz - b.cz) < Math.max(b.w, b.d) + minClear)) continue;
-        if (checkPlacement(env, def.w, def.d, px, pz).ok) { if (w.placeBuilding(this.pid, next, px, pz) && anchor?.id !== undefined) this.tried.set(anchor.id, w.time); return; }
+        const pr = checkPlacement(env, def.w, def.d, px, pz); if (!pr.ok) continue;
+        if (!inSight((x, z) => w.visible(me.team, x, z), pr.cx, pr.cz, def.w, def.d)) { unseen ??= { x: pr.cx, z: pr.cz }; continue; }
+        if (w.placeBuilding(this.pid, next, px, pz) && anchor?.id !== undefined) this.tried.set(anchor.id, w.time); return;
       }
     }
+    const scout = unseen && w.pickBuilders(this.pid, [], unseen.x, unseen.z)[0];
+    if (scout && scout.order.type !== 'move') w.orderMove([scout], unseen!.x, unseen!.z);
+  }
+
+  // Payback-driven: expand to fresh depots first, then buy passive income (markets/farms, drop zones) once hauling can't keep up with the clock.
+  private econ(mine: Building[], hq: Building, count: (t: BuildingType) => number): { t: BuildingType; at?: { x: number; z: number; id?: number }; urgent: boolean } | null {
+    const w = this.w, me = this.me, hard = this.diff === 'hard'; if (this.diff === 'easy') return null;
+    const home = { x: hq.cx, z: hq.cz }, homeStock = w.points.filter((p) => p.kind === 'supply' && dist(p, home) < 60).reduce((s, p) => s + p.stock, 0);
+    if ((homeStock < 7000 || w.time > (hard ? 150 : 260)) && count('supplycenter') < (hard ? 5 : 3)) { const at = this.anchorFor('depot', mine, hq); if (at) return { t: 'supplycenter', at, urgent: homeStock < 4000 }; }
+    const want = (hard ? 30 : 20) + w.time / (hard ? 7 : 10); if (me.income >= want || w.time < (hard ? 150 : 300)) return null;
+    const trade = incomeBuilding(me.faction, !w.skirmish), drop = this.local('dropzone'), bonus = me.eff.marketIncome;
+    const pay = (t: BuildingType) => w.cfg.buildings[t].cost / Math.max(0.5, (t === 'farm' ? w.cfg.fx.farm.max * 0.6 : w.cfg.buildings[t].income ?? 0) + (t === trade && t !== 'dropzone' ? bonus : 0));
+    const opts = ([[trade, hard ? 8 : 5], [drop, hard ? 3 : 2]] as [BuildingType | null, number][]).filter(([t, cap]) => t && count(t) < cap && w.canConstruct(this.pid, t)).map(([t]) => t!).sort((a, b) => pay(a) - pay(b));
+    return opts[0] ? { t: opts[0], urgent: me.income < want * 0.6 } : null;
   }
 
   private tried = new Map<number, number>();
@@ -290,6 +325,7 @@ export class AIPlayer implements Ticker {
       return b ? { x: b.cx, z: b.cz } : undefined;
     }
     const tun = mine.filter((b) => b.type === 'tunnel');
+    if (at === 'stage') { if (!this.target || !tun.length) return undefined; const st = this.stage(this.target); return tun.some((b) => near(b, st, 40)) ? undefined : st; }
     if (!tun.length) return { x: hq.cx, z: hq.cz };
     const spots = w.points.filter((p) => p.kind !== 'supply' && p.owner === team && p.ownerPlayer === this.pid && !tun.some((b) => near(b, p, 30))).sort((a, b) => foeD(a) - foeD(b));
     if (spots[0]) return spots[0];
@@ -343,7 +379,7 @@ export class AIPlayer implements Ticker {
     if (!defenders.length) return;
     for (const u of defenders) this.tasks.set(u.id, { type: 'defend', until: this.defendUntil, x: threat.x, z: threat.z });
     this.go(defenders.filter((u) => u.kind !== 'howitzer' || dist(u, threat!) > w.def(this.pid, 'howitzer').range), threat.x, threat.z);
-    w.orderUnload(defenders.filter((u) => u.kind === 'apc'));
+    w.orderUnload(defenders.filter((u) => carryCap(w, u) > 0 && !firePort(w, u)));
     if (threat.home) {
       this.mode = 'gather';
       if (w.tunnelUnits(this.pid).length) {
@@ -438,11 +474,12 @@ export class AIPlayer implements Ticker {
   }
 
   private repairTask(own: Unit[]) {
+    const tuns = this.diff === 'easy' ? [] : this.tunnels();
     for (const u of own) {
-      const hero = isHero(u.kind) || u.kind === 'medic';
-      if (u.garrison || (!hero && (!this.def.retreat || isInf(u.kind)))) continue;
+      const hero = isHero(u.kind) || u.kind === 'medic', hole = tuns.filter((b) => dist(u, { x: b.cx, z: b.cz }) < 70 && canEnter(u, b, this.w)).sort((a, b) => dist(u, { x: a.cx, z: a.cz }) - dist(u, { x: b.cx, z: b.cz }))[0];
+      if (u.garrison || (!hero && !hole && (!this.def.retreat || isInf(u.kind)))) continue;
       const t = this.tasks.get(u.id);
-      if ((!t || t.type === 'defend') && u.hp < u.maxHp * (hero ? 0.4 : 0.3)) { this.tasks.set(u.id, { type: 'repair' }); this.w.orderMove([u], this.me.baseX, this.me.baseZ); }
+      if ((!t || t.type === 'defend') && u.hp < u.maxHp * (hero ? 0.4 : 0.3)) { this.tasks.set(u.id, { type: 'repair' }); if (hole) this.w.orderGarrison([u], hole); else this.w.orderMove([u], this.me.baseX, this.me.baseZ); }
       else if (t?.type === 'repair' && u.hp > u.maxHp * 0.85) this.tasks.delete(u.id);
     }
   }
@@ -479,7 +516,7 @@ export class AIPlayer implements Ticker {
   private strike(own: Unit[], enemies: Unit[]) {
     const w = this.w, me = this.me, board = this.board, def = this.def;
     const S = own.filter((u) => !this.tasks.has(u.id));
-    const sup = S.filter((u) => u.kind === 'howitzer'), docs = S.filter((u) => u.kind === 'medic'); let main = S.filter((u) => u.kind !== 'howitzer' && u.kind !== 'medic');
+    const sup = S.filter((u) => u.kind === 'howitzer'), docs = S.filter((u) => u.kind === 'medic'), lift = S.filter((u) => u.kind === 'chinook'); let main = S.filter((u) => u.kind !== 'howitzer' && u.kind !== 'medic' && u.kind !== 'chinook');
     if (def.markers) this.readMarkers(main);
     if (w.time < this.overrideUntil || w.time < this.homeUntil) return;
     const foes = this.enemyBases(), held = this.mode === 'attack' && this.target && foes.length > 1 && foes.some((f) => dist({ x: f.baseX, z: f.baseZ }, this.target!) < 5);
@@ -512,6 +549,7 @@ export class AIPlayer implements Ticker {
       this.mode = 'gather'; board.ready.delete(this.pid); this.say('Falling back to regroup'); this.go(S, stage.x, stage.z, false); return;
     }
     if (pow < this.startPower * 0.25) { this.mode = 'gather'; board.ready.delete(this.pid); return; }
+    if (lift.length) { this.shuttle(S, target); main = main.filter((u) => !this.tasks.has(u.id)); }
     const inf = me.faction === 'dominion' ? main.filter((u) => isInf(u.kind)) : [];
     if (inf.length >= 5) {
       const mid = inf.sort((a, b) => dist(a, target) - dist(b, target))[inf.length >> 1], cx = Math.round(mid.x / 12) * 12, cz = Math.round(mid.z / 12) * 12;
@@ -526,18 +564,28 @@ export class AIPlayer implements Ticker {
 
   private loadCarriers(S: Unit[], at: { x: number; z: number }) {
     if (this.diff === 'easy') return;
-    const w = this.w, cap = w.cfg.transport.capacity;
-    for (const v of S.filter((u) => u.kind === 'apc' && !u.garrison && u.riders.length < cap && dist(u, at) < 25)) {
-      const free = cap - v.riders.length - [...this.tasks.values()].filter((t) => t.type === 'board' && t.apc === v).length;
+    const w = this.w;
+    for (const v of S.filter((u) => !u.garrison && u.riders.length < carryCap(w, u) && dist(u, at) < 25)) {
+      const free = carryCap(w, v) - v.riders.length - [...this.tasks.values()].filter((t) => t.type === 'board' && t.apc === v).length;
       const inf = S.filter((u) => isInf(u.kind) && !isHero(u.kind) && u.kind !== 'medic' && !this.tasks.has(u.id) && dist(u, v) < 30).sort((a, b) => dist(a, v) - dist(b, v)).slice(0, Math.max(0, free));
       for (const u of inf) this.tasks.set(u.id, { type: 'board', apc: v, until: w.time + 20 });
       if (inf.length) w.orderBoard(inf, v);
     }
   }
+  private shuttle(S: Unit[], target: { x: number; z: number }) {
+    const w = this.w, home = { x: this.me.baseX, z: this.me.baseZ };
+    for (const v of S.filter((u) => u.kind === 'chinook' && !this.tasks.has(u.id))) {
+      const pax = S.filter((u) => isInf(u.kind) && !isHero(u.kind) && u.kind !== 'medic' && !this.tasks.has(u.id) && dist(u, target) > 120 && dist(u, v) < 70);
+      if (v.riders.length >= Math.min(carryCap(w, v), 4) || (v.riders.length && !pax.length)) this.ferry([v], target);
+      else if (pax.length) this.loadCarriers([v, ...pax], v);
+      else this.go([v], home.x, home.z, false);
+    }
+  }
+
   private ferry(S: Unit[], target: { x: number; z: number }) {
     const w = this.w; let any = false;
-    for (const v of S.filter((u) => u.kind === 'apc' && u.riders.length)) {
-      const d = dist(v, target) || 1, k = Math.max(0, (d - 24) / d);
+    for (const v of S.filter((u) => u.riders.length && !firePort(w, u))) {
+      const d = dist(v, target) || 1, k = Math.max(0, (d - (v.kind === 'chinook' ? 60 : 24)) / d);
       this.tasks.set(v.id, { type: 'ferry', x: v.x + (target.x - v.x) * k, z: v.z + (target.z - v.z) * k, until: w.time }); any = true;
       for (const [id, t] of this.tasks) if (t.type === 'board' && t.apc === v) this.tasks.delete(id);
     }

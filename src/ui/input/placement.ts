@@ -1,5 +1,5 @@
 import type { BuildingType } from '../../sim/config';
-import { checkPlacement } from '../../sim/placement';
+import { NOT_SEEN, checkPlacement, inSight } from '../../sim/placement';
 import type { Ctx } from '../ctx';
 import { buildBlock } from '../hud';
 import type { Feedback } from './feedback';
@@ -21,7 +21,7 @@ export class BuildPlacement {
       c.client.send({ c: 'unpack', pid: c.me, uid: c.build.convoy, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw });
       this.fb.ping(c.build.ghost.cx, c.build.ghost.cz, '#d9b46a'); c.mode = null; c.build.ghost = null; c.build.convoy = null;
     } else if (c.build.ghost?.ok) {
-      c.client.send({ c: 'build', pid: c.me, type: c.build.type, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw, q: shift, ids: mineOf(c).filter((u) => u.kind === 'builder').map((u) => u.id) });
+      c.client.send({ c: 'build', pid: c.me, type: c.build.type, x: c.build.ghost.cx, z: c.build.ghost.cz, dir, yaw, q: shift, ids: mineOf(c).filter((u) => u.kind === 'builder' || u.kind === 'worker').map((u) => u.id) });
       if (!shift) { c.mode = null; c.build.ghost = null; }
     }
     c.build.anchor = null; c.build.dir = null;
@@ -37,9 +37,8 @@ export class BuildPlacement {
 
   private preview(type: BuildingType) {
     const c = this.ctx, d = c.cfg.buildings[type], env = c.client.placeEnv(c.cfg), a = c.build.anchor;
-    if (!a) { c.build.ghost = checkPlacement(env, d.w, d.d, c.hover.x, c.hover.z, c.build.yaw); return; }
-    const dx = c.hover.x - a.x, dz = c.hover.z - a.z;
-    if (Math.hypot(dx, dz) > 2.0) { c.build.dir = Math.atan2(dz, dx); c.build.yaw = c.build.dir - Math.PI / 2; }
-    c.build.ghost = checkPlacement(env, d.w, d.d, a.x, a.z, c.build.yaw);
+    if (a) { const dx = c.hover.x - a.x, dz = c.hover.z - a.z; if (Math.hypot(dx, dz) > 2.0) { c.build.dir = Math.atan2(dz, dx); c.build.yaw = c.build.dir - Math.PI / 2; } }
+    const g = checkPlacement(env, d.w, d.d, a?.x ?? c.hover.x, a?.z ?? c.hover.z, c.build.yaw);
+    c.build.ghost = g.ok && c.build.convoy === null && !inSight((x, z) => c.client.seeing(x, z), g.cx, g.cz, d.w, d.d) ? { ...g, ok: false, reason: NOT_SEEN } : g;
   }
 }

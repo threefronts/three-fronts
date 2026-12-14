@@ -1,7 +1,7 @@
 import { DEFENSES, type BuildingType, type UnitKind } from '../sim/config';
 import { classic, factionOf, paletteFor, type Ctx } from './ctx';
 
-export const KEYS: Record<UnitKind, string> = { squad: '1', tank: '2', howitzer: '3', heli: '4', builder: 'b', truck: 'v', rpg: 'g', jeep: 'j', aa: 'k', sniper: 'o', titan: '⇧h', dragon: '⇧h', phantom: '⇧h', apc: '⇧j', medic: '⇧m', ironside: '⇧i', hunter: '⇧x', vbied: '⇧b', convoy: '' };
+export const KEYS: Record<UnitKind, string> = { squad: '1', tank: '2', howitzer: '3', heli: '4', builder: 'b', truck: 'v', rpg: 'g', jeep: 'j', aa: 'k', sniper: 'o', titan: '⇧h', dragon: '⇧h', phantom: '⇧h', apc: '⇧j', medic: '⇧m', ironside: '⇧i', hunter: '⇧x', vbied: '⇧b', convoy: '', worker: 'b', chinook: '⇧c' };
 export const BUILD_KEYS: Record<string, BuildingType> = { '5': 'barracks', '6': 'factory', '7': 'helipad', '8': 'supplycenter', '9': 'techlab', '0': 'turret', n: 'tunnel', c: 'radar', m: 'dropzone', y: 'market', f: 'flak', l: 'emplacement' };
 export const KEYBINDS: [string, string, string?][] = [
   ['LMB', 'select · drag to box · double-click same type'], ['Shift+LMB', 'add / remove from selection'], ['RMB', 'move · attack · garrison · board · capture'], ['Shift+RMB', 'attack-move there'], ['RMB', 'rally point (building selected)'],

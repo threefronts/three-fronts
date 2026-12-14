@@ -1,6 +1,6 @@
 import { installAI } from '../ai/brain';
-import { cloneBalance, isInf, type Balance, type BuildingType, type Difficulty, type UnitKind } from '../sim/config';
-import { getFaction } from '../sim/factions';
+import { cloneBalance, isInf, isLabor, type Balance, type BuildingType, type Difficulty, type UnitKind } from '../sim/config';
+import { getFaction, localUnit } from '../sim/factions';
 import { checkPlacement } from '../sim/placement';
 import { Building, type CapturePoint, type Unit } from '../sim/entities';
 import { World, type PlayerSpec, type Ticker } from '../sim/world';
@@ -72,7 +72,7 @@ export class Run implements Ticker {
     this.s = { st: this.goals.map(() => 'active'), rev: this.goals.map(() => -1), mem: this.goals.map(() => 0), flags: {}, tags: {}, banners: [], cam: null, alert: 0, acc: 0, won: false, over: false, reason: '', kills0: 0, lost0: 0, camp: structuredClone(camp), trig: [], seq: 0, hl: 0, earned: [] };
     w.autoWin = false; w.allowed = { pid: this.me, ...allowOf(m.id) };
     m.others.forEach((o, i) => { const p = w.players[i + 1]; if (!p) return; if (o.money !== undefined) p.money = o.money; if (o.income) p.eff.income *= o.income; });
-    if (m.base === false) for (const u of this.units(this.me, ['builder'])) u.alive = false;
+    if (m.base === false) for (const u of this.units(this.me, ['builder', 'worker'])) u.alive = false;
     applyDifficulty(this); m.setup?.(this); applyEffects(this); w.nav.rebuild();
     this.s.kills0 = this.p.kills; this.s.lost0 = this.p.lost; this.s.hl = this.p.heroLost;
     this.index(); this.reveal(true);
@@ -204,7 +204,7 @@ export class Run implements Ticker {
   near(x: number, z: number, r: number, pid = this.me) { return this.units(pid).some((u) => Math.hypot(u.x - x, u.z - z) < r); }
 
   spawn(kind: UnitKind, owner: number, x: number, z: number, n = 1, tag?: string) {
-    const S = this.w.size, us = Array.from({ length: n }, (_, i) => this.w.spawnUnit(kind, owner, Math.min(S - 6, Math.max(6, x + (i % 4) * 3.2)), Math.min(S - 6, Math.max(6, z + Math.floor(i / 4) * 3.2))));
+    const S = this.w.size, k = kind === 'builder' && this.w.players[owner] ? localUnit(this.w.players[owner].faction, kind) : kind, us = Array.from({ length: n }, (_, i) => this.w.spawnUnit(k, owner, Math.min(S - 6, Math.max(6, x + (i % 4) * 3.2)), Math.min(S - 6, Math.max(6, z + Math.floor(i / 4) * 3.2))));
     if (tag) this.tag(tag, us); else for (const u of us) this.ents.set(u.id, u);
     return us;
   }
@@ -247,7 +247,7 @@ export type Pred = { test: Test; prog?: (r: Run) => string; guard?: boolean };
 export const built = (type: BuildingType, n = 1): Pred => ({ test: (r) => done(r.count(type) >= n), prog: (r) => `${Math.min(n, r.count(type))}/${n}` });
 export const builtAll = (types: BuildingType[]): Pred => ({ test: (r) => done(types.every((t) => r.count(t) > 0)), prog: (r) => `${types.filter((t) => r.count(t) > 0).length}/${types.length}` });
 export const army = (n: number, kinds?: UnitKind[]): Pred => {
-  const c = (r: Run) => r.units(r.me, kinds).filter((u) => u.kind !== 'builder' && u.kind !== 'truck').length;
+  const c = (r: Run) => r.units(r.me, kinds).filter((u) => !isLabor(u.kind)).length;
   return { test: (r) => done(c(r) >= n), prog: (r) => `${Math.min(n, c(r))}/${n}` };
 };
 export const infantry = (n: number) => army(n, (['squad', 'rpg', 'sniper'] as UnitKind[]).filter(isInf));

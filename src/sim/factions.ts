@@ -1,4 +1,4 @@
-import { BUILD_REQUIRES, CLASSIC, DEFENSES, FACTION_ONLY, POWER_REQUIRES, type Balance, type BuildingType, type PowerKind, type UnitDef, type UnitKind } from './config';
+import { BUILD_REQUIRES, CLASSIC, DEFENSES, FACTION_ONLY, POWER_REQUIRES, UNIT_FACTION, type Balance, type BuildingType, type PowerKind, type UnitDef, type UnitKind } from './config';
 
 export interface UnitMods { hp?: number; cost?: number; time?: number; speed?: number; dmg?: number; range?: number; vision?: number }
 export interface FactionMods {
@@ -9,13 +9,13 @@ export interface FactionMods {
 export interface Sub { id: string; name: string; desc: string; mods: FactionMods }
 export interface Faction {
   id: string; name: string; short: string; desc: string; habit: string; defense: BuildingType; names: Partial<Record<UnitKind | BuildingType, string>>; mods: FactionMods; subs: Sub[];
-  palette: BuildingType[]; stands?: Partial<Record<BuildingType, BuildingType>>; income: BuildingType; requires?: Partial<Record<BuildingType, BuildingType[]>>; powerRequires?: Partial<Record<PowerKind, BuildingType>>;
+  palette: BuildingType[]; stands?: Partial<Record<BuildingType, BuildingType>>; income: BuildingType; requires?: Partial<Record<BuildingType, BuildingType[]>>; powerRequires?: Partial<Record<PowerKind, BuildingType>>; swap?: Partial<Record<UnitKind, UnitKind>>;
 }
 
 export const FACTIONS: Faction[] = [
   { id: 'aegis', name: 'United States', short: 'USA', desc: 'High-tech armour and air power. Fewer, tougher, pricier units — every loss hurts.', habit: 'Nobody left behind: a Requisition payout every minute shrinks with your losses; builders recover wrecked vehicles; infantry and recon paint targets for +10% damage.', defense: 'turret',
-    palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'uplink', 'dropzone', 'recoverybay', 'flak', 'emplacement', 'turret'], stands: { radar: 'uplink', market: 'recoverybay' }, income: 'dropzone', requires: { dropzone: ['uplink'] },
-    names: { squad: 'Ranger Squad', rpg: 'Javelin Team', tank: 'Main Battle Tank', howitzer: 'Paladin SPG', heli: 'Attack Helicopter', turret: 'Guardian Turret', barracks: 'Barracks', factory: 'Armor Depot', helipad: 'Airfield', techlab: 'Command Lab', jeep: 'Recon Humvee', aa: 'Avenger AA', sniper: 'Marksman Team', radar: 'Radar Station', dropzone: 'Airdrop Zone', flak: 'Patriot Battery', emplacement: 'Firebase Artillery', market: 'Commerce Exchange', uplink: 'Uplink Tower', recoverybay: 'Recovery Bay', titan: 'Titan Prototype', apc: 'Bison APC', medic: 'Field Medic Team', ironside: 'Heavy Assault Tank' },
+    palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'uplink', 'dropzone', 'recoverybay', 'flak', 'emplacement', 'turret'], stands: { radar: 'uplink', market: 'recoverybay' }, income: 'dropzone', requires: { dropzone: ['uplink', 'techlab'] },
+    names: { squad: 'Ranger Squad', rpg: 'Javelin Team', tank: 'Main Battle Tank', howitzer: 'Paladin SPG', heli: 'Attack Helicopter', turret: 'Guardian Turret', barracks: 'Barracks', factory: 'Armor Depot', helipad: 'Airfield', techlab: 'Command Lab', jeep: 'Recon Humvee', aa: 'Avenger AA', sniper: 'Marksman Team', radar: 'Radar Station', dropzone: 'Airdrop Zone', flak: 'Patriot Battery', emplacement: 'Firebase Artillery', market: 'Commerce Exchange', uplink: 'Uplink Tower', recoverybay: 'Recovery Bay', titan: 'Titan Prototype', apc: 'Bison APC', medic: 'Field Medic Team', ironside: 'Heavy Assault Tank', chinook: 'Chinook Transport' },
     mods: { units: { tank: { hp: 1.1 }, heli: { cost: 0.9, hp: 1.1 }, squad: { hp: 1.1, cost: 1.1 }, rpg: { range: 1.1 } } }, subs: [
     { id: 'armor', name: 'Armored Corps', desc: 'Tanks +25% HP and 10% cheaper; infantry 10% dearer.', mods: { units: { tank: { hp: 1.25, cost: 0.9 }, squad: { cost: 1.1 } } } },
     { id: 'air', name: 'Air Cavalry', desc: 'Helicopters 20% cheaper and faster; tanks 10% dearer.', mods: { units: { heli: { cost: 0.8, speed: 1.15 }, tank: { cost: 1.1 } } } },
@@ -30,8 +30,8 @@ export const FACTIONS: Faction[] = [
     { id: 'rocket', name: 'Rocket Forces', desc: 'Howitzers and carpet bombing 25% cheaper.', mods: { units: { howitzer: { cost: 0.75 } }, powerCost: 0.85 } },
   ] },
   { id: 'militia', name: 'Middle East Coalition', short: 'MEC', desc: 'Fast irregulars. Strong economy, cheap buildings, deadly from cover and ambush.', habit: 'Improvise and move: infantry scavenge Scrap from wrecks and rubble for vehicle bolt-ons; production buildings pack up and relocate; hidden caches heal and spring ambushes; sandstorms blind the enemy.', defense: 'rocketpit',
-    palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'dropzone', 'market', 'cache', 'flak', 'emplacement', 'rocketpit', 'tunnel'], income: 'market', requires: { dropzone: ['market'] }, powerRequires: { reveal: 'market' },
-    names: { squad: 'Militia Fighters', rpg: 'RPG Team', tank: 'Light Tank', howitzer: 'Scud Launcher', heli: 'Raider Chopper', rocketpit: 'Rocket Nest', tunnel: 'Tunnel Network', barracks: 'Training Camp', factory: 'Arms Bazaar', helipad: 'Desert Strip', techlab: 'Hidden Lab', jeep: 'Technical Pickup', aa: 'Mobile Flak Truck', sniper: 'Sniper Cell', radar: 'Sentry Post', dropzone: 'Airdrop Cache', flak: 'Anti-Air Nest', emplacement: 'Heavy Mortar Pit', market: 'Black Market', cache: 'Hidden Cache', convoy: 'Packed Convoy', phantom: 'Phantom Commander', apc: 'Troop Truck', vbied: 'Car Bomb' },
+    palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'dropzone', 'market', 'cache', 'flak', 'emplacement', 'rocketpit', 'tunnel'], income: 'market', requires: { dropzone: ['market'] }, powerRequires: { reveal: 'market' }, swap: { builder: 'worker', truck: 'worker' },
+    names: { squad: 'Militia Fighters', rpg: 'RPG Team', tank: 'Light Tank', howitzer: 'Scud Launcher', heli: 'Raider Chopper', rocketpit: 'Rocket Nest', tunnel: 'Tunnel Network', barracks: 'Training Camp', factory: 'Arms Bazaar', helipad: 'Desert Strip', techlab: 'Hidden Lab', jeep: 'Technical Pickup', aa: 'Mobile Flak Truck', sniper: 'Sniper Cell', radar: 'Sentry Post', dropzone: 'Airdrop Cache', flak: 'Anti-Air Nest', emplacement: 'Heavy Mortar Pit', market: 'Black Market', cache: 'Hidden Cache', convoy: 'Packed Convoy', phantom: 'Phantom Commander', apc: 'Troop Truck', vbied: 'Car Bomb', worker: 'Worker' },
     mods: { income: 1.15, buildCost: 0.9, garrison: 0.1, units: { all: { speed: 1.05 }, squad: { cost: 0.9 }, tank: { hp: 0.85, cost: 0.8 }, rpg: { cost: 0.85, dmg: 1.1 } } }, subs: [
     { id: 'insurgents', name: 'Insurgents', desc: 'Garrison range +20%, infantry +15% HP.', mods: { garrison: 0.2, units: { squad: { hp: 1.15 }, rpg: { hp: 1.15 } } } },
     { id: 'smugglers', name: 'Smugglers', desc: 'Income +25%, start with +15% money; units 10% frailer.', mods: { income: 1.25, startMoney: 1.15, units: { all: { hp: 0.9 } } } },
@@ -54,6 +54,8 @@ export function localBuilding(fid: string, t: BuildingType, classic = false): Bu
 }
 export const incomeBuilding = (fid: string, classic = false): BuildingType => (classic ? 'market' : getFaction(fid).income);
 export const buildRequires = (fid: string, t: BuildingType, classic = false): BuildingType[] => (!classic && getFaction(fid).requires?.[t]) || BUILD_REQUIRES[t] || [];
+export const localUnit = (fid: string, k: UnitKind): UnitKind => getFaction(fid).swap?.[k] ?? k;
+export const unitAllowed = (fid: string, k: UnitKind) => (UNIT_FACTION[k] ?? fid) === fid && localUnit(fid, k) === k;
 export const powerRequires = (fid: string, k: PowerKind, classic = false): BuildingType => (!classic && getFaction(fid).powerRequires?.[k]) || POWER_REQUIRES[k];
 
 const mul = (a: number | undefined, b: number | undefined) => (a ?? 1) * (b ?? 1);

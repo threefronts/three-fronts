@@ -15,7 +15,7 @@ export class QuickBars {
 
   update() {
     const c = this.ctx, cl = c.client, tb = trainBuilding(c), me = c.me;
-    const idle = cl.units.filter((u) => u.owner === me && u.kind === 'builder' && u.idle).length, army = cl.units.filter((u) => u.owner === me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck').length;
+    const idle = cl.units.filter((u) => u.owner === me && (u.kind === 'builder' || u.kind === 'worker') && u.idle && !u.garrison).length, army = cl.units.filter((u) => u.owner === me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck' && u.kind !== 'worker').length;
     const wounded = cl.units.filter((u) => u.owner === me && !u.garrison && u.hp < u.maxHp * 0.85).length;
     setTextIfChanged(this.ovw.children[1].querySelector('b') as HTMLElement, String(idle)); this.ovw.children[1].classList.toggle('hot', idle > 0);
     setTextIfChanged(this.ovw.children[2].querySelector('b') as HTMLElement, String(army));

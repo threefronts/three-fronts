@@ -37,7 +37,9 @@ export function stepEconomy(w: World, dt: number) {
     for (const k of POWERS) p.cd[k] = Math.max(0, p.cd[k] - dt); p.heroCd = Math.max(0, p.heroCd - dt);
   }
   for (const u of w.units) {
-    if (!u.alive || u.hp >= u.maxHp || u.garrison) continue;
+    if (!u.alive || u.hp >= u.maxHp) continue;
+    if (u.garrison?.type === 'tunnel') { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * er.tunnelHeal * dt); continue; }
+    if (u.garrison) continue;
     const p = ps[u.owner];
     for (const b of rep) if (b.owner === p.id && !b.dead && Math.hypot(b.cx - u.x, b.cz - u.z) < er.repairRadius) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * er.repairRate * p.eff.repairRate * dt); break; }
   }
@@ -55,7 +57,7 @@ export function stepPoints(w: World, dt: number) {
     if (p.kind === 'supply') continue;
     const def = w.cfg.points[p.kind], present = new Map<number, number>(); let first = -1;
     w.hash.each<Unit>(p.x, p.z, def.radius, (u) => {
-      if (!u.alive || u.kind === 'heli' || Math.hypot(u.x - p.x, u.z - p.z) > def.radius) return;
+      if (!u.alive || u.armor === 'air' || Math.hypot(u.x - p.x, u.z - p.z) > def.radius) return;
       present.set(u.team, (present.get(u.team) ?? 0) + 1); if (first < 0) first = u.owner;
     });
     for (const b of w.buildings) if (b.garrison.length && Math.hypot(b.cx - p.x, b.cz - p.z) < def.radius) present.set(b.gTeam, (present.get(b.gTeam) ?? 0) + 2);
@@ -68,7 +70,7 @@ export function stepPoints(w: World, dt: number) {
         p.owner = team; p.prog = 0; p.ownerPlayer = w.units.find((u) => u.team === team && u.owner >= 0 && Math.hypot(u.x - p.x, u.z - p.z) < def.radius)?.owner ?? first;
         const pl = w.players[p.ownerPlayer], bonus = p.claimed || !pl ? 0 : def.bonus; p.claimed = true; if (pl) pl.tally.captures++;
         if (bonus) { pl.money += bonus; pl.earned += bonus; if (pl.human) w.say(pl.id, `+$${bonus} first-capture bonus`); }
-        w.emit({ t: 'captured', x: p.x, z: p.z, team });
+        w.emit({ t: 'captured', x: p.x, z: p.z, team, owner: p.ownerPlayer });
       } }
     } else if (present.size === 0 && p.prog > 0) p.prog = Math.max(0, p.prog - rate * 0.3);
   }

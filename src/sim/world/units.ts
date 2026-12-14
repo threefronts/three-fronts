@@ -1,4 +1,4 @@
-import { discountedCost, isHero, isInf, type UnitDef, type UnitKind } from '../config';
+import { discountedCost, isAir, isHero, isInf, type UnitDef, type UnitKind } from '../config';
 import { Unit, armorOf } from '../entities';
 import { effectiveUnits } from '../factions';
 import { moraleCostMult } from '../habits';
@@ -15,7 +15,7 @@ export function refreshDefs(w: World) {
 export function spawnUnit(w: World, kind: UnitKind, owner: number, x: number, z: number) {
   const p = w.players[owner], d = unitDef(w, owner, kind);
   const u = new Unit(kind, owner, p.team, x, z, d.hp, armorOf(kind), Math.atan2(w.size / 2 - z, w.size / 2 - x));
-  u.y = w.terrain.heightAt(x, z) + (kind === 'heli' ? 9 : 0); u.py = u.y;
+  u.y = w.terrain.heightAt(x, z) + (isAir(kind) ? 9 : 0); u.py = u.y;
   if (isHero(kind)) { u.rank = 1; u.maxHp = u.hp = u.maxHp * (1 + w.cfg.vet.hp); }
   w.units.push(u); return u;
 }

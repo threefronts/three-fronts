@@ -1,5 +1,6 @@
 import type { PointKind, UnitKind } from '../config';
 import { CapturePoint, Unit, type Player } from '../entities';
+import { localUnit } from '../factions';
 import type { World } from '../world';
 import { addBuilding } from './construction';
 import { spawnUnit } from './units';
@@ -12,7 +13,8 @@ export function buildBase(w: World, p: Player) {
   addBuilding(w, 'hq', p.id, p.team, p.baseX, p.baseZ);
   const sx = Math.sign(w.size / 2 - p.baseX) || 1, sz = Math.sign(w.size / 2 - p.baseZ) || 1;
   for (let i = 0; i < w.cfg.build.startSquads; i++) { const u = spawnUnit(w, 'squad', p.id, p.baseX + sx * (10 + i * 2.2), p.baseZ + sz * 9); u.heading = Math.atan2(sz, sx); }
-  for (let i = 0; i < w.cfg.build.startBuilders; i++) spawnUnit(w, 'builder', p.id, p.baseX + sx * (10 + i * 3), p.baseZ - sz * 9);
+  const bk = localUnit(p.faction, 'builder');
+  for (let i = 0; i < w.cfg.build.startBuilders; i++) spawnUnit(w, bk, p.id, p.baseX + sx * (10 + i * 3), p.baseZ - sz * 9);
   for (let i = 0; i < w.cfg.supply.startTrucks; i++) spawnUnit(w, 'truck', p.id, p.baseX - sx * (8 + i * 3), p.baseZ + sz * 11);
 }
 

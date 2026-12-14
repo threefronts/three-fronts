@@ -17,7 +17,7 @@ export function pickUnit(c: Ctx, sx: number, sy: number, filter?: (u: ViewUnit) 
   for (const u of c.client.units) {
     if (filter && !filter(u)) continue;
     if (u.garrison) continue;
-    const p = screenOf(c, u.x, u.y + (u.kind === 'heli' ? 0 : 1), u.z), d = (p.x - sx) ** 2 + (p.y - sy) ** 2;
+    const p = screenOf(c, u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 0 : 1), u.z), d = (p.x - sx) ** 2 + (p.y - sy) ** 2;
     if (d < bd) { bd = d; best = u; }
   }
   return best;

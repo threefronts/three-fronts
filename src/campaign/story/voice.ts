@@ -12,7 +12,7 @@ export type GameEventKey = UnitEvent | AnnouncerEvent;
 
 export const UNIT_CLASS: Record<UnitKind, VoiceClass> = {
   squad: 'infantry', rpg: 'infantry', sniper: 'infantry', tank: 'vehicle', jeep: 'vehicle', aa: 'vehicle', howitzer: 'vehicle', ironside: 'vehicle', hunter: 'vehicle', vbied: 'vehicle', convoy: 'vehicle',
-  heli: 'air', builder: 'builder', truck: 'truck', titan: 'hero', dragon: 'hero', phantom: 'hero', apc: 'vehicle', medic: 'infantry',
+  heli: 'air', builder: 'builder', truck: 'truck', titan: 'hero', dragon: 'hero', phantom: 'hero', apc: 'vehicle', medic: 'infantry', worker: 'builder', chinook: 'air',
 };
 export const HERO_SPEAKER: Record<FactionId, SpeakerId> = { aegis: 'anvil', dominion: 'zhao', militia: 'phantom' };
 

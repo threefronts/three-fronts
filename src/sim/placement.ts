@@ -5,6 +5,9 @@ export interface Rect { x0: number; z0: number; x1: number; z1: number; cx?: num
 export interface PlaceEnv { terrain: Terrain; rects: Rect[]; points: { x: number; z: number; r: number }[]; gap: number }
 export interface PlaceResult { ok: boolean; gx: number; gz: number; cx: number; cz: number; yaw: number; reason: string }
 
+export const NOT_SEEN = 'Must be in sight of your units';
+export const inSight = (see: (x: number, z: number) => boolean, cx: number, cz: number, w: number, d: number) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].every(([i, j]) => see(cx + i * w * B / 2, cz + j * d * B / 2));
+
 interface Obb { cx: number; cz: number; hw: number; hd: number; cs: number; sn: number }
 
 function obbFromRect(r: Rect): Obb {

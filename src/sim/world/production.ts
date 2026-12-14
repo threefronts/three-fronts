@@ -1,4 +1,5 @@
-import { B, HERO, UNIT_FACTION, UNIT_REQUIRES, isHero, type UnitKind } from '../config';
+import { B, HERO, UNIT_REQUIRES, isHero, type UnitKind } from '../config';
+import { unitAllowed } from '../factions';
 import { bump, type Building } from '../entities';
 import { surging } from '../habits';
 import { clamp } from '../rng';
@@ -28,7 +29,7 @@ export function canBuildHero(w: World, pid: number) {
 
 export function queueUnit(w: World, pid: number, kind: UnitKind, bid = -1, cap = w.cfg.economy.queueMax): boolean {
   const p = w.players[pid], d = unitDef(w, pid, kind), req = UNIT_REQUIRES[kind], cost = unitCost(w, pid, kind);
-  if (!p || p.defeated || p.money < cost || (req && !hasBuilding(w, pid, req)) || !w.allows(pid, 'units', kind) || (UNIT_FACTION[kind] ?? p.faction) !== p.faction || (isHero(kind) && heroLock(w, pid))) return false;
+  if (!p || p.defeated || p.money < cost || (req && !hasBuilding(w, pid, req)) || !w.allows(pid, 'units', kind) || !unitAllowed(p.faction, kind) || (isHero(kind) && heroLock(w, pid))) return false;
   let best: Building | null = null;
   for (const b of w.buildings) if (b.owner === pid && (bid < 0 || b.id === bid) && d.producedBy.includes(b.type) && !b.dead && b.done && b.queue.length < cap && (!best || b.queue.length < best.queue.length)) best = b;
   if (!best) return false;
@@ -70,7 +71,8 @@ export function deploy(w: World, b: Building, kind: UnitKind) {
   }
   const u = spawnUnit(w, kind, b.owner, x, z);
   if (b.dir !== null) u.heading = b.dir;
-  if (kind !== 'truck' && (kind !== 'builder' || b.rally)) orderMove(w, [u], b.rally?.x ?? clamp(x + dx * 10, 4, S - 4), b.rally?.z ?? clamp(z + dz * 10, 4, S - 4), !!b.rally);
+  if (kind === 'worker' && b.type === 'supplycenter') u.order.type = 'harvest';
+  else if (kind !== 'truck' && ((kind !== 'builder' && kind !== 'worker') || b.rally)) orderMove(w, [u], b.rally?.x ?? clamp(x + dx * 10, 4, S - 4), b.rally?.z ?? clamp(z + dz * 10, 4, S - 4), !!b.rally);
   w.emit({ t: 'spawn', x, z, owner: b.owner, k: kind }); if (isHero(kind)) w.emit({ t: 'heroReady', x, z, k: kind, owner: b.owner });
   return u;
 }

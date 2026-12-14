@@ -44,14 +44,15 @@ export class Vegetation {
   private generate() {
     const c = this.client, t = c.terrain, S = c.size, rng = new Rng(c.seed * 31 + 7), f = makeNoise(c.seed + 901).fbm, biome = c.biome;
     const area = (S * S) / (256 * 256), blocked = openSite(c);
+    const hqs = c.buildings.filter((b) => b.type === 'hq');
     const add = (m: number, x: number, z: number, s: number) => this.plants.push({ m, x, z, y: t.heightAt(x, z), s, yaw: rng.next() * 6.28, alive: true });
     const tries = Math.round((biome === 'urban' ? 3800 : biome === 'desert' ? 5200 : 7500) * area);
     for (let n = 0; n < tries; n++) {
       const x = rng.range(6, S - 6), z = rng.range(6, S - 6), h = t.heightAt(x, z), k = t.pavedAt(x, z);
       if (h < t.waterLevel + 0.4 || t.slopeAt(x, z, 2) > 0.5 || k > 0.15 || blocked(x, z, 3)) continue;
-      const d = f(x / 55 + 3, z / 55 + 8, 3), r = rng.next();
+      const d = f(x / 55 + 3, z / 55 + 8, 3), r = rng.next(), camp = hqs.some((q) => Math.hypot(q.cx - x, q.cz - z) < 52 + (d + 0.5) * 16);
       if (biome === 'temperate') {
-        if (d > 0.02 && r < 0.55 + d) add(h > 15 ? 0 : r < 0.3 ? 1 : r < 0.42 ? 2 : 0, x, z, 0.8 + rng.next() * 0.55);
+        if (d > 0.1 && r < 0.4 + d && !camp) add(h > 15 ? 0 : r < 0.3 ? 1 : r < 0.42 ? 2 : 0, x, z, 0.8 + rng.next() * 0.55);
         else if (r < 0.1) add(3, x, z, 0.7 + rng.next() * 0.6); else if (r < 0.13) add(4, x, z, 0.8 + rng.next() * 1.4);
       } else if (biome === 'desert') {
         const oasis = h < t.waterLevel + 2.6;

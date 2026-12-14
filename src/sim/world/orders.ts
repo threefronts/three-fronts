@@ -1,5 +1,5 @@
-import { isInf } from '../config';
-import { Building, newOrder, type Unit } from '../entities';
+import { isAir, isInf } from '../config';
+import { Building, newOrder, type CapturePoint, type Unit } from '../entities';
 import type { Target } from '../combat';
 import type { NavClass } from '../nav';
 import { clamp } from '../rng';
@@ -19,9 +19,17 @@ export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove
     release(w, u, x, z); u.deployT = -1; u.unpackAt = null;
     o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null; o.waypoints = [];
     o.fx = fx; o.fz = fz;
-    o.field = u.kind === 'heli' ? null : w.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
+    o.field = isAir(u.kind) ? null : w.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
     if (!attackMove) u.target = null;
   });
+}
+
+export function orderHarvest(w: World, us: Unit[], depot: CapturePoint | null) {
+  for (const u of us) {
+    if (u.kind !== 'truck' && u.kind !== 'worker') continue;
+    release(w, u); u.order = newOrder(); u.order.type = 'harvest'; u.target = null;
+    if (depot?.kind === 'supply' && depot.stock > 0 && depot !== u.depot) { u.depot = depot; u.phase = 0; }
+  }
 }
 
 export function orderHold(us: Unit[]) {

@@ -31,7 +31,7 @@ export function los(w: World, ax: number, ay: number, az: number, bx: number, by
 }
 
 export function fireY(w: World, u: Unit) { return u.garrison ? u.garrison.topY - 0.6 : u.y + w.def(u.owner, u.kind).eye; }
-export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors * t.fh * 0.5 : t.y + (t.kind === 'heli' ? 0 : 1); }
+export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors * t.fh * 0.5 : t.y + (t.armor === 'air' ? 0 : 1); }
 
 export function effRange(w: World, u: Unit, tgtY: number) {
   const d = w.def(u.owner, u.kind);
@@ -116,7 +116,7 @@ function aimBlock(b: Building, fx: number, fz: number): [number, number, number]
 }
 
 export function fire(w: World, u: Unit, t: Target) {
-  const d0 = w.def(u.owner, u.kind), sq = u.riders.length && u.riders.filter((r) => r.kind === 'squad').length, k = (sq ? 1 + w.cfg.transport.port * sq : 1) * (u.bolts ? boltDmg(w, u) : 1), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
+  const d0 = w.def(u.owner, u.kind), sq = u.kind === 'apc' && u.riders.filter((r) => r.kind === 'squad').length, k = (sq ? 1 + w.cfg.transport.port * sq : 1) * (u.bolts ? boltDmg(w, u) : 1), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);

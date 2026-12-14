@@ -15,7 +15,7 @@ export interface MapDef {
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
   sculpt?: (t: Terrain) => void;
-  props?: Prop[]; fill?: number;
+  props?: Prop[]; fill?: number; hills?: number;
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -29,20 +29,20 @@ const RAW: MapDef[] = [
     points: [['plant', 160, 160], ['supply', 160, 64], ['supply', 160, 256], ['supply', 64, 160], ['supply', 256, 160], ['plant', 96, 96], ['plant', 224, 224], ['plant', 96, 224], ['plant', 224, 96]] },
   { id: 'dunes', name: 'Dune Sea', desc: 'Vast desert of mesas and canyons. Up to six commanders.', size: 384, maxPlayers: 6,
     biome: 'desert', slots: [[48, 48], [336, 336], [48, 336], [336, 48], [48, 192], [336, 192]],
-    points: [['rig', 192, 192], ['rig', 192, 80], ['rig', 192, 304], ['rig', 90, 192], ['rig', 294, 192], ['rig', 192, 136], ['rig', 192, 248], ['supply', 119, 119], ['supply', 265, 265], ['supply', 119, 265], ['supply', 265, 119], ['supply', 148, 192], ['supply', 236, 192]] },
+    points: [['rig', 192, 192], ['rig', 192, 80], ['rig', 192, 304], ['rig', 116, 192], ['rig', 268, 192], ['rig', 192, 136], ['rig', 192, 248], ['rig', 114, 70], ['rig', 270, 314], ['rig', 114, 314], ['rig', 270, 70], ['supply', 119, 119], ['supply', 265, 265], ['supply', 119, 265], ['supply', 265, 119], ['supply', 148, 192], ['supply', 236, 192]] },
   { id: 'fordland', name: 'Fordland', desc: 'A river splits the valley in two. Hold the fords or go around.', size: 224, maxPlayers: 4, biome: 'temperate',
     slots: [[36, 36], [188, 36], [36, 188], [188, 188]], rivers: [[[112, -10], [106, 44], [120, 100], [108, 150], [116, 234]]], fords: [[113, 72], [111, 138]],
-    points: [['rig', 62, 112], ['rig', 162, 112], ['supply', 84, 70], ['supply', 140, 154]] },
+    points: [['rig', 62, 112], ['rig', 162, 112], ['supply', 84, 70], ['supply', 140, 154], ['supply', 140, 70], ['supply', 84, 154]] },
   { id: 'highlands', name: 'Highlands', desc: 'A central plateau with steep ramps. Whoever holds the high ground sees everything.', size: 256, maxPlayers: 4, biome: 'temperate',
     slots: C4(40, 256), plateaus: [[128, 128, 62, 20]],
-    points: [['rig', 128, 128], ['rig', 128, 40], ['rig', 128, 216], ['rig', 40, 128], ['rig', 216, 128], ['supply', 96, 96], ['supply', 160, 160]] },
+    points: [['rig', 128, 128], ['rig', 128, 40], ['rig', 128, 216], ['rig', 40, 128], ['rig', 216, 128], ['supply', 96, 96], ['supply', 160, 160], ['supply', 96, 160], ['supply', 160, 96]] },
   { id: 'twinrivers', name: 'Twin Rivers', desc: 'Three bands of land split by two rivers. Cross at the fords.', size: 288, maxPlayers: 6, biome: 'temperate',
     slots: [[36, 36], [252, 36], [36, 150], [252, 150], [36, 252], [252, 252]],
     rivers: [[[-10, 110], [80, 116], [144, 108], [220, 116], [298, 110]], [[-10, 190], [96, 184], [150, 194], [200, 186], [298, 190]]], fords: [[80, 116], [216, 116], [100, 184], [196, 186]],
-    points: [['rig', 144, 70], ['rig', 144, 150], ['rig', 144, 230], ['supply', 80, 70], ['supply', 216, 230]] },
-  { id: 'steppe', name: 'Great Steppe', desc: 'The largest battlefield: a wide river valley with fords and open ground for armour.', size: 400, maxPlayers: 4, biome: 'temperate',
+    points: [['rig', 144, 70], ['rig', 144, 150], ['rig', 144, 230], ['supply', 80, 70], ['supply', 216, 230], ['supply', 216, 70], ['supply', 80, 230], ['supply', 90, 150], ['supply', 198, 150]] },
+  { id: 'steppe', name: 'Great Steppe', desc: 'The largest battlefield: a wide river valley with fords and open ground for armour.', size: 400, maxPlayers: 4, biome: 'temperate', fill: 0.45, hills: 0.35,
     slots: C4(40, 400), rivers: [[[200, -10], [196, 100], [210, 200], [194, 300], [204, 410]]], fords: [[196, 100], [194, 300]],
-    points: [['rig', 120, 200], ['rig', 280, 200], ['rig', 120, 320], ['rig', 280, 80], ['supply', 150, 130], ['supply', 250, 270]] },
+    points: [['rig', 120, 140], ['rig', 120, 260], ['rig', 280, 140], ['rig', 280, 260], ['supply', 150, 200], ['supply', 250, 200]] },
   { id: 'ford', name: 'Ford Country', desc: 'Two banks, one river, a single ford.', size: 172, maxPlayers: 4, biome: 'temperate', hidden: true, slots: C4(30, 172),
     rivers: [[[86, -10], [80, 40], [92, 86], [84, 130], [88, 182]]], fords: [[86, 63], [88, 110]],
     points: [['rig', 60, 86], ['rig', 112, 86], ['rig', 86, 150], ['supply', 60, 40], ['supply', 112, 132]] },
@@ -61,7 +61,7 @@ export function baseSupply(def: MapDef, i: number): [number, number] {
 export const getMap = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[1];
 export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden).sort((a, b) => a.maxPlayers - b.maxPlayers);
 
-const BASE_FLAT = [46, 80];
+const BASE_FLAT = [58, 92], BASE_CLEAR = 64;
 function thermalErode(t: Terrain, talusSlope: number, iterations: number) {
   const N = t.n, h = t.h, lim = N - 1;
   for (let it = 0; it < iterations; it++) for (let j = 0; j < lim; j++) {
@@ -91,12 +91,12 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = i, z = j, keep = dryMap[j * N + i]; let h: number;
     if (def.biome === 'temperate') {
-      h = 11 + fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 60 + 9, z / 60 + 3, 3)) * 4;
+      h = 11 + (fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 60 + 9, z / 60 + 3, 3)) * 4) * (def.hills ?? 1);
       const l = lake(x / 60 + 31, z / 60 + 17, 3); if (l > 0.12) h -= (l - 0.12) * 40 * (1 - keep);
     } else if (def.biome === 'desert') {
       const m = fbm(x / 80 + 11, z / 80 + 5, 3), mesa = smooth(-0.02, 0.3, m);
-      h = 8 + fbm(x / 130, z / 130, 4) * 7 + mesa * 9 * (1 - keep * 0.9) + Math.sin(x * 0.45 + z * 0.3 + fbm(x / 20, z / 20, 2) * 9) * 0.3;
-      h -= (1 - smooth(0, 0.07, Math.abs(can(x / 100 + 40, z / 100 + 2, 3)))) * 5 * (1 - keep);
+      h = 8 + fbm(x / 130, z / 130, 4) * 7 + mesa * 9 * (1 - keep * 0.9) + Math.sin(x * 0.45 + z * 0.3 + fbm(x / 20, z / 20, 2) * 9) * 0.12;
+      h -= (1 - smooth(0, 0.14, Math.abs(can(x / 100 + 40, z / 100 + 2, 3)))) * 4 * (1 - keep);
       const l = lake(x / 38 + 31, z / 38 + 17, 3); if (l > 0.3) h -= (l - 0.3) * 60 * (1 - keep);
     } else { h = 7 + fbm(x / 90, z / 90, 3) * 2.2; if (plan) h = carveRiver(plan, x, z, h); }
     for (const [px, pz, pr, ph] of def.plateaus ?? []) h += (ph - h) * (1 - smooth(pr * 0.4, pr, Math.hypot(x - px, z - pz)));
@@ -106,7 +106,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     t.h[j * N + i] = h;
   }
   if (def.biome !== 'urban') {
-    thermalErode(t, def.plateaus ? 0.6 : def.biome === 'desert' ? 0.55 : 0.32, 50);
+    thermalErode(t, def.plateaus ? 0.42 : def.biome === 'desert' ? 0.4 : 0.32, 50);
     const micro = makeNoise(seed + 303).fbm;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dryMap[k]); }
   }
@@ -206,9 +206,11 @@ export function cityPlan(def: MapDef, seed: number, nPlayers: number): CityPlan 
 function carveRivers(t: Terrain, def: MapDef) {
   const N = t.n, bed = t.waterLevel - 1.1, shallow = t.waterLevel + 0.4;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const d = Math.min(...def.rivers!.map((r) => polyDist(r, i, j))); if (d > 12) continue;
-    const fd = Math.min(1e9, ...(def.fords ?? []).map(([x, z]) => Math.hypot(i - x, j - z)));
-    const k = j * N + i, target = bed + (shallow - bed) * (1 - smooth(5, 10, fd));
+    const d = Math.min(...def.rivers!.map((r) => polyDist(r, i, j))); if (d > 60) continue;
+    const fd = Math.min(1e9, ...(def.fords ?? []).map(([x, z]) => Math.hypot(i - x, j - z))), ramp = 1 - smooth(10, 60, Math.max(fd, d));
+    if (d > 12 && !ramp) continue;
+    const k = j * N + i, target = bed + (shallow - bed) * (1 - smooth(7, 13, fd));
+    if (ramp) t.h[k] += (shallow + Math.max(0, d - 5) * 0.2 - t.h[k]) * ramp;
     t.h[k] += (target - t.h[k]) * (1 - smooth(4, 12, d));
   }
 }
@@ -277,7 +279,7 @@ function placer(w: World, def: MapDef, nPlayers: number) {
     let lo = 1e9, hi = -1e9;
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) { const h = t.heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     if (lo < t.waterLevel + 1.2 || hi - lo > 2.2) return false;
-    return slots.every(([x, z]) => rectD(x0, z0, x1, z1, x, z) >= 52) && w.points.every((p) => rectD(x0, z0, x1, z1, p.x, p.z) >= 16);
+    return slots.every(([x, z]) => rectD(x0, z0, x1, z1, x, z) >= BASE_CLEAR) && w.points.every((p) => rectD(x0, z0, x1, z1, p.x, p.z) >= 16);
   };
   const place = (type: BuildingType, gx: number, gz: number, bw: number, bd: number, floors: number) => {
     const d = w.cfg.buildings[type], b = new Building(type, -1, -1, gx * B + bw, gz * B + bd, bw, bd, floors, d.blockHp, d.capacity);
@@ -313,6 +315,8 @@ const POOLS: [BuildingType, number][][] = [
   [['warehouse', 6], ['shop', 0.5], ['hall', 0.6]],
 ];
 
+// Per-quadrant budgets: lots are generated quadrant by quadrant, so a global cap starved the last base's quarter.
+const CITY_MAX = 90, CITY_VOL = 3250;
 function populateCity(w: World, def: MapDef, nPlayers: number) {
   const p = cityPlan(def, w.seed, nPlayers), rng = w.rng, S = def.size, f = S / 320, { fits, place } = placer(w, def, nPlayers), N = w.terrain.n;
   const dims = (type: BuildingType, zone: number, dc: number): [number, number, number] => {
@@ -325,29 +329,30 @@ function populateCity(w: World, def: MapDef, nPlayers: number) {
       default: return [rng.int(4, 6), rng.int(3, 5), rng.int(1, 2)];
     }
   };
-  let vol = 0;
+  const nq = [0, 0, 0, 0], vq = [0, 0, 0, 0];
   for (const l of p.lots) {
     if (l.use !== 0) continue;
+    const q = ((l.x0 + l.x1) / 2 > S / 2 ? 1 : 0) + ((l.z0 + l.z1) / 2 > S / 2 ? 2 : 0);
     const gx0 = Math.ceil(l.x0 / B), gz0 = Math.ceil(l.z0 / B), gx1 = Math.floor(l.x1 / B), gz1 = Math.floor(l.z1 / B), W = gx1 - gx0, D = gz1 - gz0;
     if (W < 2 || D < 2) continue;
     const dc = Math.hypot((l.x0 + l.x1) / 2 - S / 2, (l.z0 + l.z1) / 2 - S / 2) / f, sides = [0, 1, 2, 3].sort(() => rng.next() - 0.5);
     for (const side of sides) {
       const len = side < 2 ? W : D; let c = rng.int(0, l.zone >= 2 ? 2 : 0);
-      while (c < len - 1 && w.buildings.length < 440 && vol < 15000) {
+      while (c < len - 1 && nq[q] < CITY_MAX && vq[q] < CITY_VOL) {
         const type = pickW(rng, POOLS[l.zone]); let [fw, fd, fl] = dims(type, l.zone, dc);
         fw = Math.min(fw, len - c);
         const sb = l.zone === 2 ? rng.int(1, 2) : l.zone === 3 ? rng.int(0, 1) : 0, gap = [rng.next() < 0.3 ? 1 : 0, rng.int(0, 1), rng.int(1, 2), 1][l.zone];
         fd = Math.min(fd, (side < 2 ? D : W) - sb);
         if (fw < 2 || fd < 2) { c++; continue; }
         const [gx, gz, bw, bd] = side === 0 ? [gx0 + c, gz0 + sb, fw, fd] : side === 1 ? [gx0 + c, gz1 - sb - fd, fw, fd] : side === 2 ? [gx0 + sb, gz0 + c, fd, fw] : [gx1 - sb - fd, gz0 + c, fd, fw];
-        if (fits(gx, gz, bw, bd, gap)) { place(type, gx, gz, bw, bd, fl); vol += bw * bd * fl; c += fw + gap; } else c++;
+        if (fits(gx, gz, bw, bd, gap)) { place(type, gx, gz, bw, bd, fl); vq[q] += bw * bd * fl; nq[q]++; c += fw + gap; } else c++;
       }
     }
-    if (l.zone !== 2) for (let q = 0; q < 24 && w.buildings.length < 440 && vol < 15000; q++) {
+    if (l.zone !== 2) for (let q = 0; q < 24 && nq[q] < CITY_MAX && vq[q] < CITY_VOL; q++) {
       const type = pickW(rng, POOLS[l.zone]), [fw, fd, fl] = dims(type, l.zone, dc), [bw, bd] = rng.next() < 0.5 ? [fw, fd] : [fd, fw];
       if (bw > W || bd > D) continue;
       const gx = gx0 + rng.int(0, W - bw), gz = gz0 + rng.int(0, D - bd);
-      if (fits(gx, gz, bw, bd, 1)) { place(type, gx, gz, bw, bd, Math.max(1, fl - 1)); vol += bw * bd * fl; }
+      if (fits(gx, gz, bw, bd, 1)) { place(type, gx, gz, bw, bd, Math.max(1, fl - 1)); vq[q] += bw * bd * fl; nq[q]++; }
     }
     const yard = l.zone === 3 ? 0.62 : l.zone === 0 || (l.zone === 1 && rng.next() < 0.5) ? 0.4 : 0;
     if (yard) for (let j = Math.ceil(l.z0); j <= l.z1; j++) for (let i = Math.ceil(l.x0); i <= l.x1; i++) { const k = j * N + i; if (w.terrain.paved[k] < 0.12) w.terrain.paved[k] = yard; }
@@ -356,7 +361,7 @@ function populateCity(w: World, def: MapDef, nPlayers: number) {
 
 function populateRural(w: World, def: MapDef, nPlayers: number) {
   const S = def.size, rng = w.rng, t = w.terrain, N = t.n, desert = def.biome === 'desert', { fits, place } = placer(w, def, nPlayers);
-  const bases = def.slots.slice(0, nPlayers), near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < 52) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
+  const bases = def.slots.slice(0, nPlayers), near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < BASE_CLEAR) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
   const want = Math.round((desert ? 9 : 12) * (S * S) / (256 * 256) * (def.fill ?? 1)), taken: [number, number][] = [];
   const lane = (x: number, z: number, hz: boolean, len: number, ph: number, hw: number) => {
     for (let a = -len; a <= len; a++) {

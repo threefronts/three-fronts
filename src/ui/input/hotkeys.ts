@@ -1,12 +1,13 @@
 import { HERO, isHero, type UnitKind } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import { factionOf, nameOf, unitPrice } from '../ctx';
+import { unitAllowed } from '../../sim/factions';
 import { KEYS, buildFor } from '../keys';
 import type { CameraRig } from './camera';
 import type { Feedback } from './feedback';
 import { cancelMode } from './modes';
 import type { Selection } from './selection';
-import { hasHabit, howitzersSelected, mineOf, trainTarget } from './rules';
+import { hasHabit, howitzersSelected, mineOf, seats, trainTarget } from './rules';
 
 export class Hotkeys {
   readonly held = new Set<string>(); focused = true;
@@ -44,7 +45,8 @@ export class Hotkeys {
     if (k === ' ' || k === 'h') { e.preventDefault(); this.camera.centerBase(); }
     if (k === 'i') this.selection.nextIdle();
     if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
-    for (const kind of Object.keys(KEYS) as UnitKind[]) if (k === KEYS[kind]) this.train(kind);
+    const fid = factionOf(c)?.id ?? '';
+    for (const kind of Object.keys(KEYS) as UnitKind[]) if (k === KEYS[kind] && unitAllowed(fid, kind)) this.train(kind);
   }
 
   private shifted(k: string) {
@@ -61,7 +63,7 @@ export class Hotkeys {
   private unload() {
     const c = this.ctx, b = c.selB !== null ? c.client.bById.get(c.selB) : undefined;
     if (b?.capacity) c.client.send({ c: 'unload', pid: c.me, bid: b.id });
-    for (const u of mineOf(c)) if (u.owner === c.me && u.kind === 'apc') c.client.send({ c: 'unload', pid: c.me, bid: u.id });
+    for (const u of mineOf(c)) if (u.owner === c.me && seats(c, u)) c.client.send({ c: 'unload', pid: c.me, bid: u.id });
   }
 
   private train(kind: UnitKind) {

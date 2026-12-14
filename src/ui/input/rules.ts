@@ -1,10 +1,12 @@
-import type { ViewBuilding } from '../../client/client';
-import { B } from '../../sim/config';
+import type { ViewBuilding, ViewUnit } from '../../client/client';
+import { B, carrySeats } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import { classic, factionOf } from '../ctx';
 
 export const mineOf = (c: Ctx) => c.client.units.filter((u) => c.sel.has(u.id));
-export const howitzersSelected = (c: Ctx) => [...c.sel].some((id) => { const u = c.client.unitById.get(id); return u?.owner === c.me && u.kind === 'howitzer'; });
+export const howitzersSelected = (c: Ctx) => [...c.sel].some((id) => { const u = c.client.unitById.get(id); return u?.owner === c.me && (u.kind === 'howitzer' || u.kind === 'chinook'); });
+export const seats = (c: Ctx, u: ViewUnit) => carrySeats(c.cfg, u.kind, factionOf(c, u.owner)?.id ?? '');
+export const airborne = (u: ViewUnit) => u.kind === 'heli' || (u.kind === 'chinook' && u.deploy < 2);
 export const myTeam = (c: Ctx) => c.client.players[c.me]?.team ?? 0;
 export const isEnemyBuilding = (c: Ctx, b: ViewBuilding) => b.team >= 0 ? b.team !== myTeam(c) : b.gTeam >= 0 && b.gTeam !== myTeam(c);
 export const hasHabit = (c: Ctx, fid: string) => !classic(c) && factionOf(c)?.id === fid;

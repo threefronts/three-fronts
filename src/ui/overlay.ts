@@ -195,10 +195,10 @@ export class Overlay {
     for (const u of cl.units) {
       if (u.garrison) continue;
       const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
-      if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
+      if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
       if (isHero(u.kind)) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), top = this.P(u.x, u.y + 4.2, u.z); g.beginPath(); g.ellipse(base.x, base.y + 2, 24, 11, 0, 0, 6.283); g.strokeStyle = u.stealth ? 'rgba(255,211,77,.35)' : '#ffd34d'; g.lineWidth = 2; g.stroke(); this.text('♛', top.x, top.y, '#ffd34d', 14); }
       if (!selected && !hurt && !hov) continue;
-      const p = this.P(u.x, u.y + (u.kind === 'heli' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
+      const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
       const col = hex(cl.players[u.owner]?.color ?? 0xffffff);
       if (selected || hov) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), rx = isInf(u.kind) ? 13 : 20, ry = isInf(u.kind) ? 6 : 9; g.beginPath(); g.ellipse(base.x, base.y + 2, rx, ry, 0, 0, 6.283); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = selected ? '#9ff0b4' : col; g.lineWidth = selected ? 2 : 1.5; g.stroke(); }
       this.bar(p.x, p.y, isInf(u.kind) ? 26 : 34, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');

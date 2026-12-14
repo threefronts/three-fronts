@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FX_LAYER, SOFT, type Stage } from './stage';
-import type { SimClient } from '../client/client';
+import type { SimClient, ViewUnit } from '../client/client';
 import { makePuffTexture } from './textures';
 import { bomberAegis, bomberDominion, bomberMilitia, type FactionKey } from './factionModels';
 import { SHARED } from './materials';
@@ -8,6 +8,8 @@ import { FLASH, FOG } from './fog';
 import type { GameEvent } from '../sim/world';
 import { floorH } from '../sim/config';
 
+const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
+const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
 const DUST = { sp: 1.4, up: 0.5, life: [0.8, 1.6] as [number, number], s0: 0.6, s1: 1.8, c0: [0.5, 0.44, 0.36, 0.4], c1: [0.5, 0.44, 0.36, 0], flat: true };
 
@@ -445,16 +447,12 @@ export class Fx {
   private trails(dt: number) {
     const c = this.client, t = c.terrain, dc = this.dustC;
     for (const u of c.units) {
-      if (u.garrison || u.kind === 'squad' || u.kind === 'rpg' || u.kind === 'sniper' || u.kind === 'phantom' || u.kind === 'medic') continue;
+      if (u.garrison || u.kind === 'squad' || u.kind === 'rpg' || u.kind === 'sniper' || u.kind === 'phantom' || u.kind === 'medic' || u.kind === 'worker') continue;
       let s = this.uPrev.get(u.id); if (!s) { s = { x: u.x, z: u.z, t: Math.random() * 0.3, e: 0 }; this.uPrev.set(u.id, s); }
       const sp = Math.hypot(u.x - s.x, u.z - s.z) / Math.max(dt, 1e-3); s.x = u.x; s.z = u.z; s.t += dt; s.e += dt;
       if (sp > 40) continue;
       const ch = Math.cos(u.heading), sh = Math.sin(u.heading);
-      if (u.kind === 'heli') {
-        const g = t.heightAt(u.x, u.z), alt = u.y - g;
-        if (alt < 16 && s.t > 0.09) { s.t = 0; const a = Math.random() * 6.283, rr = 2 + Math.random() * 2, k = 1 - alt / 16; this.smoke.spawn(u.x + Math.cos(a) * rr, g + 0.4, u.z + Math.sin(a) * rr, Math.cos(a) * 7 * k, 0.2, Math.sin(a) * 7 * k, 1.2, 1.2, 3.2, [dc[0], dc[1], dc[2], 0.3 * k], [dc[0], dc[1], dc[2], 0], 0.95); }
-        continue;
-      }
+      if (u.kind === 'heli' || u.kind === 'chinook') { this.rotorWash(u, s); continue; }
       const moving = sp > 1.2;
       if (moving && s.t > 0.08) {
         s.t = 0;
@@ -469,6 +467,30 @@ export class Fx {
       }
     }
     if (Math.random() < dt) for (const id of this.uPrev.keys()) if (!c.unitById.has(id)) this.uPrev.delete(id);
+  }
+
+  // Rotor downwash: stronger the lower the rotor, strongest on a landing Chinook; the ground decides what gets kicked up.
+  private rotorWash(u: ViewUnit, s: { t: number }) {
+    const t = this.client.terrain, big = u.kind === 'chinook', reach = big ? 22 : 16, alt = u.y - t.heightAt(u.x, u.z), cam = this.stage.target;
+    if (alt > reach || Math.hypot(u.x - cam.x, u.z - cam.z) > this.stage.zoom * 1.6 + 40) return;
+    let k = 1 - Math.max(0, alt) / reach;
+    if (big && u.deploy === 1) k = Math.min(1, k * 1.4); else if (big && u.deploy >= 2) k *= 0.55;
+    if (s.t < 0.09 / Math.max(0.1, k * (WASH_RATE[this.stage.quality] ?? 1) * (big ? 1.6 : 1))) return;
+    s.t = 0;
+    const biome = this.client.biome, R = big ? 4.5 : 2.5;
+    for (let n = big ? 2 : 1; n > 0; n--) {
+      const a = Math.random() * 6.283, ca = Math.cos(a), sa = Math.sin(a), rr = R * (0.6 + Math.random() * 0.8), x = u.x + ca * rr, z = u.z + sa * rr, g = t.heightAt(x, z), sp = (big ? 10 : 7) * (0.4 + 0.6 * k);
+      if (g < t.waterLevel) {
+        const y = t.waterLevel + 0.2;
+        this.smoke.spawn(x, y, z, ca * sp, 1.2 + 2.5 * k, sa * sp, 0.9, 0.5, 2.2, [...SPRAY, 0.5 * k], [...SPRAY, 0], 0.94, 4);
+        this.smoke.spawn(x, y, z, ca * sp * 1.4, 0.1, sa * sp * 1.4, 0.7, 0.9, 2.8, [...SPRAY, 0.25 * k], [...SPRAY, 0], 0.92);
+        continue;
+      }
+      const paved = t.pavedAt(x, z) > 0.2 || biome === 'urban', desert = biome === 'desert', col = t.scorchAt(x, z) > 0.5 ? ASH : paved ? GRIT : desert ? SAND : this.dustC.slice(0, 3);
+      const al = (desert ? 0.45 : paved ? 0.3 : 0.2) * k;
+      this.smoke.spawn(x, g + 0.35, z, ca * sp, 0.25, sa * sp, 1.1 + Math.random() * 0.6, desert ? 1.4 : 1.1, (big ? 4.5 : 3.2) * (desert ? 1.25 : 1), [col[0], col[1], col[2], al], [col[0], col[1], col[2], 0], 0.95);
+      if (!desert && !paved && Math.random() < 0.7 * k) this.smoke.spawn(x, g + 0.25, z, ca * sp * 1.3 + (Math.random() - 0.5) * 2, 1.5 + Math.random() * 2.5, sa * sp * 1.3 + (Math.random() - 0.5) * 2, 0.8, 0.22, 0.12, [...LEAF, 0.9], [...LEAF, 0], 0.96, 6);
+    }
   }
 
   private updateDebris(dt: number) {

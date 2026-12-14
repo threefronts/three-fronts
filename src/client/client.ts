@@ -161,6 +161,11 @@ export class SimClient {
     const NC = this.nc, id = this.bId[Math.max(0, Math.min(NC - 1, (z / CELL) | 0)) * NC + Math.max(0, Math.min(NC - 1, (x / CELL) | 0))];
     return id >= 0 ? this.bById.get(id) : undefined;
   }
+  seeing(x: number, z: number) {
+    if (!this.fogN) return true;
+    const n = this.fogN, i = Math.min(n - 1, Math.max(0, (x / this.size * n) | 0)), j = Math.min(n - 1, Math.max(0, (z / this.size * n) | 0));
+    return this.fog[j * n + i] === 2;
+  }
   explored(x: number, z: number) {
     if (!this.fogN) return true;
     const n = this.fogN, i = Math.min(n - 1, Math.max(0, (x / this.size * n) | 0)), j = Math.min(n - 1, Math.max(0, (z / this.size * n) | 0));

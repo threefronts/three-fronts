@@ -19,7 +19,7 @@ export class Director {
 
   private retarget(cl: SimClient) {
     const s = this.stage;
-    const army = cl.units.filter((u) => u.kind !== 'builder' && u.kind !== 'truck');
+    const army = cl.units.filter((u) => u.kind !== 'builder' && u.kind !== 'truck' && u.kind !== 'worker');
     if (this.hot.length && Math.random() < 0.75) { const h = this.hot[(Math.random() * this.hot.length) | 0]; this.goal.set(h.x, 0, h.z); s.zoomGoal = 48 + Math.random() * 16; }
     else if (army.length && Math.random() < 0.6) { const u = army[(Math.random() * army.length) | 0]; this.goal.set(u.x, 0, u.z); s.zoomGoal = 55 + Math.random() * 15; }
     else { const bs = cl.buildings.filter((b) => b.owner >= 0 && b.state === 0), b = bs[(Math.random() * bs.length) | 0]; if (b) this.goal.set(b.cx, 0, b.cz); s.zoomGoal = 70 + Math.random() * 25; }

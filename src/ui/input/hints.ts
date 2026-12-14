@@ -1,9 +1,9 @@
 import type { ViewPoint, ViewUnit } from '../../client/client';
-import { isInf } from '../../sim/config';
+import { canBuildWith, isInf } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import { nameOf, unitDef } from '../ctx';
 import { pickWreck, recoverableWreck } from './picking';
-import { hasHabit, isEnemyBuilding, mineOf, myTeam, rallyTarget, rubbleAt, workable } from './rules';
+import { hasHabit, isEnemyBuilding, mineOf, myTeam, rallyTarget, rubbleAt, seats, workable } from './rules';
 
 type Hint = { text: string; col: string };
 
@@ -32,18 +32,19 @@ export function cursorHint(c: Ctx, x: number, y: number): Hint | null {
   if (h.unit && h.unit.team !== myTeam(c)) return units.length ? { text: rangeNote(c, units, h.unit.x, h.unit.z, 'Attack'), col: '#ff6b5a' } : null;
   if (h.bld && isEnemyBuilding(c, h.bld)) return units.length ? { text: rangeNote(c, units, h.bld.cx, h.bld.cz, 'Attack building'), col: '#ff6b5a' } : null;
   if (!units.length) return rallyTarget(c) !== undefined ? { text: 'Set rally point', col: '#7dd3ff' } : h.pt ? pointLabel(c, h.pt) : null;
-  const builders = units.some((u) => u.kind === 'builder'), F = c.cfg.fx;
+  const builders = units.some((u) => canBuildWith(u.kind)), F = c.cfg.fx;
   const wr = builders ? recoverableWreck(c, x, y) : null;
   if (wr) return { text: wr.rec > 0 ? `Recovering ${Math.round(wr.rec * 100)}%` : `Recover ${nameOf(c, wr.kind)} · $${Math.round(unitDef(c, wr.kind).cost * F.recovery.cost)}`, col: '#7dff9a' };
   const rb = builders && hasHabit(c, 'dominion') && !h.bld ? rubbleAt(c, h.x, h.z) : undefined;
   if (rb) return { text: `Raise rubble fort · $${Math.round(c.cfg.buildings.bunker.cost * F.fort.cost)}`, col: '#f2b33d' };
   if (hasHabit(c, 'militia') && units.some((u) => isInf(u.kind))) { const sw = pickWreck(c, x, y); if (sw && sw.scrap > 0) return { text: `Scavenge · ${Math.round(sw.scrap)} scrap`, col: '#ffb35a' }; }
-  if (h.bld && workable(c, h.bld) && units.some((u) => u.kind === 'builder')) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
+  if (h.bld && workable(c, h.bld) && builders) return { text: h.bld.construct < 1 ? 'Help build' : 'Repair', col: '#f2b33d' };
   if (h.bld?.type === 'tunnel' && h.bld.owner === c.me) return { text: `Enter tunnels ${h.bld.garrison}/${h.bld.capacity}`, col: '#d9b46a' };
   if (h.bld && h.bld.capacity > 0 && units.some((u) => isInf(u.kind))) return { text: `Garrison ${h.bld.garrison}/${h.bld.capacity} · +range, cover`, col: '#5ad1ff' };
-  if (h.unit?.kind === 'apc' && h.unit.owner === c.me && units.some((u) => isInf(u.kind))) { const n = c.client.units.filter((u) => u.garrison === h.unit!.id).length, cap = c.cfg.transport.capacity; return { text: n < cap ? `Board ${n}/${cap}` : `Board · full — swaps out the weakest`, col: '#5ad1ff' }; }
+  if (h.unit && h.unit.owner === c.me && seats(c, h.unit) && units.some((u) => isInf(u.kind) && u !== h.unit)) { const n = c.client.units.filter((u) => u.garrison === h.unit!.id).length, cap = seats(c, h.unit); return { text: n < cap ? `Board ${n}/${cap}` : `Board · full — swaps out the weakest`, col: '#5ad1ff' }; }
+  if (h.pt?.kind === 'supply' && units.some((u) => u.kind === 'worker' || u.kind === 'truck')) return { text: 'Haul supplies from this depot', col: '#f2d35a' };
   if (h.pt) return pointLabel(c, h.pt);
-  return units.some((u) => u.kind === 'apc' && c.client.units.some((p) => p.garrison === u.id)) ? { text: 'Move · U: unload on arrival', col: '#7dff9a' } : { text: 'Move', col: '#7dff9a' };
+  return units.some((u) => seats(c, u) > 0 && c.client.units.some((p) => p.garrison === u.id)) ? { text: 'Move · U: unload on arrival', col: '#7dff9a' } : { text: 'Move', col: '#7dff9a' };
 }
 
 function pointLabel(c: Ctx, p: ViewPoint): Hint {

@@ -23,7 +23,7 @@ export class Selection {
   }
 
   nextIdle() { const l = this.idleBuilders(); if (!l.length) return; this.jumpTo(l[this.idleIdx++ % l.length]); }
-  idleBuilders() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && u.kind === 'builder' && u.idle); }
+  idleBuilders() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && (u.kind === 'builder' || u.kind === 'worker') && u.idle && !u.garrison); }
 
   cycleBuilding(type: BuildingType, center: boolean) {
     const c = this.ctx, list = c.client.buildings.filter((b) => b.owner === c.me && b.type === type && b.construct >= 1 && b.state === 0);
@@ -87,5 +87,5 @@ export class Selection {
   private replace(ids: number[]) { this.ctx.sel = new Set(ids); this.ctx.selB = null; }
   private jumpTo(u: ViewUnit) { this.replace([u.id]); this.camera.focus(u.x, u.z); this.fb.ack('select'); }
   private owns(id: number) { return this.ctx.client.unitById.get(id)?.owner === this.ctx.me; }
-  private combatUnits() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck'); }
+  private combatUnits() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && !u.garrison && u.kind !== 'builder' && u.kind !== 'truck' && u.kind !== 'worker'); }
 }

@@ -9,7 +9,7 @@ import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 
 let w: World | null = null, viewer = -1, fogSent = -1, mission: Run | null = null;
-const sent = new Set<number>();
+const sent = new Set<number>(), ptSeen = new Map<number, number[]>();
 const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity, yaw: b.yaw });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
 const DT = 1 / 30;
@@ -46,7 +46,7 @@ function save() {
 
 function begin(nw: World, m: Run | null, fresh: boolean) {
   w = nw; mission = m;
-  viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear();
+  viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear(); ptSeen.clear();
   if (viewer >= 0 && fresh) w.stepVision(1);
   primeSave(w);
   const r: InitReply = {
@@ -73,7 +73,7 @@ function snapshot(world: World): Snap {
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
-      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0);
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0);
     units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
@@ -98,7 +98,11 @@ function snapshot(world: World): Snap {
     }
   });
   const pts = new Float32Array(world.points.length * PT_STRIDE);
-  world.points.forEach((p, i) => { const o = i * PT_STRIDE; pts[o] = p.id; pts[o + 1] = p.owner; pts[o + 2] = p.ownerPlayer; pts[o + 3] = p.capTeam; pts[o + 4] = p.prog; pts[o + 5] = p.stock; pts[o + 6] = p.maxStock; });
+  world.points.forEach((p, i) => {
+    const live = [p.id, p.owner, p.ownerPlayer, p.capTeam, p.prog, p.stock, p.maxStock];
+    if (viewer < 0 || p.owner === viewer || !hidden(world, p.x, p.z) || !ptSeen.has(p.id)) ptSeen.set(p.id, viewer < 0 || p.owner === viewer || !hidden(world, p.x, p.z) ? live : [p.id, -1, -1, -1, 0, p.stock, p.maxStock]);
+    pts.set(ptSeen.get(p.id)!, i * PT_STRIDE);
+  });
   const events = viewer < 0 ? world.events : world.events.filter((e) => e.x === undefined || !hidden(world, e.x, e.z ?? e.z0 ?? 0) || e.owner === undefined || world.players[e.owner]?.team === viewer);
   world.events = [];
   const fog = viewer >= 0 && world.vn && world.visN !== fogSent ? fogGrid(world) : undefined; if (fog) fogSent = world.visN;
@@ -141,6 +145,7 @@ function handle(c: Cmd) {
     case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
     case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;
+    case 'harvest': w.orderHarvest(ids(w, c.ids), w.points.find((p) => p.id === c.pt) ?? null); break;
     case 'stop': w.stop(ids(w, c.ids)); break;
     case 'rally': w.setRally(c.pid, c.bid, c.x, c.z); break;
     case 'unload': w.unload(c.pid, c.bid); break;

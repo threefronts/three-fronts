@@ -5,12 +5,12 @@ import type { GameEvent, PlayerSpec } from '../sim/world';
 import type { MissionInfo } from '../campaign/mission';
 import type { CampCtx } from '../campaign/difficulty';
 
-export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy'];
+export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market', 'uplink', 'recoverybay', 'farm', 'speaker', 'cache'] as const;
 export const U_STRIDE = 18, W_STRIDE = 10, P_STRIDE = 7, BI_STRIDE = 13, PT_STRIDE = 7;
 export const U_FLAGS_SLOT = 16, U_AUX_SLOT = 17;
-export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512 } as const;
+export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024 } as const;
 
 export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: CampCtx }
@@ -22,6 +22,7 @@ export type Cmd =
   | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean; q?: boolean }
   | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number }
   | { c: 'hold'; ids: number[] }
+  | { c: 'harvest'; ids: number[]; pt?: number }
   | { c: 'guard'; ids: number[]; x: number; z: number; tk?: 'u' | 'b'; tid?: number }
   | { c: 'scatter'; ids: number[] }
   | { c: 'forceFire'; ids: number[]; x: number; z: number; bid?: number }

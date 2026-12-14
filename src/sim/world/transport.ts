@@ -1,17 +1,33 @@
-import { isInf } from '../config';
+import { carrySeats, isInf } from '../config';
 import { newOrder, type Building, type Unit } from '../entities';
+import { canLand, deployed } from '../abilities';
 import { canEnter } from '../movement';
 import type { NavClass } from '../nav';
 import type { World } from '../world';
 import { dismount, ejectUnit, evictWeakest, release, tunnelUnits } from './garrison';
 import { orderMove } from './orders';
 
+export const carryCap = (w: World, v: Unit) => carrySeats(w.cfg, v.kind, w.players[v.owner]?.faction ?? '');
+export const firePort = (w: World, v: Unit) => v.kind === 'jeep' && w.players[v.owner]?.faction === 'aegis';
+export const landed = (w: World, v: Unit) => v.kind !== 'chinook' || deployed(w, v);
+
+export function land(w: World, v: Unit) {
+  if (v.kind !== 'chinook' || v.deployT >= 0) return false;
+  if (canLand(w, v.x, v.z)) { v.deployT = 0; v.order.field = null; return true; }
+  if (v.order.type !== 'idle') return false;
+  for (let r = 6; r <= 30; r += 6) for (let k = 0; k < 8; k++) {
+    const x = v.x + Math.cos(k * Math.PI / 4) * r, z = v.z + Math.sin(k * Math.PI / 4) * r;
+    if (canLand(w, x, z)) { orderMove(w, [v], x, z); return false; }
+  }
+  return false;
+}
+
 export function canBoard(w: World, u: Unit, v: Unit) {
-  return v.alive && v.kind === 'apc' && v.owner === u.owner && isInf(u.kind) && !u.ride && !v.garrison && v.riders.length < w.cfg.transport.capacity;
+  return v.alive && v.owner === u.owner && isInf(u.kind) && !u.ride && !v.garrison && !u.riders.length && v.riders.length < carryCap(w, v);
 }
 
 export function orderBoard(w: World, us: Unit[], v: Unit, swap = false) {
-  if (swap && v.alive && !v.garrison) evictWeakest(v.riders, w.cfg.transport.capacity, us.filter((u) => isInf(u.kind) && u.owner === v.owner && !u.ride).length, (r) => dismount(w, r, v.riders.length));
+  if (swap && v.alive && !v.garrison) evictWeakest(v.riders, carryCap(w, v), us.filter((u) => isInf(u.kind) && u.owner === v.owner && !u.ride).length, (r) => dismount(w, r, v.riders.length));
   for (const u of us) {
     if (!canBoard(w, u, v)) continue;
     release(w, u, v.x, v.z); u.deployT = -1;
@@ -26,12 +42,16 @@ export function board(w: World, u: Unit, v: Unit) {
 }
 
 export function unloadApc(w: World, vs: Unit[]) {
-  for (const v of vs) if (v.riders.length) { v.riders.slice().forEach((u, k) => dismount(w, u, k)); w.emit({ t: 'unload', x: v.x, z: v.z, owner: v.owner, id: v.id }); }
+  for (const v of vs) {
+    if (!v.riders.length) continue;
+    if (!landed(w, v)) { if (v.deployT >= 0 || land(w, v)) { const o = v.order; o.type = 'unload'; o.fx = v.x; o.fz = v.z; } continue; }
+    v.riders.slice().forEach((u, k) => dismount(w, u, k)); w.emit({ t: 'unload', x: v.x, z: v.z, owner: v.owner, id: v.id });
+  }
 }
 
 export function orderUnload(w: World, vs: Unit[]) {
   for (const v of vs) {
-    if (v.kind !== 'apc' || !v.riders.length) continue;
+    if (!carryCap(w, v) || !v.riders.length) continue;
     const o = v.order, moving = o.type === 'move' || o.type === 'attackMove', enRoute = moving && Math.hypot(o.fx - v.x, o.fz - v.z) > 6;
     if (enRoute) o.type = 'unload'; else unloadApc(w, [v]);
   }
@@ -64,7 +84,7 @@ export function enterGarrison(w: World, u: Unit, b: Building) {
 
 export function orderGarrison(w: World, us: Unit[], b: Building, swap = false) {
   const pid = us[0]?.owner ?? -1, tun = b.type === 'tunnel', occ = tun ? tunnelUnits(w, pid) : b.garrison;
-  if (swap && !b.dead && b.done && occ.every((g) => g.owner === pid)) evictWeakest(occ, b.capacity, us.filter((u) => tun ? b.owner === pid && u.kind !== 'heli' && u.garrison?.type !== 'tunnel' : isInf(u.kind) && u.garrison !== b).length, (g) => unloadOne(w, pid, b.id, g.id));
+  if (swap && !b.dead && b.done && occ.every((g) => g.owner === pid)) evictWeakest(occ, b.capacity, us.filter((u) => tun ? b.owner === pid && u.armor !== 'air' && u.garrison?.type !== 'tunnel' : isInf(u.kind) && u.garrison !== b).length, (g) => unloadOne(w, pid, b.id, g.id));
   for (const u of us) {
     if (!canEnter(u, b, w) || u.garrison === b) continue;
     release(w, u, b.cx, b.cz); const o = u.order; o.type = 'garrison'; o.building = b; o.x = b.cx; o.z = b.cz;

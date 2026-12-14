@@ -3,6 +3,7 @@ import { classic, costMult, factionOf, nameOf, unitDef, type Ctx } from '../ctx'
 import { ICONS } from '../icons';
 import { setHtmlIfChanged } from './dom';
 import { BOLTS, occupants } from './rules';
+import { seats } from '../input/rules';
 
 export class SelectionPanel {
   private sellArm = -1;
@@ -44,7 +45,7 @@ export class SelectionPanel {
   }
 
   update() {
-    const c = this.ctx, cl = c.client, sel = cl.units.filter((u) => c.sel.has(u.id)), apcs = sel.filter((u) => u.owner === c.me && u.kind === 'apc'), fac = factionOf(c), skirm = !classic(c);
+    const c = this.ctx, cl = c.client, sel = cl.units.filter((u) => c.sel.has(u.id)), apcs = sel.filter((u) => u.owner === c.me && seats(c, u) > 0), fac = factionOf(c), skirm = !classic(c);
     if (sel.length) {
       const by: Record<string, { n: number; hp: number; mx: number }> = {};
       for (const u of sel) { const e = (by[u.kind] ??= { n: 0, hp: 0, mx: 0 }); e.n++; e.hp += u.hp; e.mx += u.maxHp; }
@@ -53,7 +54,7 @@ export class SelectionPanel {
         this.statusLines(sel) +
         (sel.length === 1 && sel[0].rank ? `<div style="color:#ffd34d">${'★'.repeat(sel[0].rank)} ${['', 'Veteran', 'Elite', 'Heroic'][sel[0].rank]} · +${sel[0].rank * 12}% dmg</div>` : '') +
         (sel.length === 1 ? `<div style="opacity:.6;margin-top:3px">Altitude ${Math.round(sel[0].y)}m · range ${Math.round(unitDef(c, sel[0].kind, sel[0].owner).range)}</div>` : '') +
-        (c.selB !== null && cl.bById.get(c.selB)?.capacity ? this.slotRow(c.selB) : apcs.slice(0, 2).map((v) => (apcs.length > 1 ? `<div class="mute">${nameOf(c, 'apc')} #${apcs.indexOf(v) + 1}</div>` : '') + this.slotRow(v.id)).join('')));
+        (c.selB !== null && cl.bById.get(c.selB)?.capacity ? this.slotRow(c.selB) : apcs.slice(0, 2).map((v) => (apcs.length > 1 ? `<div class="mute">${nameOf(c, v.kind)} #${apcs.indexOf(v) + 1}</div>` : '') + this.slotRow(v.id)).join('')));
     } else if (c.selB !== null && cl.bById.get(c.selB)) {
       const b = cl.bById.get(c.selB)!;
       const be = b.owner >= 0 ? costMult(c, b.owner) : undefined, inc = (b.construct >= 1 ? b.income : (c.cfg.buildings[b.type as 'hq']?.income ?? (b.type === 'farm' ? c.cfg.fx.farm.base : 0))) * (be?.income ?? 1);
