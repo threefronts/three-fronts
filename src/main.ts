@@ -23,6 +23,7 @@ import { missionLobby, mountMission, showCampaign } from './ui/campaign/campaign
 import { missionSetup } from './campaign/mission';
 import { campCtx } from './campaign/progress';
 import { mountVoice } from './ui/campaign/voice';
+import { playMusic, preloadMusic } from './render/music';
 import { mountSaves, slotBytes } from './ui/saves';
 import { afterFrames, raiseCurtain } from './ui/curtain';
 import { installPendingUpdate } from './ui/updates';
@@ -41,12 +42,12 @@ function matchFromUrl(q: URLSearchParams): LobbyResult {
 const menuChoice = async (): Promise<LobbyResult | null> => ((await showTitle()) === 'campaign' ? showCampaign() : showLobby());
 
 async function runMenus(): Promise<LobbyResult | null> {
-  const boot = showBootLoading(), screen = document.getElementById('screen')!;
+  const music = preloadMusic('title'), boot = showBootLoading(), screen = document.getElementById('screen')!;
   if (await installPendingUpdate((s) => boot.set(0.02, s))) { location.reload(); return null; }
   const attract = startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s));
-  await Promise.race([attract.ready.catch(() => {}), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
+  await Promise.race([Promise.all([attract.ready.catch(() => {}), music]), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
-  attract.play();
+  attract.play(); playMusic('title');
   if (firstVisit()) { raiseCurtain(); await attract.intro(); }
   const first = takeCampaignFlag() ? showCampaign() : menuChoice();
   screen.style.opacity = ''; raiseCurtain();
@@ -162,8 +163,8 @@ async function boot() {
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };
   mountSaves(ctx, menu);
   runFrameLoop(ctx, controls, hud, overlay, minimap, spec, director);
-  await load.set(0.9, 'Loading sound…'); await Promise.race([ctx.sfx.ready, new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
+  await load.set(0.9, 'Loading sound…'); await Promise.race([Promise.all([ctx.sfx.ready, preloadMusic(factionOf(ctx)?.id ?? 'title')]), new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
   await load.set(1, 'Ready'); await afterFrames(WARMUP_FRAMES);
-  await load.finish(); raiseCurtain();
+  await load.finish(); raiseCurtain(); playMusic(factionOf(ctx)?.id ?? 'title');
 }
 boot();

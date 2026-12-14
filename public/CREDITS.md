@@ -1,4 +1,21 @@
-# Sound credits
+# Credits
+
+## Music
+
+All tracks by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Downloaded via Uncommon Ear, re-encoded to 56 kbps stereo MP3 (32 kHz).
+
+| File | Track | Author | Page |
+|---|---|---|---|
+| title | Volatile Reaction | Kevin MacLeod | https://incompetech.com/music/royalty-free/music.html |
+| aegis | Gloom Horizon | Kevin MacLeod | https://incompetech.com/music/royalty-free/music.html |
+| dominion | Machinations | Kevin MacLeod | https://incompetech.com/music/royalty-free/music.html |
+| militia | Desert City | Kevin MacLeod | https://incompetech.com/music/royalty-free/music.html |
+
+## Icons
+
+Unit, building and command icons from game-icons.net by Lorc, Delapouite and contributors, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+
+## Sound effects
 
 All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see last row). Each file was downloaded from the OpenGameArt page listed below, which states the license as CC0, then trimmed, peak-normalised and encoded as mono MP3 (96 kbps). Kenney packs are CC0 by Kenney; they were taken from their OpenGameArt mirror (kenney.nl itself refused automated download).
 

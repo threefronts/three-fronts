@@ -38,3 +38,11 @@ export function gameSettings(q?: URLSearchParams): GameSettings {
   return { speed: SPEEDS.includes(speed) ? speed : 1, daynight: DAYS.includes(day) ? day : 'cycle', money: MONEY.includes(money) ? money : 2500 };
 }
 export function saveGameSettings(g: Partial<GameSettings>) { localStorage.setItem(GKEY, JSON.stringify({ ...gameSettings(), ...g })); }
+
+export function fullscreenButton(): HTMLButtonElement {
+  const b = document.createElement('button'), draw = () => (b.textContent = `FULLSCREEN: ${document.fullscreenElement ? 'ON' : 'OFF'}`);
+  b.type = 'button'; b.className = 'ghost';
+  b.onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  document.onfullscreenchange = draw; draw();
+  return b;
+}

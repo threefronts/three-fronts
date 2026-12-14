@@ -28,3 +28,10 @@ export function cselect(opts: Opt[], cur: string, onChange: (v: string) => void,
   };
   return btn;
 }
+
+export function slider(cur: number, onInput: (v: number) => void): HTMLInputElement {
+  const s = document.createElement('input');
+  Object.assign(s, { type: 'range', min: '0', max: '1', step: '0.05', className: 'vslider' }); s.value = String(cur);
+  s.oninput = () => onInput(+s.value);
+  return s;
+}

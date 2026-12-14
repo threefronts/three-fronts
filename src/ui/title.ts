@@ -1,10 +1,11 @@
 import type { Quality } from '../render/stage';
-import { cselect } from './select';
-import { saveQuality, storedQuality } from './settings';
+import { cselect, slider } from './select';
+import { fullscreenButton, saveQuality, storedQuality } from './settings';
 import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
 import { keysHtml } from './keys';
 import { careerHtml } from './career';
+import { musicVolume, setMusicVolume } from '../render/music';
 
 export function showTitle(): Promise<'play' | 'campaign'> {
   const el = document.getElementById('screen')!;
@@ -27,6 +28,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
           <button class="ghost" data-a="career"><span>CAREER</span><small>Medals &amp; record</small></button>
           <button class="ghost" data-a="controls"><span>FIELD MANUAL</span><small>Hotkeys &amp; orders</small></button>
           <button class="ghost" data-a="settings"><span>SETTINGS</span><small>Audio &amp; graphics</small></button>
+          <button class="ghost" data-a="credits"><span>CREDITS</span><small>Music, sound &amp; art</small></button>
         </nav>
       </div>
       <aside class="tpanel" hidden></aside>
@@ -60,13 +62,29 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       if (a === 'load') { openSlots('load'); return; }
       if (a === 'career') { show(panel.dataset.v === 'career' ? null : 'Service Record', careerHtml(), 'career'); return; }
       if (a === 'controls') { show(panel.dataset.v === 'controls' ? null : 'Field Manual', `<div class="keys">${keysHtml()}</div>`, 'controls'); return; }
+      if (a === 'credits') {
+        if (panel.dataset.v === 'credits') { show(null); return; }
+        void fetch(import.meta.env.BASE_URL + 'CREDITS.md').then((r) => r.text()).then((md) => show('Credits', `<div class="credits">${creditsHtml(md)}</div>`, 'credits'));
+        return;
+      }
       if (panel.dataset.v === 'settings') { show(null); return; }
-      show('Command Settings', '<div class="opts"><div><label>Sound volume</label><div id="tv"></div></div><div><label>Graphics</label><div id="tq"></div></div></div>', 'settings');
+      show('Command Settings', '<div class="opts"><div><label>Sound volume</label><div id="tv"></div></div><div><label>Music</label><div id="tm"></div></div><div><label>Graphics</label><div id="tq"></div></div></div>', 'settings');
       const body = panel.querySelector('.tpb')!;
-      const tv = body.querySelector('#tv')!, draw = () => tv.replaceChildren(cselect([['0', 'Off'], ['0.35', 'Low'], ['0.7', 'Medium'], ['1', 'High']].map(([v, l]) => ({ v, l })), localStorage.getItem('bf.vol') ?? '0.7', (v) => { localStorage.setItem('bf.vol', v); draw(); }));
-      draw();
+      body.querySelector('#tv')!.replaceChildren(slider(+(localStorage.getItem('bf.vol') ?? 0.7), (v) => localStorage.setItem('bf.vol', String(v))));
+      body.querySelector('#tm')!.replaceChildren(slider(musicVolume(), setMusicVolume));
       const tq = body.querySelector('#tq')!, drawQ = () => tq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), storedQuality() ?? 'high', (v) => { saveQuality(v as Quality); drawQ(); }));
-      drawQ(); body.append(gfxPanel(() => {}));
+      drawQ(); body.querySelector('.opts')!.append(fullscreenButton()); body.append(gfxPanel(() => {}));
     }));
   });
+}
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const link = (t: string) => esc(t).replace(/https?:\/\/[^\s)|]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+function creditsHtml(md: string) {
+  return md.split(/\n\s*\n/).map((b) => {
+    const h = b.match(/^(#+)\s+(.*)/); if (h) return h[1].length > 1 ? `<h5>${esc(h[2])}</h5>` : '';
+    if (!b.startsWith('|')) return `<p>${link(b)}</p>`;
+    const rows = b.split('\n').filter((l) => !/^\|[-| ]+\|$/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => link(c.trim())));
+    return `<table>${rows.map((r, i) => `<tr>${r.map((c) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</table>`;
+  }).join('');
 }

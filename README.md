@@ -21,7 +21,7 @@ npm run sim -- --ai hard,medium,hard,medium --map city
 | UI | `src/ui` | DOM HUD, 2D overlay (bars, range viewshed, markers), rotating minimap. |
 | Debug/balance | `src/debug/panel.ts` | **F2**: live balance editing (every number in `config.ts`, saved to localStorage, hot-pushed to the worker), time scale/pause, quality/DRS, perf graph, click-to-spawn, AI difficulty switching, AI-intent + range overlays. `window.__game` exposes everything for the console. |
 
-Unit, building and command icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0), by Lorc, Delapouite and contributors. Scene art is procedural. Sound is CC0 sampled audio in `public/sfx` (sources in `public/sfx/CREDITS.md`); no voice lines.
+Unit, building and command icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0), by Lorc, Delapouite and contributors. Scene art is procedural. Sound is CC0 sampled audio in `public/sfx`; music is CC BY 4.0 by Kevin MacLeod in `public/music`. Sources and licenses in `public/CREDITS.md` (also shown in-game under Credits); no voice lines.
 
 ## Maps
 | Map | Size | Players | Biome |
