@@ -39,10 +39,19 @@ export function gameSettings(q?: URLSearchParams): GameSettings {
 }
 export function saveGameSettings(g: Partial<GameSettings>) { localStorage.setItem(GKEY, JSON.stringify({ ...gameSettings(), ...g })); }
 
+// Keyboard Lock keeps Esc for the game's menus; the browser then exits fullscreen on a held Esc (Chromium only).
+const lockEsc = () => (navigator as Navigator & { keyboard?: { lock(keys: string[]): Promise<void> } }).keyboard?.lock(['Escape']);
+const FSK = 'bf.fs', enterFs = () => document.documentElement.requestFullscreen().then(lockEsc).catch(() => {});
+// Match start/quit reload the page, which drops fullscreen; browsers only allow re-entering on a user gesture.
+if (localStorage.getItem(FSK) === '1') ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { if (!document.fullscreenElement) void enterFs(); }, { once: true }));
+
 export function fullscreenButton(): HTMLButtonElement {
   const b = document.createElement('button'), draw = () => (b.textContent = `FULLSCREEN: ${document.fullscreenElement ? 'ON' : 'OFF'}`);
   b.type = 'button'; b.className = 'ghost';
-  b.onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  b.onclick = () => {
+    const on = !document.fullscreenElement; localStorage.setItem(FSK, on ? '1' : '0');
+    void (on ? enterFs() : document.exitFullscreen().catch(() => {}));
+  };
   document.onfullscreenchange = draw; draw();
   return b;
 }
