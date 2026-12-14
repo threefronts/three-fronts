@@ -35,3 +35,35 @@ export function makePuffTexture(size = 128): THREE.CanvasTexture {
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
 }
+
+const DETAIL_FS = `varying vec2 vUv;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p, float per){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(hash(mod(i, per)), hash(mod(i + vec2(1,0), per)), f.x), mix(hash(mod(i + vec2(0,1), per)), hash(mod(i + vec2(1,1), per)), f.x), f.y); }
+float fbm(vec2 p, float per){ float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { v += a*vn(p, per); p *= 2.0; per *= 2.0; a *= 0.5; } return v / 0.97; }
+vec3 voro(vec2 p, float per){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), c = mod(i + g, per), r = g + vec2(hash(c), hash(c + 17.3)) - f; float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = hash(c + 5.1); } else if (d < d2) d2 = d; }
+  return vec3(sqrt(d1), sqrt(d2) - sqrt(d1), id); }
+void main(){
+  vec2 p = vUv; float warp = fbm(p*6.0, 6.0) - 0.5;
+  vec3 tuft = voro(p*18.0 + warp*0.8, 18.0);
+  float blades = fbm(vec2(p.x*96.0 + warp*6.0, p.y*96.0), 96.0);
+  float clump = fbm(p*24.0 + warp, 24.0), grass = smoothstep(0.35, 0.9, smoothstep(0.8, 0.1, tuft.x)*(0.4 + 0.6*tuft.z)*0.5 + clump*0.5 + blades*0.3);
+  vec3 pv = voro(p*30.0 + vec2(fbm(p*20.0, 20.0), fbm(p*20.0 + 7.7, 20.0))*0.9, 30.0); float pr = 0.12 + 0.22*hash(vec2(pv.z*91.0, 3.0));
+  float peb = smoothstep(pr + 0.06, pr, pv.x)*step(0.6, pv.z)*smoothstep(0.42, 0.62, fbm(p*5.0 + 1.9, 5.0));
+  float pebShade = peb*(0.55 + 0.45*smoothstep(pr, 0.0, pv.x));
+  vec3 cv = voro(p*7.0 + warp*1.5, 7.0); float crack = (1.0 - smoothstep(0.0, 0.045, cv.y))*smoothstep(0.42, 0.6, fbm(p*12.0 + 3.1, 12.0));
+  float h = clamp(fbm(p*8.0, 8.0)*0.55 + smoothstep(0.75, 0.05, tuft.x)*0.45 - crack*0.3, 0.0, 1.0);
+  gl_FragColor = vec4(grass, pebShade, crack, h);
+}`;
+
+export function bakeDetailTexture(renderer: THREE.WebGLRenderer, size = 512): THREE.Texture {
+  const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+  const mat = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: DETAIL_FS, depthTest: false, depthWrite: false });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), cam = new THREE.Camera(), prev = renderer.getRenderTarget(), tm = renderer.toneMapping;
+  quad.frustumCulled = false; renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setRenderTarget(rt); renderer.render(quad, cam); renderer.setRenderTarget(prev); renderer.toneMapping = tm;
+  mat.dispose(); quad.geometry.dispose(); rt.texture.colorSpace = THREE.NoColorSpace;
+  return rt.texture;
+}

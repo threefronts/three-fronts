@@ -159,6 +159,6 @@ async function boot() {
   runFrameLoop(ctx, controls, hud, overlay, minimap, spec, director);
   await load.set(0.9, 'Loading sound…'); await Promise.race([Promise.all([ctx.sfx.ready, preloadMusic(factionOf(ctx)?.id ?? 'title')]), new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
   await load.set(1, 'Ready'); await afterFrames(WARMUP_FRAMES);
-  await load.finish(); raiseCurtain(); playMusic(factionOf(ctx)?.id ?? 'title');
+  await load.finish(); stage.settle(); raiseCurtain(); playMusic(factionOf(ctx)?.id ?? 'title');
 }
 boot();

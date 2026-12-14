@@ -15,7 +15,7 @@ import { PanelTiles } from './tiles';
 import type { ViewBuilding } from '../client/client';
 import * as M from './models';
 import type { Stage } from './stage';
-import { makeNoiseTexture } from './textures';
+import { bakeDetailTexture, makeNoiseTexture } from './textures';
 import { apcHull, apcTurret, CHINOOK_GEAR, CHINOOK_HINGE, CHINOOK_RAMP_OPEN, CHINOOK_ROTORS, chinookBody, chinookRamp, commander, workerModel, dragonHull, dragonTurret, hunterHull, hunterTurret, ironsideHull, ironsideTurret, makeUnitEnv, medicModel, rotorMaterial, titanHull, titanTurret, unitMaterial, UNIT_TIME, vbiedModel } from './unitModels';
 import {
   aaHullAegis, aaHullMilitia, aaTurretAegis, aaTurretMilitia,
@@ -189,7 +189,7 @@ export class WorldView {
     SHARED.terrain = this.tex;
 
     this.city = bakeCity(client.mapName, client.seed, client.players.length, SIZE); const blank = blankTex();
-    const tm = withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank)), dm = terrainDepthMaterial(this.tex, SIZE);
+    const tm = withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, bakeDetailTexture(stage.renderer))), dm = terrainDepthMaterial(this.tex, SIZE);
     this.terrain = new THREE.Group();
     const T = 48;
     for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {

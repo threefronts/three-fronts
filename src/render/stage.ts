@@ -21,9 +21,9 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 };
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uInvR: { value: 1 }, uSharp: { value: 0 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze, uInvR, uSharp; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -50,13 +50,15 @@ const GradeShader = {
         }
       }
       vec4 c = vec4(uFxaa > 0.5 ? fxaa(uv) : S(uv), 1.0);
+      if (uSharp > 0.01 && uFxaa < 0.5) { vec2 px = 1.0 / uRes; vec3 n4 = S(uv + vec2(px.x, 0.0)) + S(uv - vec2(px.x, 0.0)) + S(uv + vec2(0.0, px.y)) + S(uv - vec2(0.0, px.y)); c.rgb = max(c.rgb + (c.rgb - n4 * 0.25) * uSharp, 0.0); }
+      vec2 fc = gl_FragCoord.xy * uInvR;
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
         c.rgb = (c.rgb + S(uv + r*vec2(0.9,0.5)) + S(uv + r*vec2(-0.9,-0.5)) + S(uv + r*vec2(-0.5,0.9)) + S(uv + r*vec2(0.5,-0.9))) / 5.0; }
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
       { float q = min(l, 1.0) * 4.0, bq = (floor(q) + smoothstep(0.38, 0.62, fract(q))) / 4.0; c.rgb *= clamp(bq / max(l, 0.02), 0.82, 1.25) * step(l, 1.0) + (1.0 - step(l, 1.0)); l = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); }
-      { float h = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.17)); c.rgb *= 1.0 - 0.1 * h * (1.0 - smoothstep(0.03, 0.2, l)); }
-      { vec2 hp = gl_FragCoord.xy * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
+      { float h = step(0.5, fract((fc.x + fc.y) * 0.17)); c.rgb *= 1.0 - 0.1 * h * (1.0 - smoothstep(0.03, 0.2, l)); }
+      { vec2 hp = fc * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
         c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
       c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
       float hl = smoothstep(0.05, 0.7, l);
@@ -184,6 +186,8 @@ export class Stage {
 
   invalidateShadows() { this.shadowDirty = true; }
 
+  settle() { this.ft.length = 0; this.lastAdapt = performance.now(); }
+
   setQuality(q: Quality) {
     this.quality = q; const p = QUALITY[q], g = this.gfx(), pick = <T,>(v: string, auto: T, f: (v: string) => T) => (v === 'auto' ? auto : f(v));
     const c = {
@@ -198,7 +202,7 @@ export class Stage {
     const shadowStateChanged = this.shadowOn !== (c.shadow > 0);
     this.shadowOn = c.shadow > 0; this.bloomOn = c.bloom; this.sun.castShadow = this.shadowOn; this.renderer.shadowMap.enabled = this.shadowOn;
     if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
-    this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = g.adaptive ? Math.min(this.ratio || this.targetRatio, this.targetRatio) : this.targetRatio;
+    this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = this.targetRatio;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.scenePass?.dispose(); this.bloom?.dispose(); this.gradeQ?.dispose(); this.grade?.dispose();
     this.buildComposer();
     this.resize(); this.invalidateShadows();
@@ -245,7 +249,8 @@ export class Stage {
     const w = innerWidth, h = innerHeight; if (this.scenePass) this.scenePass.inkPx = 1.7 * this.ratio;
     this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
-    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); this.scenePass?.setSize(W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.grade?.uniforms.uRes.value.set(w * this.ratio, h * this.ratio);
+    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); this.scenePass?.setSize(W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.ft.length = 0;
+    if (this.grade) { const u = this.grade.uniforms; u.uRes.value.set(w * this.ratio, h * this.ratio); u.uInvR.value = 1 / this.ratio; u.uSharp.value = Math.min(0.5, Math.max(0, (devicePixelRatio / this.ratio - 1) * 0.9)); }
   }
 
   updateCamera(dt: number, groundY: number) {
@@ -311,11 +316,11 @@ export class Stage {
     this.updateHeat(g, performance.now() / 1000); g.uniforms.tDiffuse.value = rt.texture; g.uniforms.tBloom.value = bl ? this.bloom!.renderTargetsHorizontal[0].texture : null; g.uniforms.uBloom.value = bl ? 1 : 0;
     r.setRenderTarget(null); this.gradeQ.render(r);
     for (const o of this.hid) o.visible = true; this.hid.length = 0;
-    this.ft.push(frameMs); if (this.ft.length > 40) this.ft.shift();
+    if (frameMs < 80) this.ft.push(frameMs); if (this.ft.length > 40) this.ft.shift();
     if (this.autoScale && now - this.lastAdapt > 1200 && this.ft.length >= 30) {
       this.lastAdapt = now; const avg = this.ft.reduce((a, b) => a + b, 0) / this.ft.length;
       let r = this.ratio;
-      if (avg > 21 && r > 0.55) r = Math.max(0.55, r * 0.88); else if (avg < 13.5 && r < this.targetRatio) r = Math.min(this.targetRatio, r * 1.08);
+      if (avg > 21 && r > 0.55) r = Math.max(0.55, r * 0.88); else if (avg < 13.5 && r < this.targetRatio) r = Math.min(this.targetRatio, r * 1.15);
       if (Math.abs(r - this.ratio) > 0.01) { this.ratio = r; this.resizePending = true; }
     }
   }
