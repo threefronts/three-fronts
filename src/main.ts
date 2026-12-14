@@ -112,7 +112,7 @@ function playerAudio(ctx: Ctx) {
   // -2 matches no owner (neutral is -1), so spectators get world sounds without player-only cues
   const { client, stage, sfx } = ctx, me = ctx.spectate ? -2 : ctx.me, team = client.players[me]?.team ?? -2;
   sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === team, me, team, stage.yaw);
-  sfx.ambient(client, me, stage.target.x, stage.target.z, stage.zoom);
+  sfx.ambient(client, stage.target.x, stage.target.z, stage.zoom);
 }
 
 function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, minimap: Minimap, spec: Spectate | null, director: Director) {

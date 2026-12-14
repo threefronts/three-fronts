@@ -7,8 +7,7 @@ All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see 
 | sniper | gunshots (22 Pistol, 22 Magnum, Black Powder) | kurt | https://opengameart.org/content/gunshots |
 | cannon | cannon-fire | Thimras | https://opengameart.org/content/cannon-fire |
 | rocket | rocket-launch | qubodup | https://opengameart.org/content/rocket-launch |
-| shell, expl_large_3, impact_4 | Kenney Sci-Fi Sounds (spaceEngineLow_000, lowFrequency_explosion_000, impactMetal_000) | Kenney | https://opengameart.org/content/sci-fi-sounds |
-| whistle, flak_1, flak_2 | Kenney Digital Audio (zapThreeToneDown, laser1, laser2) | Kenney | https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc |
+| impact_4 | Kenney Sci-Fi Sounds (impactMetal_000) | Kenney | https://opengameart.org/content/sci-fi-sounds |
 | bomb | synthesized-explosion | qubodup | https://opengameart.org/content/synthesized-explosion |
 | expl_large | mechanical-explosion | Spring Spring | https://opengameart.org/content/mechanical-explosion |
 | expl_large_2, expl_small_1, expl_small_2, expl_small_3 | explosions-4 (explosion1_0, explosion2, explosion3, explosions4) | EZduzziteh | https://opengameart.org/content/explosions-4 |
@@ -22,9 +21,8 @@ All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see 
 | ratchet | mechanical-sounds (mechanical1) | BMacZero | https://opengameart.org/content/mechanical-sounds |
 | complete, ui_confirm | 6 user interface ding clicks (dingCling-levelup, dingCling-positive) | qubodup | https://opengameart.org/content/6-user-interface-ding-clicks |
 | ui_click | Kenney UI Audio (click1) | Kenney | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks |
-| ui_error | error | EZduzziteh | https://opengameart.org/content/error |
-| alert | sirens-and-alarm-noise | aquinn | https://opengameart.org/content/sirens-and-alarm-noise |
 | cash | 12-coin-sound-effects (coin.1) | StarNinjas | https://opengameart.org/content/12-coin-sound-effects |
 | wind | wind1 | Luke.RUSTLTD | https://opengameart.org/content/wind1 |
 | rumble | low-rumbling | Musheran | https://opengameart.org/content/low-rumbling |
 | rifle_1, rifle_2 | Gunshot Sounds (sks, mosin; single shots trimmed) | Tabasco upload of recordings by Vincent Sevedge (page lists CC0; bundled text says CC-BY 3.0, so credited) | https://opengameart.org/content/gunshot-sounds |
+| whistle | Procedurally generated (swept resonant noise), made for this project | — | — |
