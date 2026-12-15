@@ -8,6 +8,7 @@ import { CLOUD, FLASH, FLASH_GLSL, FOG } from './fog';
 import { Bolts, Flames } from './volumetrics';
 import type { GameEvent } from '../sim/world';
 import { floorH } from '../sim/config';
+import { INF } from './worldView';
 
 const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
 const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
@@ -112,12 +113,12 @@ const DECO = (() => {
 })();
 
 export class Fx {
-  smoke: Particles; glow: Particles; flames: Flames; bolts: Bolts; private bFires: number[] = []; debris: THREE.InstancedMesh; tracers: THREE.Mesh; private trA = new Float32Array(TR_CAP * 4); private trB = new Float32Array(TR_CAP * 3);
+  smoke: Particles; glow: Particles; flames: Flames; bolts: Bolts; private bFires: number[] = []; debris: THREE.InstancedMesh; tracers: THREE.Mesh; private trA = new Float32Array(TR_CAP * 4); private trB = new Float32Array(TR_CAP * 4); private trN = 0;
   private decos: { m: THREE.Mesh; t: number; life: number; op: number; mode: number; v: number; s: number; base: ArrayLike<number> | null }[] = [];
   private dN = 3500; private dAlloc = 0; private dState = new Uint8Array(this.dN); private dPos = new Float32Array(this.dN * 3); private dVel = new Float32Array(this.dN * 3);
   private dSlots = new Int32Array(this.dN); private dUsed = 0; private dFree = new Int32Array(this.dN); private dFreeN = 0; private dReplace = 0; private dSpawn = new Uint8Array(this.dN); private dColorLo = -1; private dColorHi = -1;
   private dRot = new Float32Array(this.dN * 3); private dRv = new Float32Array(this.dN * 3); private dSc = new Float32Array(this.dN * 3); private dRest = new Float32Array(this.dN);
-  private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number }[] = []; private trDirty = false;
+  private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; b: number }[] = []; private trDirty = false;
   private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; t0: number; len: number }[] = [];
   private bomberGeos: Record<FactionKey, THREE.BufferGeometry> = { aegis: bomberAegis(), dominion: bomberDominion(), militia: bomberMilitia() };
   private bomberMats = new Map<number, THREE.MeshStandardMaterial>();
@@ -139,15 +140,17 @@ export class Fx {
     this.debris.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.dN * 3), 3);
     scene.add(this.debris);
     const tg = new THREE.InstancedBufferGeometry(), tq = new THREE.PlaneGeometry(1, 1); tg.index = tq.index; tg.setAttribute('position', tq.attributes.position);
-    tg.setAttribute('aA', new THREE.InstancedBufferAttribute(this.trA, 4).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('aB', new THREE.InstancedBufferAttribute(this.trB, 3).setUsage(THREE.DynamicDrawUsage)); tg.instanceCount = 0;
+    tg.setAttribute('aA', new THREE.InstancedBufferAttribute(this.trA, 4).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('aB', new THREE.InstancedBufferAttribute(this.trB, 4).setUsage(THREE.DynamicDrawUsage)); tg.instanceCount = 0;
     this.tracers = new THREE.Mesh(tg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: SHARED.uNight },
-      vertexShader: `attribute vec4 aA; attribute vec3 aB; varying vec2 vQ; varying float vF;
-        void main(){ vQ = position.xy + 0.5; vF = aA.w; vec3 d = aB - aA.xyz, cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), sd = normalize(cross(d, cz) + 1e-5);
+      vertexShader: `attribute vec4 aA, aB; varying vec2 vQ; varying float vF, vB;
+        void main(){ vQ = position.xy + 0.5; vF = aA.w; vB = aB.w; vec3 d = aB.xyz - aA.xyz, cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), sd = normalize(cross(d, cz) + 1e-5);
           gl_Position = projectionMatrix * viewMatrix * vec4(aA.xyz + d * vQ.x + sd * position.y * 0.16, 1.0); }`,
-      fragmentShader: `uniform float uNight; varying vec2 vQ; varying float vF;
-        void main(){ float w = 1.0 - abs(vQ.y*2.0 - 1.0), core = smoothstep(0.35, 0.9, w), a = smoothstep(0.0, 0.8, vQ.x) * w * w * vF;
-          gl_FragColor = vec4((mix(vec3(1.0,0.55,0.15), vec3(1.0,0.95,0.75), core) * (1.6 - 0.5*uNight)) * a, a); }`,
+      fragmentShader: `uniform float uNight; varying vec2 vQ; varying float vF, vB;
+        void main(){ float t = clamp(vF, 0.0, 1.0), fade = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.65, 1.0, t));
+          float glow = exp(-abs(vQ.y*2.0 - 1.0) * 12.0);
+          vec3 color = mix(mix(vec3(1.0, 0.25, 0.03), vec3(1.0, 0.95, 0.45), glow), vec3(1.0, 0.97, 0.88), smoothstep(0.7, 1.0, vQ.x) * glow * 0.7);
+          gl_FragColor = vec4(color * glow * fade * smoothstep(0.0, 0.8, vQ.x) * (1.6 - 0.5*uNight) * vB, 1.0); }`,
     }));
     this.tracers.frustumCulled = false; this.tracers.renderOrder = 13; this.tracers.layers.set(FX_LAYER); scene.add(this.tracers);
   }
@@ -274,7 +277,7 @@ export class Fx {
         this.puffs(this.smoke, 10, ev.x, ev.y + 2, ev.z, { sp: 2, up: 5, life: [4, 9], s0: r * 0.6, s1: r * 2.0, c0: [0.09, 0.09, 0.09, 0.5], c1: [0.25, 0.24, 0.23, 0], jit: r });
         const d = Math.hypot(ev.x - cam.x, ev.z - cam.z); this.stage.shake = Math.max(this.stage.shake, 0.9 / (1 + d / 40)); break;
       }
-      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.05, 0.75, 0.25, [1, 0.88, 0.55, 1], [1, 0.45, 0.1, 0]); this.bulletImpact(ev.x1, ev.y1, ev.z1); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0 }); if (this.tr.length > 590) this.tr.shift(); this.trDirty = true; break;
+      case 'tracer': this.glow.spawn(ev.x0, ev.y0, ev.z0, 0, 0, 0, 0.035, 0.4, 0.1, [1, 0.88, 0.55, 0.5], [1, 0.45, 0.1, 0]); { const heavy = !!ev.k && !INF.has(ev.k), b = this.trN++ % (heavy ? 2 : 4) === 0 ? (heavy ? 1.5 : 1) : 0.18; this.bulletImpact(ev.x1, ev.y1, ev.z1, b); this.tr.push({ x0: ev.x0, y0: ev.y0, z0: ev.z0, x1: ev.x1, y1: ev.y1, z1: ev.z1, t: 0, b }); } if (this.tr.length > 590) this.tr.shift(); this.trDirty = true; break;
       case 'muzzle': {
         if (ev.w === 'cannon' || ev.w === 'shell') this.stage.addHeat(ev.x, ev.y, ev.z, 4, 0.5);
         if (ev.w === 'cannon' || ev.w === 'shell') FLASH.push(ev.x, ev.y, ev.z, ev.w === 'shell' ? 9 : 7, [1, 0.75, 0.4], 1.1);
@@ -602,8 +605,8 @@ export class Fx {
     this.later.push({ t: 0.08, f: fire });
   }
   private later: { t: number; f: () => void }[] = [];
-  private bulletImpact(x: number, y: number, z: number) {
-    this.glow.spawn(x, y, z, 0, 0, 0, 0.09, 0.9, 0.2, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
+  private bulletImpact(x: number, y: number, z: number, b: number) {
+    if (b >= 1) this.glow.spawn(x, y, z, 0, 0, 0, 0.09, 0.9, 0.2, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
     if (Math.random() < 0.5) { const dc = this.dustC; this.puffs(this.smoke, 1, x, y + 0.1, z, { sp: 1, up: 0.8, life: [0.4, 0.8], s0: 0.3, s1: 1.0, c0: [dc[0], dc[1], dc[2], 0.4], c1: [dc[0], dc[1], dc[2], 0] }); }
   }
 
@@ -614,10 +617,10 @@ export class Fx {
     for (let i = this.tr.length - 1; i >= 0; i--) {
       const t = this.tr[i]; t.t += dt; const k = t.t / 0.11; if (k >= 1.15) { this.tr.splice(i, 1); continue; }
       if (n >= TR_CAP) continue;
-      const h = Math.min(1, k), tail = Math.max(0, h - Math.min(0.5, 4.2 / Math.max(1, Math.hypot(t.x1 - t.x0, t.y1 - t.y0, t.z1 - t.z0)))), fade = 1 - Math.max(0, (k - 0.8) / 0.35), hx = t.x0 + (t.x1 - t.x0) * h, hy = t.y0 + (t.y1 - t.y0) * h, hz = t.z0 + (t.z1 - t.z0) * h;
-      A[n * 4] = t.x0 + (t.x1 - t.x0) * tail; A[n * 4 + 1] = t.y0 + (t.y1 - t.y0) * tail; A[n * 4 + 2] = t.z0 + (t.z1 - t.z0) * tail; A[n * 4 + 3] = fade;
-      B[n * 3] = hx; B[n * 3 + 1] = hy; B[n * 3 + 2] = hz;
-      if (k < 0.9) this.glow.spawn(hx, hy, hz, 0, 0, 0, 0.07, 0.6, 0.2, HEAD0, HEAD1);
+      const h = Math.min(1, k), tail = Math.max(0, h - Math.min(0.5, 4.2 / Math.max(1, Math.hypot(t.x1 - t.x0, t.y1 - t.y0, t.z1 - t.z0)))), hx = t.x0 + (t.x1 - t.x0) * h, hy = t.y0 + (t.y1 - t.y0) * h, hz = t.z0 + (t.z1 - t.z0) * h;
+      A[n * 4] = t.x0 + (t.x1 - t.x0) * tail; A[n * 4 + 1] = t.y0 + (t.y1 - t.y0) * tail; A[n * 4 + 2] = t.z0 + (t.z1 - t.z0) * tail; A[n * 4 + 3] = k / 1.15;
+      B[n * 4] = hx; B[n * 4 + 1] = hy; B[n * 4 + 2] = hz; B[n * 4 + 3] = t.b;
+      if (k < 0.9 && t.b >= 1) this.glow.spawn(hx, hy, hz, 0, 0, 0, 0.07, 0.6, 0.2, HEAD0, HEAD1);
       n++;
     }
     g.instanceCount = n;

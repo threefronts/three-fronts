@@ -39,8 +39,8 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
         // wind ripples: crests run across the wind; returns (height, d height / d xz)
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
-        // ~1.5px ink line where a blend mask crosses 0.5
-        float seam(float m){ float fw = fwidth(m) + 1e-4; return 1.0 - smoothstep(fw*0.6, fw*1.6, abs(m - 0.5)); }
+        // ~2.5px ink line where a blend mask crosses 0.5; thinner lines shimmer as the camera moves
+        float seam(float m){ float fw = fwidth(m) + 1e-4; return 1.0 - smoothstep(fw*1.0, fw*2.6, abs(m - 0.5)); }
         const mat2 DROT = mat2(0.8, -0.6, 0.6, 0.8);
         float aaLine(float d, float w){ float fw = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
         vec4 terr(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
@@ -125,8 +125,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             float hs = smoothstep(0.14, 0.34, slope), hline = step(0.62, fract((vXZ.x + vXZ.y) * 0.8 + n2.r * 0.7));
             col = mix(col, col*vec3(0.3,0.32,0.4), gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
             col *= (1.0 - 0.16 * hs * hline * dt * (1.0 - gPave)) * (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
-          ivec2 ic = ivec2(vXZ + 0.5);
-          float avg = (tH(ic + ivec2(2, 0)) + tH(ic - ivec2(2, 0)) + tH(ic + ivec2(0, 2)) + tH(ic - ivec2(0, 2))) * 0.25;
+          float avg = (terr(vXZ + vec2(2.0, 0.0)).r + terr(vXZ - vec2(2.0, 0.0)).r + terr(vXZ + vec2(0.0, 2.0)).r + terr(vXZ - vec2(0.0, 2.0)).r) * 0.25;
           diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
           gPave *= 1.0 - sc;
         }`)
