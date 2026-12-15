@@ -80,15 +80,16 @@ class ScenePass {
   depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false });
   private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, 0.0, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
   ink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { tD: { value: this.depth.texture }, uDepthR: SOFT.uDepthR, uPx: { value: new THREE.Vector2() }, uInk: { value: 0.85 } }, vertexShader: FSQ_VS,
-    fragmentShader: `uniform sampler2D tD; uniform float uDepthR, uInk; uniform vec2 uPx; varying vec2 vUv;
+    uniforms: { tD: { value: this.depth.texture }, uDepthR: SOFT.uDepthR, uPx: { value: new THREE.Vector2() }, uInk: { value: 0.85 }, uK: { value: 1 } }, vertexShader: FSQ_VS,
+    fragmentShader: `uniform sampler2D tD; uniform float uDepthR, uInk, uK; uniform vec2 uPx; varying vec2 vUv;
       float dz(vec2 uv){ return texture2D(tD, uv).x * uDepthR; }
       void main(){ float c0 = dz(vUv), e = 0.0;
         if (c0 < uDepthR * 0.999) {
           float a = dz(vUv - vec2(uPx.x, 0.0)), b = dz(vUv + vec2(uPx.x, 0.0)), u = dz(vUv + vec2(0.0, uPx.y)), d = dz(vUv - vec2(0.0, uPx.y));
           float sil = max(max(abs(a - c0), abs(b - c0)), max(abs(u - c0), abs(d - c0))), crease = abs(a + b + u + d - 4.0 * c0);
           float w = 2.0, sil2 = max(max(abs(dz(vUv - vec2(uPx.x * w, 0.0)) - c0), abs(dz(vUv + vec2(uPx.x * w, 0.0)) - c0)), max(abs(dz(vUv + vec2(0.0, uPx.y * w)) - c0), abs(dz(vUv - vec2(0.0, uPx.y * w)) - c0)));
-          e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk; }
+          sil /= uK; crease /= uK; sil2 /= uK;
+          e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk * inversesqrt(uK); }
         if (e < 0.004) discard;
         gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -254,7 +255,7 @@ export class Stage {
   }
 
   updateCamera(dt: number, groundY: number) {
-    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10); if (this.grade) { const k = Math.min(1, Math.max(0, (this.zoom - 26) / 54)); this.grade.uniforms.uTilt.value = this.tiltBase * (0.2 + 0.8 * k * k * (3 - 2 * k)); }
+    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10); if (this.scenePass) (this.scenePass.ink.material as THREE.ShaderMaterial).uniforms.uK.value = Math.max(1, this.zoom / 60); if (this.grade) { const k = Math.min(1, Math.max(0, (this.zoom - 26) / 54)); this.grade.uniforms.uTilt.value = this.tiltBase * (0.2 + 0.8 * k * k * (3 - 2 * k)); }
     const w = innerWidth, h = innerHeight, asp = w / h, vh = this.zoom;
     const cam = this.camera; cam.left = -vh * asp / 2; cam.right = vh * asp / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
     const cp = Math.cos(this.pitch), d = 500, s = this.shake;
