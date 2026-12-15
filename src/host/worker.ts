@@ -6,6 +6,7 @@ import { Building, Unit } from '../sim/entities';
 import { deployed, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
+import { getMission, missionInfo, sidesOf, startMission } from '../campaign/missions';
 
 let w: World | null = null, viewer = -1, fogSent = -1;
 const sent = new Set<number>(), ptSeen = new Map<number, number[]>();
@@ -27,8 +28,11 @@ function packTerrain(world: World, full = true) {
 }
 
 function init(c: Extract<Cmd, { c: 'init' }>) {
-  const nw = new World(c.specs, 1, c.cfg, c.map);
-  installAI(nw, c.ai);
+  const m = c.mission ? getMission(c.mission) : undefined;
+  if (c.mission && !m) { postMessage({ m: 'error', text: `Unknown mission ${c.mission}` }); return; }
+  const specs = m ? sidesOf(m).map((s, i) => ({ name: s.name, human: i === 0, team: s.team, faction: s.faction, sub: s.sub, slot: s.slot, bare: true })) : c.specs;
+  const nw = new World(specs, 1, c.cfg, m?.map ?? c.map);
+  if (m) startMission(nw, m.id, c.camp ?? {}); else installAI(nw, c.ai);
   begin(nw, true);
 }
 
@@ -51,7 +55,7 @@ function begin(nw: World, fresh: boolean) {
   const r: InitReply = {
     m: 'init', match: w.id, setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, terrain: packTerrain(w).data,
     buildings: w.buildings.filter(shown).map(staticB),
-    points: w.points.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, baseY: p.baseY })), players: playerInfo(w),
+    points: w.points.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, baseY: p.baseY })), players: playerInfo(w), bridges: w.bridges,
   };
   w.buildings.filter(shown).forEach((b) => sent.add(b.id));
   postMessage(r, [r.terrain.buffer]);
@@ -72,7 +76,7 @@ function snapshot(world: World): Snap {
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
-      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0);
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0);
     units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
@@ -109,7 +113,7 @@ function snapshot(world: World): Snap {
     m: 'snap', time: world.time, tick: world.tickN, speed, paused, stepMs: stepMsAvg, stepsPerSec: sps, units, wrecks, projs, binfo, bdirty, newB: newB.map(staticB), points: pts,
     players: playerInfo(world), markers: world.markers, chat: world.chat.slice(-8), events, winner: world.winner,
     ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
-    fog, fogN: world.vn, queues, research, counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
+    fog, fogN: world.vn, queues, research, mission: missionInfo(world), down: world.bridges.map((b) => (b.down ? 1 : 0)), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
     zones: world.zones.map((z) => ({ kind: z.kind, team: z.team, x: z.x, z: z.z, r: z.r, until: z.until })),
     koth: world.cfg.mutators?.koth ? { team: world.kothTeam, left: world.kothLeft } : undefined,
   };
@@ -122,7 +126,7 @@ function fogGrid(world: World) {
   return out;
 }
 
-function ids(world: World, list: number[]) { const set = new Set(list); return world.units.filter((u) => set.has(u.id) && u.alive); }
+function ids(world: World, list: number[]) { const set = new Set(list); return world.units.filter((u) => set.has(u.id) && u.alive && !u.locked); }
 
 const unattached = (world: World, list: number[]) => ids(world, list).filter((u) => !u.garrison && !u.ride);
 

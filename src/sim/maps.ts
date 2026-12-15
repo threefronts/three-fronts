@@ -6,6 +6,7 @@ import { registerBuilding } from './buildings';
 import { Terrain } from './terrain';
 import type { World } from './world';
 import { LANDMARKS, SCULPTED_MAPS } from './sculpted';
+import { carveBridge, type BridgeDef } from './bridges';
 
 export type Biome = 'temperate' | 'desert' | 'urban';
 export type Prop = [type: BuildingType, x: number, z: number, floors?: number, rotated?: boolean];
@@ -15,7 +16,7 @@ export interface MapDef {
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
   sculpt?: (t: Terrain) => void; landmark?: (t: Terrain) => void;
-  props?: Prop[]; fill?: number; hills?: number; lakes?: number;
+  props?: Prop[]; fill?: number; hills?: number; lakes?: number; bridges?: BridgeDef[];
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -136,6 +137,7 @@ export function buildTerrain(def: MapDef, water = 2.4): Terrain {
   if (def.biome !== 'desert') for (const [bx, bz] of bases) for (let j = Math.floor(bz - 24); j <= bz + 24; j++) for (let i = Math.floor(bx - 24); i <= bx + 24; i++)
     if (i >= 0 && j >= 0 && i < N && j < N && Math.hypot(i - bx, j - bz) < 22) t.paved[j * N + i] = 0.4;
   def.sculpt?.(t); def.landmark?.(t);
+  for (const br of def.bridges ?? []) carveBridge(t, br);
   t.dirty = true;
   return t;
 }

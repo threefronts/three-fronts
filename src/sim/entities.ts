@@ -18,7 +18,7 @@ export class Unit {
   heading: number; turret: number; cd = 0; scan = 0; wreckT = 0; stuck = 0; flash = 0; lastHit = -99;
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
-  paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0;
+  paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0; cloak = false; locked = false;
   packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null; yaw?: number } | null = null;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
@@ -85,7 +85,7 @@ export interface Player {
   id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
   baseX: number; baseZ: number; defeated: boolean; cd: Record<PowerKind, number>; upgrades: Set<string>; heroCd: number; heroLost: number;
   spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; tally: Tally; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
-  reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean; cp: number; gen: number; picks: string[];
+  bare?: boolean; reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean; cp: number; gen: number; picks: string[];
 }
 export const habitDefaults = (period: number) => ({ reqT: period, reqLost: 0, morale: 0, surgeT: 0, scrap: 0, uplink: false, cp: 0, gen: 1, picks: [] as string[] });
 export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : isAir(k) ? 'air' : 'veh');

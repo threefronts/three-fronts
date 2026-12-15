@@ -8,6 +8,7 @@ import { emptyTally, habitDefaults, type Building, type CapturePoint, type Marke
 import { Hash, NavGrid } from './nav';
 import { Rng } from './rng';
 import type { Terrain } from './terrain';
+import { deckHeight, type Bridge } from './bridges';
 import { baseSupply, buildTerrain, getMap, populate, type MapDef } from './maps';
 import { addBuilding, advanceBuild, buildEnv, canConstruct, hasBuilding, orderBuild, pickBuilders, placeBuilding } from './world/construction';
 import { buildingIncome, sellBuilding } from './world/economy';
@@ -28,7 +29,8 @@ import { visible, stepVision } from './world/vision';
 export { READY, type BlockReason } from './world/locks';
 
 export interface GameEvent { t: string; [k: string]: any }
-export interface PlayerSpec { name: string; human: boolean; team: number; faction?: string; sub?: string; slot?: number }
+export interface PlayerSpec { name: string; human: boolean; team: number; faction?: string; sub?: string; slot?: number; bare?: boolean }
+export interface Lift { v: Unit; x: number; z: number; hx: number; hz: number; phase: 0 | 1 | 2 }
 export interface Ticker { update(dt: number): void }
 // Scheduled work is plain data (no closures) so pending strikes survive a save game.
 export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null } | { k: 'drop'; kind: UnitKind; pid: number; x: number; z: number };
@@ -47,6 +49,7 @@ export class World {
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || listed(l, id); }
   get skirmish() { return !this.allowed; }
+  campaign: { id: string; camp: Record<string, number>; s: object } | null = null; bridges: Bridge[] = []; hqDefeat = true; lifts: Lift[] = [];
   zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   gatherT = 0; pointT = 0; victT = 0; markerId = 1;
   vcell = 4; vn = 0; visN = 0; visionK = 1; vis: Uint8Array[] = []; expl: Uint8Array[] = []; visT = 99;
@@ -60,11 +63,12 @@ export class World {
     specs.slice(0, n).forEach((s, i) => {
       const [bx, bz] = def.slots[s.slot ?? i], eff = effectiveFor(s.faction ?? 'aegis', s.sub ?? '');
       const p: Player = { id: i, team: s.team, name: s.name, human: s.human, color: PLAYER_COLORS[(s.slot ?? i) % PLAYER_COLORS.length], money: cfg.economy.startMoney * eff.startMoney, income: 0,
-        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, tally: emptyTally(), gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, defs: effectiveUnits(cfg, eff), ...habitDefaults(cfg.fx.requisition.period) };
-      this.players.push(p); buildBase(this, p);
+        baseX: bx, baseZ: bz, defeated: false, cd: Object.fromEntries(POWERS.map((k) => [k, 0])) as Record<PowerKind, number>, upgrades: new Set(), heroCd: 0, heroLost: 0, spent: 0, made: 0, earned: 0, kills: 0, lost: 0, tally: emptyTally(), gathered: 0, gatherRate: 0, slot: s.slot ?? i, faction: s.faction ?? 'aegis', sub: s.sub ?? '', eff, bare: !!s.bare, defs: effectiveUnits(cfg, eff), ...habitDefaults(cfg.fx.requisition.period) };
+      this.players.push(p); if (!s.bare) buildBase(this, p);
     });
     for (const [k, x, z] of def.points) addPoint(this, k, x, z, cfg.supply.stock);
-    this.players.forEach((p) => { const [x, z] = baseSupply(def, p.slot); addPoint(this, 'supply', x, z, cfg.supply.baseStock); });
+    this.players.forEach((p, i) => { if (specs[i].bare) return; const [x, z] = baseSupply(def, p.slot); addPoint(this, 'supply', x, z, cfg.supply.baseStock); });
+    this.bridges = (def.bridges ?? []).map((b) => ({ ...b, deck: deckHeight(this.terrain, b), down: false }));
     populate(this, def);
     if (this.cfg.mutators?.nightRaid) {
       this.cfg.cycle = { enabled: true, dayLength: 1e9, start: 0.75, nightVision: 0.5 };

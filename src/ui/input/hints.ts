@@ -10,6 +10,7 @@ type Hint = { text: string; col: string };
 const MODE_HINTS: Record<string, string> = {
   guard: 'Guard: click a point or friendly unit/building to defend (Esc cancel)',
   storm: 'Sandstorm: click the area to blind',
+  airlift: 'Chinook Airlift: click a landing zone you can see (Esc cancel)',
   flare: 'Illumination Flare: click target area to light up the night',
   attackMove: 'Attack-move: click target (Esc cancel)',
   barrage: 'Artillery Barrage: click target area',

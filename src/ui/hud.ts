@@ -58,6 +58,6 @@ export class Hud {
     if (now - this.last < 100) return; this.last = now;
     this.goals.update(); this.resourceBar.update(); this.roster.update(); this.commandCard.update(); this.general.update(); this.selection.update(); this.quickBars.update(); this.chat.update(); this.queue.update(); this.perf.update(extra);
     void fps;
-    if (!this.ended && (cl.winner !== -2 || me.defeated)) { this.ended = true; this.endScreen.show(cl.winner === me.team); }
+    if (!this.ended && !cl.mission && (cl.winner !== -2 || me.defeated)) { this.ended = true; this.endScreen.show(cl.winner === me.team); }
   }
 }

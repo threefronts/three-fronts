@@ -26,9 +26,9 @@ export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   uplink: ['supplycenter'], recoverybay: ['factory'], farm: ['supplycenter', 'techlab'], speaker: ['barracks'], cache: ['barracks'],
 };
 export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
-export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare' | 'scan' | 'smoke' | 'drone' | 'paradrop' | 'precision' | 'fuelair' | 'strafe' | 'conscript' | 'ambush' | 'promote' | 'scud';
-export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare', 'scan', 'smoke', 'drone', 'paradrop', 'precision', 'fuelair', 'strafe', 'conscript', 'ambush', 'promote', 'scud'];
-export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq', scan: 'hq', smoke: 'barracks', drone: 'hq', paradrop: 'helipad', precision: 'techlab', fuelair: 'helipad', strafe: 'helipad', conscript: 'barracks', ambush: 'hq', promote: 'hq', scud: 'techlab' };
+export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare' | 'scan' | 'smoke' | 'drone' | 'paradrop' | 'precision' | 'fuelair' | 'strafe' | 'conscript' | 'ambush' | 'promote' | 'scud' | 'airlift';
+export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare', 'scan', 'smoke', 'drone', 'paradrop', 'precision', 'fuelair', 'strafe', 'conscript', 'ambush', 'promote', 'scud', 'airlift'];
+export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq', scan: 'hq', smoke: 'barracks', drone: 'hq', paradrop: 'helipad', precision: 'techlab', fuelair: 'helipad', strafe: 'helipad', conscript: 'barracks', ambush: 'hq', promote: 'hq', scud: 'techlab', airlift: 'helipad' };
 export type PerkId = 'vetTanks' | 'vetRifles' | 'hardened' | 'bounty';
 export type NodeId = PowerKind | PerkId;
 export interface NodeInfo { name: string; desc: string; icon: string; passive?: boolean }
@@ -55,6 +55,7 @@ export const NODES: Record<NodeId, NodeInfo> = {
   promote: { name: 'Field Promotion', desc: 'Units in the area gain a rank (up to Elite)', icon: 'frenzy' },
   storm: { name: 'Sandstorm', desc: 'Dust storm: enemies inside see less and shoot shorter', icon: 'storm' },
   scud: { name: 'Scud Volley', desc: '4 heavy, inaccurate rockets', icon: 'howitzer' },
+  airlift: { name: 'Chinook Airlift', desc: 'A Chinook flies in 2 Ranger squads and 2 Javelin teams, sets them down at a point you can see and flies home', icon: 'chinook' },
 };
 export const TREE: Record<string, [NodeId, 1 | 2 | 3][]> = {
   aegis: [['vetTanks', 1], ['repair', 1], ['scan', 1], ['flare', 1], ['precision', 2], ['drone', 2], ['paradrop', 2], ['fuelair', 3], ['strafe', 3]],
@@ -105,7 +106,7 @@ export const DEFAULT_BALANCE = {
   vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
   terrain: { waterLevel: 2.4, heightRangeBonus: 0.3, craterScale: 0.4 },
   garrison: { rangeBonus: 1.35, blockCasualty: 6, collapseDamage: 0.8 },
-  combat: { friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
+  combat: { moveAccuracy: 0.45, friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
   dmgMult: {
     rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
     cannon: { inf: 1.35, veh: 1, air: 0.25, bld: 1 },
@@ -210,6 +211,7 @@ export const DEFAULT_BALANCE = {
     ambush: { worth: 500, cooldown: 150 },
     promote: { worth: 500, cooldown: 150, radius: 20, cap: 2 },
     scud: { worth: 700, cooldown: 270, rockets: 4, radius: 14, dmg: 320, splash: 9, delay: 4 },
+    airlift: { worth: 600, cooldown: 120 },
   },
   general: { ranks: [0, 3000, 8000, 16000, 28000], picks: [1, 1, 1, 1, 2], tiers: [1, 3, 5], loss: 0.25, point: 1, bounty: 0.1, hardened: 1.5 },
   fx: {

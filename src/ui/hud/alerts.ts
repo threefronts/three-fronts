@@ -10,7 +10,7 @@ export class Alerts {
     setStyleIfChanged(this.hint, 'display', this.ctx.hint ? 'block' : 'none'); setTextIfChanged(this.hint, this.ctx.hint);
   }
 
-  handleEvents(events: { t: string; owner?: number; v?: number; x?: number; z?: number }[]) {
+  handleEvents(events: { t: string; owner?: number; v?: number; x?: number; z?: number; title?: string; sub?: string; tone?: string }[]) {
     const me = this.ctx.me;
     for (const e of events) {
       if (e.t === 'surge' && e.owner === me) this.showStamp('MORALE SURGE', 'Production speed boosted', 'dominion');
@@ -18,6 +18,7 @@ export class Alerts {
       else if (e.t === 'ambush' && e.owner === me) this.showStamp('AMBUSH SPRUNG', 'Hidden cell emerged', 'militia');
       else if (e.t === 'heroReady' && e.owner === me) this.showStamp('HERO DEPLOYED', 'Field commander on station', 'acc');
       else if (e.t === 'requisition' && e.owner === me && (e.v ?? 0) > 0) this.showStamp('REQUISITION APPROVED', `+$${e.v} combat funding`, 'aegis');
+      else if (e.t === 'stamp') this.showStamp(e.title ?? '', e.sub ?? '', e.tone);
       else if (e.t === 'collapse') this.showStamp('STRUCTURE COLLAPSED', 'Rubble blocks the avenue', 'warn');
     }
   }

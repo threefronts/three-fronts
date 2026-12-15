@@ -7,8 +7,8 @@ export class ResourceBar {
 
   update() {
     const c = this.ctx, cl = c.client, me = cl.players[c.me]!, fac = factionOf(c), dl = daylight(c.cfg.cycle, cl.time), mm = Math.floor(cl.time / 60), ss = Math.floor(cl.time % 60).toString().padStart(2, '0');
-    setHtmlIfChanged(this.el, `<div class="fac" style="--c:${hex(me.color)}">${fac?.short ?? ''}</div><div class="cash"><span class="lbl">Funds</span><b>$${Math.floor(me.money).toLocaleString()}</b> <small>+${me.income.toFixed(1)}/s</small></div><div><span class="lbl">Units</span><b>${me.pop}</b></div>
-      ${this.meter()}<div><span class="lbl">${dl > 0.5 ? 'Day' : 'Night'}</span><b class="clk">${mm}:${ss}</b>${cl.speed !== 1 ? ` <small>×${cl.speed}</small>` : ''}${cl.paused ? ' <b class="pz">PAUSED</b>' : ''}</div>`);
+    setHtmlIfChanged(this.el, `<div class="fac" style="--c:${hex(me.color)}">${fac?.short ?? ''}</div>${cl.mission ? '' : `<div class="cash"><span class="lbl">Funds</span><b>$${Math.floor(me.money).toLocaleString()}</b> <small>+${me.income.toFixed(1)}/s</small></div>`}<div><span class="lbl">Units</span><b>${me.pop}</b></div>
+      ${cl.mission ? '' : this.meter()}<div><span class="lbl">${dl > 0.5 ? 'Day' : 'Night'}</span><b class="clk">${mm}:${ss}</b>${cl.speed !== 1 ? ` <small>×${cl.speed}</small>` : ''}${cl.paused ? ' <b class="pz">PAUSED</b>' : ''}</div>`);
   }
 
   private meter() {

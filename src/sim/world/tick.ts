@@ -10,6 +10,7 @@ import { advanceConstruction } from './construction';
 import { measureGatherRate, stepEconomy, stepPoints } from './economy';
 import { ejectUnit, tunnels } from './garrison';
 import { resolveScheduled } from './damage';
+import { stepLifts } from './powers';
 import { deploy, produce } from './production';
 import { stepResearch } from './research';
 import { checkVictory } from './victory';
@@ -21,6 +22,7 @@ export function tick(w: World, dt: number) {
   w.time += dt; w.tickN++; w.nav.budget = 2;
   indexUnits(w);
   firePending(w);
+  stepLifts(w);
   for (const a of w.ais) a.update(dt);
   adoptTunnelGarrisons(w);
   idleTrucksHarvest(w);

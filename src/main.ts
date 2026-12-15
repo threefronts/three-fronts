@@ -16,7 +16,10 @@ import { Minimap, Overlay } from './ui/overlay';
 import { Spectate } from './ui/spectate';
 import { Director } from './ui/director';
 import { startAttract } from './ui/attract';
-import { layout, launch, takeLaunch, takeMenuFlag, backToMenu } from './ui/session';
+import { layout, launch, takeLaunch, takeMenuFlag, backToMenu, takeCampaignFlag } from './ui/session';
+import { showCampaign } from './ui/campaign/map';
+import { mountMission } from './ui/campaign/mission';
+import { loadProgress } from './campaign/progress';
 import { gameSettings, gfx, storedQuality } from './ui/settings';
 import { dayNightCycle } from './sim/daycycle';
 import { mountVoice } from './ui/voice';
@@ -36,7 +39,7 @@ function matchFromUrl(q: URLSearchParams): LobbyResult {
   };
 }
 
-const menuChoice = async (): Promise<LobbyResult | null> => { await showTitle(); return showLobby(); };
+const menuChoice = async (campaign = false): Promise<LobbyResult | null> => ((campaign || (await showTitle()) === 'campaign') ? showCampaign() : showLobby());
 
 async function runMenus(): Promise<LobbyResult | null> {
   const music = preloadMusic('title'), boot = showBootLoading(), screen = document.getElementById('screen')!;
@@ -46,7 +49,7 @@ async function runMenus(): Promise<LobbyResult | null> {
   await boot.fadeOut(); document.body.classList.add('attract');
   attract.play(); playMusic('title');
   screen.style.opacity = ''; raiseCurtain();
-  let r = await menuChoice();
+  let r = await menuChoice(takeCampaignFlag());
   while (!r) r = await menuChoice();
   return r;
 }
@@ -64,7 +67,7 @@ async function startSim(menu: LobbyResult, load: Loading): Promise<{ client: Sim
   cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient(), firstSnap = new Promise<void>((r) => (client.onSnap = r));
   const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null;
-  if (saved) client.load(saved); else client.send({ c: 'init', specs, cfg, ai, map: menu.map });
+  if (saved) client.load(saved); else client.send({ c: 'init', specs, cfg, ai, map: menu.map, ...(menu.mission ? { mission: menu.mission, camp: loadProgress().flags } : {}) });
   client.send({ c: 'speed', v: menu.speed });
   try { await client.ready; } catch (e) { alert((e as Error).message); backToMenu(); return null; }
   await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;
@@ -152,6 +155,7 @@ async function boot() {
   overlay.resize(); addEventListener('resize', () => overlay.resize());
   createDebug(ctx);
   mountVoice(ctx);
+  mountMission(ctx);
   controls.centerBase();
   await load.set(0.8, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera);
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };

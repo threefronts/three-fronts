@@ -6,12 +6,18 @@ import type { World } from '../world';
 import { hasBuilding } from './construction';
 import { promote } from './damage';
 import { picked } from './general';
+import { orderMove } from './orders';
+import { board, orderUnload } from './transport';
+import { spawnUnit } from './units';
 
-const NEEDS_SIGHT: PowerKind[] = ['paradrop', 'ambush'];
+const NEEDS_SIGHT: PowerKind[] = ['paradrop', 'ambush', 'airlift'];
+const LIFT_CARGO: UnitKind[] = ['squad', 'squad', 'rpg', 'rpg'], LIFT_ARRIVE = 8, LIFT_GONE = 14;
+// A mission's allow-list grants its powers outright: no General pick or building needed.
+export const granted = (w: World, pid: number, kind: PowerKind) => !!w.allowed && w.allowed.pid === pid && !!w.allowed.powers?.includes(kind);
 
 export function canPower(w: World, pid: number, kind: PowerKind) {
   const p = w.players[pid];
-  return !!p && !p.defeated && w.allows(pid, 'powers', kind) && picked(p, kind) && (p.cd[kind] ?? 0) <= 0 && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish));
+  return !!p && !p.defeated && (p.cd[kind] ?? 0) <= 0 && (granted(w, pid, kind) || (w.allows(pid, 'powers', kind) && picked(p, kind) && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish))));
 }
 
 export function usePower(w: World, pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean {
@@ -42,6 +48,7 @@ export function unleashPower(w: World, pid: number, kind: PowerKind, x: number, 
     case 'ambush': drop(w, pid, x, z, ['squad', 'squad', 'squad', 'squad'], 0); w.emit({ t: 'ambush', x, z, owner: pid, power: true }); break;
     case 'conscript': conscript(w, p, pid); break;
     case 'promote': fieldPromotion(w, pid, x, z); break;
+    case 'airlift': airlift(w, pid, x, z); break;
   }
 }
 
@@ -102,4 +109,21 @@ function fieldPromotion(w: World, pid: number, x: number, z: number) {
   const P = w.cfg.powers.promote;
   for (const u of w.units) if (u.alive && u.owner === pid && !isHero(u.kind) && u.rank < P.cap && Math.hypot(u.x - x, u.z - z) <= P.radius) promote(w, u);
   w.emit({ t: 'frenzy', x, z, r: P.radius, owner: pid });
+}
+
+function airlift(w: World, pid: number, x: number, z: number) {
+  const p = w.players[pid], v = spawnUnit(w, 'chinook', pid, p.baseX, p.baseZ); v.locked = true;
+  for (const k of LIFT_CARGO) board(w, spawnUnit(w, k, pid, p.baseX, p.baseZ), v);
+  orderMove(w, [v], x, z); w.lifts.push({ v, x, z, hx: p.baseX, hz: p.baseZ, phase: 0 });
+  w.emit({ t: 'airlift', x, z, owner: pid });
+}
+
+export function stepLifts(w: World) {
+  for (const l of w.lifts) {
+    const v = l.v; if (!v.alive) continue;
+    if (l.phase === 0 && Math.hypot(v.x - l.x, v.z - l.z) < LIFT_ARRIVE) { orderUnload(w, [v]); l.phase = 1; }
+    else if (l.phase === 1 && !v.riders.length) { v.deployT = -1; orderMove(w, [v], l.hx, l.hz); l.phase = 2; }
+    else if (l.phase === 2 && Math.hypot(v.x - l.hx, v.z - l.hz) < LIFT_GONE) v.alive = false;
+  }
+  w.lifts = w.lifts.filter((l) => l.v.alive);
 }

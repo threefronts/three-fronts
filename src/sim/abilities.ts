@@ -4,7 +4,7 @@ import type { World } from './world';
 import { moraleRof } from './habits';
 
 export const hasAbility = (u: Unit, id: AbilityId) => !!ABILITIES[u.kind]?.includes(id);
-export const stealthed = (w: World, u: Unit) => hasAbility(u, 'stealth') && w.time - u.firedT > w.cfg.abilities.stealth.calm && w.time - u.lastHit > w.cfg.abilities.stealth.calm && !w.reveals.some((r) => r.detect && r.team !== u.team && r.until > w.time && Math.hypot(u.x - r.x, u.z - r.z) <= r.r);
+export const stealthed = (w: World, u: Unit) => (u.cloak || hasAbility(u, 'stealth')) && w.time - u.firedT > w.cfg.abilities.stealth.calm && w.time - u.lastHit > w.cfg.abilities.stealth.calm && !w.reveals.some((r) => r.detect && r.team !== u.team && r.until > w.time && Math.hypot(u.x - r.x, u.z - r.z) <= r.r);
 export const deployed = (w: World, u: Unit) => u.deployT >= w.cfg.abilities.deploy.setup;
 export const deploying = (w: World, u: Unit) => u.deployT >= 0 && !deployed(w, u);
 export const rangeMult = (w: World, u: Unit) => (deployed(w, u) ? 1 + w.cfg.abilities.deploy.range : 1);

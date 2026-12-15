@@ -29,7 +29,7 @@ export class SimClient {
   players: PlayerInfo[] = []; markers: Marker[] = []; chat: Snap['chat'] = []; ai: AiInfo[] = [];
   projs: Float32Array = new Float32Array(0); projAt = 0; events: GameEvent[] = [];
   bTop = new Float32Array(0); bId = new Int32Array(0);
-  zones: Snap['zones'] = []; koth: Snap['koth'];
+  zones: Snap['zones'] = []; koth: Snap['koth']; mission: Snap['mission']; bridges: InitReply['bridges'] = [];
   time = 0; winner = -2; stepMs = 0; stepsPerSec = 0; speed = 1; paused = false; snapRate = 0;
   counts = { hash: 0, proj: 0, pending: 0 };
   private frames: Frame[] = []; private lastSnapAt = 0; private rateN = 0; private rateT = 0;
@@ -56,7 +56,7 @@ export class SimClient {
   }
 
   private onInit(r: InitReply) {
-    this.setup = r.setup; this.size = r.size; this.nc = r.size / CELL; this.biome = r.biome; this.mapName = r.mapName; this.matchId = r.match;
+    this.setup = r.setup; this.bridges = r.bridges; this.size = r.size; this.nc = r.size / CELL; this.biome = r.biome; this.mapName = r.mapName; this.matchId = r.match;
     this.terrain = new Terrain(r.size); this.bTop = new Float32Array(this.nc * this.nc).fill(-1e9); this.bId = new Int32Array(this.nc * this.nc).fill(-1);
     this.unpackTerrain(r.terrain);
     this.buildings = []; this.bById = new Map();
@@ -126,7 +126,7 @@ export class SimClient {
     this.frames.push({ at: now, map, units: s.units }); if (this.frames.length > 5) this.frames.shift();
     this.wrecks = []; for (let i = 0; i < s.wrecks.length; i += W_STRIDE) this.wrecks.push({ id: s.wrecks[i], kind: KINDS[s.wrecks[i + 1]], owner: s.wrecks[i + 2], x: s.wrecks[i + 3], z: s.wrecks[i + 4], y: s.wrecks[i + 5], heading: s.wrecks[i + 6], t: s.wrecks[i + 7], rec: s.wrecks[i + 8], scrap: s.wrecks[i + 9] });
     this.projs = s.projs; this.projAt = now;
-    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.zones = s.zones ?? []; this.koth = s.koth; this.winner = s.winner;
+    this.players = s.players; this.markers = s.markers; this.chat = s.chat; this.ai = s.ai; this.zones = s.zones ?? []; this.koth = s.koth; this.winner = s.winner; this.mission = s.mission; s.down.forEach((d, i) => { if (this.bridges[i]) this.bridges[i].down = !!d; });
     this.time = s.time; this.stepMs = s.stepMs; this.stepsPerSec = s.stepsPerSec; this.speed = s.speed; this.paused = s.paused; this.counts = s.counts;
     if (s.events.length) this.events.push(...s.events);
     this.lastSnapAt = now; this.onSnap?.();

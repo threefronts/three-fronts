@@ -2,6 +2,7 @@ import type { ViewUnit } from '../client/client';
 import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
 import { floorH, isHero, isInf } from '../sim/config';
 
+const LZ_R = 8, LZ_SECS = 14;
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
 
@@ -135,6 +136,7 @@ export class Overlay {
       }
     }
     if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
+    if (c.mode === 'airlift' && c.hover.ok) { const ok = cl.seeing(c.hover.x, c.hover.z), y = cl.terrain.heightAt(c.hover.x, c.hover.z), s = this.P(c.hover.x, y + 6, c.hover.z); this.ring(c.hover.x, y, c.hover.z, LZ_R, ok ? 'rgba(90,200,255,.1)' : 'rgba(255,70,50,.1)', ok ? 'rgba(90,200,255,.9)' : 'rgba(255,70,50,.9)', 2, 40); this.pill(ok ? 'LANDING ZONE' : 'NO VISION', s.x, s.y, ok ? '#7dd3ff' : '#ff6b5a', 10); }
     if (c.mode === 'flare' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.flare.radius, 'rgba(255,244,190,.12)', 'rgba(255,232,140,.9)', 2, 48);
   }
 
@@ -144,7 +146,7 @@ export class Overlay {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); this.placed = [];
     const myTeam = cl.players[c.me]?.team ?? 0;
     for (const e of cl.events) if ((e.t === 'heroReady' || e.t === 'heroLost') && cl.players[e.owner]) c.controls?.flash(e.owner === c.me ? (e.t === 'heroReady' ? `${nameOf(c, e.k, e.owner)} reporting for duty` : `${nameOf(c, e.k, e.owner)} is down · rebuild in ${c.cfg.hero.respawn}s`) : e.t === 'heroReady' ? `Enemy hero deployed: ${nameOf(c, e.k, e.owner)}` : `Enemy hero destroyed: ${nameOf(c, e.k, e.owner)}`);
-    for (const e of cl.events) if (e.t === 'incoming') this.warn.push({ x: e.x, z: e.z, r: e.r, until: now + e.d * 1000, start: now, owner: e.owner });
+    for (const e of cl.events) if (e.t === 'incoming' || e.t === 'airlift') this.warn.push({ x: e.x, z: e.z, r: e.r ?? LZ_R, until: now + (e.d ?? LZ_SECS) * 1000, start: now, owner: e.owner });
     this.warn = this.warn.filter((w) => w.until > now);
     this.collectAlerts();
     this.drawHabits(now, myTeam);
@@ -168,6 +170,13 @@ export class Overlay {
       g.fillStyle = col; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + 22, b.y + 6); g.lineTo(b.x, b.y + 13); g.fill();
       this.pill(`${m.kind === 'attack' ? 'ATTACK' : 'DEFEND'} · ${cl.players[m.owner]?.name ?? ''}`, b.x + 30, b.y - 1, col, 10);
       this.ring(m.x, y, m.z, 6 + Math.sin(now / 250) * 0.8, null, col + '99', 1.5, 20);
+    }
+    for (const m of cl.mission?.marks ?? []) {
+      const y = cl.terrain.heightAt(m.x, m.z), a = this.P(m.x, y, m.z), b = this.P(m.x, y + 16, m.z), col = '#f2b33d';
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.moveTo(b.x, b.y - 7); g.lineTo(b.x + 7, b.y); g.lineTo(b.x, b.y + 7); g.lineTo(b.x - 7, b.y); g.fill();
+      this.pill(m.label.toUpperCase(), b.x, b.y - 18, col, 10);
+      this.ring(m.x, y, m.z, 8 + Math.sin(now / 300), null, col + 'aa', 1.5, 24);
     }
     c.pings = c.pings.filter((p) => now - p.t < 700);
     for (const p of c.pings) { const k = (now - p.t) / 700; this.ring(p.x, cl.terrain.heightAt(p.x, p.z), p.z, 0.8 + k * 3.5, null, p.c + Math.round((1 - k) * 255).toString(16).padStart(2, '0'), 2, 18); }
@@ -392,6 +401,7 @@ export class Minimap {
       if (k < 0.5) { g.strokeStyle = `rgba(${col},${1 - k * 2})`; g.lineWidth = 1.5 / s; g.beginPath(); g.arc(p.x, p.z, (3 + k * 24) / s, 0, 6.28); g.stroke(); }
     }
     for (const m of cl.markers) { g.strokeStyle = m.kind === 'attack' ? '#ff5a45' : '#4fb4ff'; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.z, 7, 0, 6.28); g.stroke(); }
+    g.fillStyle = '#f2b33d'; for (const m of cl.mission?.marks ?? []) { g.beginPath(); g.arc(m.x, m.z, 5 / s, 0, 6.28); g.fill(); }
     const t = c.stage.target, vh = c.stage.zoom / 2, vw = vh * innerWidth / innerHeight;
     g.save(); g.translate(t.x, t.z); g.rotate(-yaw + Math.PI); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-vw, -vh * 1.4, vw * 2, vh * 2.8); g.restore();
   }

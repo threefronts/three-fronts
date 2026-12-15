@@ -1,4 +1,4 @@
-import { B, GRAV, type Gun, type Weapon } from './config';
+import { B, GRAV, isInf, type Gun, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
@@ -115,8 +115,8 @@ function aimBlock(b: Building, fx: number, fz: number): [number, number, number]
   return r;
 }
 
-export function fire(w: World, u: Unit, t: Target) {
-  const d0 = w.def(u.owner, u.kind), k = u.bolts ? boltDmg(w, u) : 1, d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
+export function fire(w: World, u: Unit, t: Target, moving = false) {
+  const d1 = w.def(u.owner, u.kind), d0 = moving && isInf(u.kind) ? { ...d1, accuracy: d1.accuracy * w.cfg.combat.moveAccuracy } : d1, k = u.bolts ? boltDmg(w, u) : 1, d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);

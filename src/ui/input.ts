@@ -1,5 +1,6 @@
 import type { ViewUnit } from '../client/client';
 import type { BuildingType } from '../sim/config';
+import { UF } from '../host/protocol';
 import type { Ctx } from './ctx';
 import { CameraRig } from './input/camera';
 import { Commands } from './input/commands';
@@ -47,6 +48,7 @@ export class Controls {
   getGroups() { return this.selection.getGroups(); }
 
   update(dt: number) {
+    for (const id of this.ctx.sel) if ((this.ctx.client.unitById.get(id)?.flags ?? 0) & UF.locked) this.ctx.sel.delete(id);
     const c = this.ctx, p = this.pointer;
     this.camera.update(dt, this.hotkeys.held, this.hotkeys.focused ? p : null);
     refreshHover(c, p.x, p.y);

@@ -1,4 +1,5 @@
 import { AIPlayer, installAI } from '../ai/brain';
+import { resumeMission } from '../campaign/missions';
 import { cloneBalance, POWERS, type Balance, type Difficulty } from '../sim/config';
 import { Building, CapturePoint, Unit, emptyTally, habitDefaults, nextUid } from '../sim/entities';
 import { getMap, buildTerrain } from '../sim/maps';
@@ -99,7 +100,7 @@ export function saveWorld(w: World): SaveData {
   })));
   const d: SaveData = {
     v: SAVE_VERSION, map: w.map.id, uid: nextUid(), rng: w.rng.state, time: w.time, cfg: structuredClone(w.cfg),
-    specs: w.players.map((p) => ({ name: p.name, human: p.human, team: p.team, faction: p.faction, sub: p.sub, slot: p.slot })),
+    specs: w.players.map((p) => ({ name: p.name, human: p.human, team: p.team, faction: p.faction, sub: p.sub, slot: p.slot, bare: p.bare })),
     world: body(w, c, WORLD_SKIP), units: w.units.map((u) => body(u, c)), wrecks: w.wrecks.map((u) => body(u, c)), buildings: w.buildings.map((b) => body(b, c)), points: w.points.map((p) => body(p, c)),
     terrain: { wl, version: t.version, h: enc(xor(t.h, base.h), c), scorch: enc(t.scorch, c), rubble: enc(t.rubble, c), craters: enc(t.craters, c), paved: enc(xor(t.paved, base.paved), c) },
     nav: { version: nav.version, blocked: enc(nav.blocked, c), slope: enc(nav.slope, c), bld: enc(nav.bld, c), top: enc(nav.top, c), cache: [] as [string, number][] },
@@ -133,7 +134,7 @@ export function loadWorld(d: SaveData): { w: World } {
   w.zones ??= []; w.habitT ??= 0;
   const shared = d.shared.map((x) => dec(x, r));
   w.ais.forEach((a, i) => Object.assign(a, Object.fromEntries(Object.entries(d.ais[i]).map(([k, x]) => [k, x && typeof x === 'object' && '$sh' in x ? shared[(x as J).$sh] : dec(x, r)]))));
-  w.rng.state = d.rng; nextUid(d.uid);
+  w.rng.state = d.rng; nextUid(d.uid); resumeMission(w);
   return { w };
 }
 

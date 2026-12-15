@@ -1,5 +1,7 @@
 import { Building, Unit } from './entities';
-import { hasTurret, isAir, isInf } from './config';
+import { hasTurret, isAir, isInf, type UnitKind } from './config';
+
+const STILL_FIRE: UnitKind[] = ['howitzer', 'sniper'];
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
@@ -163,7 +165,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       if (isInf(u.kind) && !moving) u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt);
       u.turret = u.heading;
     }
-    if (inRange && aligned && u.cd <= 0 && spotted(w, u.team, t) && (!moving || u.kind !== 'howitzer') && !deploying(w, u)) fire(w, u, t);
+    if (inRange && aligned && u.cd <= 0 && spotted(w, u.team, t) && (!moving || !STILL_FIRE.includes(u.kind)) && !deploying(w, u)) fire(w, u, t, moving);
   } else if (hasTurret(u.kind)) u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
   else u.turret = u.heading;
 

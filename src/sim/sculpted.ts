@@ -2,6 +2,7 @@ import type { PointKind } from './config';
 import { baseSupply, type MapDef, type Prop } from './maps';
 import { clamp, smooth } from './rng';
 import type { Terrain } from './terrain';
+import { ASHFORD, ASHFORD_BRIDGE, ASHFORD_RIVER, ASHFORD_ROADS, ASHFORD_TRACK } from './ashford';
 
 type P = [number, number]; type Sh = { d: (x: number, z: number) => number; b: number[] }; type H = number | ((x: number, z: number) => number);
 const seg = (x: number, z: number, [ax, az]: P, [bx, bz]: P) => { const dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * k, z - az - dz * k); };
@@ -109,7 +110,22 @@ export const SCULPTED_MAPS: MapDef[] = [
       for (const s of [[72, 96], [440, 416], [72, 416], [440, 96]] as P[]) { pave(t, L(s, [s[0] < 256 ? 206 : 306, 256], 1.4), 0.3); pave(t, L(s, [s[0] < 256 ? 204 : 308, s[1] < 256 ? 60 : 452], 1.4), 0.3); }
       clearTrees(t, R(0, 0, 512, 512), [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => ([[226, 24], [228, 122], [186, 150], [104, 196], [130, 250]] as P[]).map(([x, z]) => [a ? 512 - x : x, b ? 512 - z : z] as P)), 12);
     },
-    props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20, 256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
+    props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20,256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
+  { id: 'ashford', name: 'Ashford Crossing', desc: 'A river valley with one road bridge and a village at the crossroads.', size: 448, maxPlayers: 3, biome: 'temperate', hidden: true, fill: 0,
+    slots: [[40, 40], [408, 408], [40, 40]], points: [], bridges: [ASHFORD_BRIDGE],
+    sculpt(t) {
+      relief(t, (x, z, v) => { const r = Math.min(...ASHFORD_RIVER.slice(1).map((b, k) => seg(x, z, ASHFORD_RIVER[k], b))); return 8.5 + v + 3.5 * smooth(30, 150, r) * (0.6 + 0.4 * Math.sin(x * 0.023 + 1.3) * Math.cos(z * 0.019)) + edge(448, x, z); });
+      ASHFORD_RIVER.slice(1).forEach((b, k) => to(t, L(ASHFORD_RIVER[k], b, 8), t.waterLevel - 1.6, 9));
+      for (const [c, r] of [[ASHFORD.station, 26], [ASHFORD.farm, 16], [ASHFORD.camp, 18], [ASHFORD.home, 20]] as [P, number][]) to(t, O(c, r), t.heightAt(...c), 12);
+      ridge(t, [300, 330], [360, 390], 3); ridge(t, [110, 380], [60, 430], 3); boulders(t, [150, 260], 5, 7); boulders(t, [330, 170], 5, 7);
+      for (const r of ASHFORD_ROADS) r.slice(1).forEach((b, k) => road(t, r[k], b, 2.4));
+      ASHFORD_TRACK.slice(1).forEach((b, k) => road(t, ASHFORD_TRACK[k], b, 1.3, 0.3));
+      pave(t, O(ASHFORD.station, 12), 0.42);
+      clearTrees(t, R(0, 0, 448, 448), [[56, 268], [44, 330], [104, 330], [96, 250], [20, 230], [290, 120], [340, 120], [380, 180], [400, 330], [340, 400], [200, 420], [150, 360], [40, 120], [180, 40], [250, 140]], 14);
+    },
+    props: [['tower', 244, 196, 3], ['house', 232, 216, 2], ['house', 184, 206, 1, true], ['house', 232, 252, 2], ['house', 178, 252, 1], ['shop', 258, 236, 1, true], ['house', 196, 188, 2],
+      ['house', 76, 300, 2], ['shop', 92, 314, 1], ['house', 322, 282, 1], ['shop', 336, 266, 1, true], ['warehouse', 352, 210, 2], ['house', 96, 66, 1], ['shop', 66, 92, 1, true]] },
+
 ];
 
 const road = (t: Terrain, a: P, b: P, w = 2.2, v = 0.42) => over(t, L(a, b, w), 0.01, (k) => { if (t.h[k] > t.waterLevel + 0.5 && t.paved[k] < v) t.paved[k] = v; });

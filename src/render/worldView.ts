@@ -8,6 +8,7 @@ import { PointView, Puffs } from './points';
 import { cloneBalance, floorH } from '../sim/config';
 import { daylight } from '../sim/daycycle';
 import { bakeCity, blankTex, type CityBake } from './roads';
+import { BridgeView } from './bridges';
 import * as BM from './buildingModels';
 import { Vegetation } from './vegetation';
 import { footStyle, TrackMarks, treadStyle } from './trackMarks';
@@ -164,7 +165,7 @@ export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
   bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; beams: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
-  roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation;
+  roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation; bridges: BridgeView;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
   private I: Record<string, THREE.InstancedMesh> = {}; private X: Record<string, THREE.InstancedMesh> = {};
@@ -323,7 +324,7 @@ export class WorldView {
       for (let i = 0; i < n; i++) this.put(this.props.lamp, i, L[i * 3], client.terrain.heightAt(L[i * 3], L[i * 3 + 1]), L[i * 3 + 1], L[i * 3 + 2], 0, 0, [1, 1, 1, 1]);
       this.lampN = n;
     }
-    this.veg = new Vegetation(stage, client);
+    this.veg = new Vegetation(stage, client); this.bridges = new BridgeView(stage.scene, client);
     this.main = { bm: this.bMesh, bA: [this.bTeam, this.bInfo, this.bBlk, this.bPc], pan, roofs: this.roofs, n: 0 };
     this.ghost = this.makeGhostSink(stage.scene);
     stage.scene.fog = new THREE.FogExp2(0x6d8190, 0.0004);
@@ -413,7 +414,7 @@ export class WorldView {
       d[0] = d[1] = Infinity; d[2] = d[3] = -Infinity; tx.needsUpdate = true;
     }
     this.waterMat.uniforms.uTime.value = now / 1000; this.waterMat.uniforms.uView.value.copy(this.stage.viewDir);
-    this.marks.update(now); this.steps.update(now);
+    this.marks.update(now); this.steps.update(now); this.bridges.update(dt);
     if (!terrainChanged) this.veg.update(now); updateFog(c.fog, c.fogN, c.fogVersion, c.size, dt); this.main.pan.lod(this.stage.target.x, this.stage.target.z, this.stage.zoom * 0.5);
     for (const b of c.buildings) { const p = this.prevC.get(b.id); if (p !== undefined && b.construct > p) { this.workAt.set(b.id, now); if (b.construct >= 1) this.builtAt.set(b.id, now); } this.prevC.set(b.id, b.construct); }
     if (c.buildings.some((b) => b.dirty)) this.rebuildBuildings();
