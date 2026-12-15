@@ -36,8 +36,8 @@ function supplyBase() {
   for (const x of [-5.6, 1.6]) p.push({ g: box(0.3, 0.4, 8.8, x, 5.3, 0), color: 0xd0a020 });
   p.push({ g: box(7.6, 0.35, 0.5, -2.0, 5.55, -1.0), color: 0xe0b020 }, { g: box(7.6, 0.35, 0.5, -2.0, 5.55, 1.0), color: 0xe0b020 });
   p.push({ g: cyl(0.1, 6.5, 5.8, 3.25, 4.6, 'y', 6), color: DARK }, { g: box(0.9, 0.12, 0.06, 6.25, 6.2, 4.6), color: 0xffffff, mask: 1 }, { g: box(0.7, 0.45, 0.45, 5.8, 6.6, 4.6), color: LAMP, mask: 2 }, { g: new THREE.SphereGeometry(0.2, 8, 6).translate(5.8, 6.95, 4.6), color: 0xffffff, mask: 5 });
-  for (let i = 0; i < 9; i++) p.push({ g: box(0.08, 1.4, 0.08, -6.3 + i * 1.6, 0.8, 5.3), color: 0x8a8f95 });
-  p.push({ g: box(12.8, 0.05, 0.05, 0, 1.45, 5.3), color: 0x8a8f95 }, { g: box(12.8, 0.05, 0.05, 0, 0.9, 5.3), color: 0x8a8f95 });
+  for (let i = 0; i < 9; i++) p.push({ g: box(0.08, 1.4, 0.08, -6.3 + i * 1.6, 0.8, 5.38), color: 0x8a8f95 });
+  p.push({ g: box(12.8, 0.05, 0.05, 0, 1.45, 5.38), color: 0x8a8f95 }, { g: box(12.8, 0.05, 0.05, 0, 0.9, 5.38), color: 0x8a8f95 });
   return finish(p);
 }
 const trolley = () => finish([{ g: box(1.4, 0.6, 2.6, 0, 0, 0), color: 0x3a3d42 }, { g: cyl(0.03, 2.4, 0, -1.4, 0, 'y', 4), color: DARK }, { g: box(1.6, 0.2, 1.0, 0, -2.6, 0), color: 0x3a3d42 }]);
@@ -221,11 +221,11 @@ export class PointView {
         this.put('trolley', x - 2.0 + Math.sin(t * 0.35 + h * 6) * 3.0, y + 5.25, z, 0, 0, 0, 0, 0);
         if (structureDirty) {
           const nc = Math.round(frac * 14), nk = Math.round(frac * 4), nd = Math.round(frac * 6);
-          for (let i = 0; i < nc; i++) { const s = i % 7, lv = (i / 7) | 0; this.put('crate', x - 4.6 + (s % 4) * 1.3, y + 0.22 + lv * 1.0, z - 4.1 + ((s / 4) | 0) * 1.3 + (lv ? 0.2 : 0), ((i * 1.7) % 1) * 0.3 - 0.15, 0, 1, 1, 1); }
+          for (let i = 0; i < nc; i++) { const s = i % 7, lv = (i / 7) | 0; this.put('crate', x - 4.6 + (s % 4) * 1.3, y + 0.22 + lv * 1.0, z - 4.1 + ((s / 4) | 0) * 1.3 - (lv ? 0.2 : 0), ((i * 1.7) % 1) * 0.3 - 0.15, 0, 1, 1, 1); }
           const KC = [[0.62, 0.16, 0.1], [0.12, 0.3, 0.52], [0.2, 0.42, 0.24], [0.8, 0.5, 0.12]];
           for (let i = 0; i < nk; i++) { const c = KC[(i + p.id) % 4]; this.put('container', x - 2.0, y + 0.22 + ((i / 2) | 0) * 2.2, z - 1.15 + (i % 2) * 2.3, 0, 0, c[0], c[1], c[2]); }
           const DC = [[0.25, 0.32, 0.2], [0.55, 0.12, 0.08], [0.15, 0.25, 0.45]];
-          for (let i = 0; i < nd; i++) { const c = DC[(i + p.id) % 3]; this.put('drums', x - 4.2 + (i % 3) * 1.75, y + 0.22, z + 2.4 + ((i / 3) | 0) * 1.7, i * 0.4, 0, c[0], c[1], c[2]); }
+          for (let i = 0; i < nd; i++) { const c = DC[(i + p.id) % 3]; this.put('drums', x - 4.2 + (i % 3) * 1.75, y + 0.22, z + 2.95 + ((i / 3) | 0) * 1.6, i * 0.4, 0, c[0], c[1], c[2]); }
         }
       }
     }
