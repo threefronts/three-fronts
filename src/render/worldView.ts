@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SimClient, ViewUnit } from '../client/client';
 import { BTYPES, UF } from '../host/protocol';
 import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
-import { updateFog, withFog } from './fog';
+import { SPOT, SPOTS, updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
 import { cloneBalance, floorH } from '../sim/config';
 import { daylight } from '../sim/daycycle';
@@ -164,7 +164,7 @@ const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), A
 export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
-  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; beams: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
+  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation; bridges: BridgeView;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
@@ -220,11 +220,6 @@ export class WorldView {
     const ac = document.createElement('canvas'); ac.width = ac.height = 128; const ax = ac.getContext('2d')!; ax.filter = 'blur(12px)'; ax.fillStyle = 'rgba(0,0,0,0.75)'; ax.fillRect(34, 34, 60, 60);
     this.ao = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 400);
     this.ao.count = 0; this.ao.renderOrder = 1; this.ao.frustumCulled = false; stage.scene.add(this.ao);
-    const hlc = document.createElement('canvas'); hlc.width = hlc.height = 128; const hlx = hlc.getContext('2d')!;
-    const bg2 = hlx.createLinearGradient(0, 64, 128, 64); bg2.addColorStop(0, 'rgba(255,244,205,0.55)'); bg2.addColorStop(1, 'rgba(255,244,205,0)');
-    hlx.fillStyle = bg2; hlx.beginPath(); hlx.moveTo(0, 52); hlx.lineTo(128, 12); hlx.lineTo(128, 116); hlx.lineTo(0, 76); hlx.closePath(); hlx.fill();
-    this.beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hlc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 320);
-    this.beams.count = 0; this.beams.renderOrder = 3; this.beams.frustumCulled = false; stage.scene.add(this.beams);
     const fc = document.createElement('canvas'); fc.width = fc.height = 128; const fx2 = fc.getContext('2d')!;
     const fg = fx2.createRadialGradient(64, 64, 4, 64, 64, 64); fg.addColorStop(0, 'rgba(255,246,196,0.48)'); fg.addColorStop(0.55, 'rgba(255,224,132,0.18)'); fg.addColorStop(1, 'rgba(255,210,100,0)');
     fx2.fillStyle = fg; fx2.fillRect(0, 0, 128, 128);
@@ -662,24 +657,26 @@ export class WorldView {
     }
     for (const k of DYN) this.commit(this.props[k], this.teamAttr.get(this.props[k]));
     const night = daylight(this.stage.cycle, c.time) < 0.5;
-    let bn = 0;
+    const sp: number[][] = [], tx = this.stage.target.x, tz = this.stage.target.z;
     if (night) {
       for (const u of c.units) {
-        if (u.garrison || INF.has(u.kind) || AIR.has(u.kind) || bn >= 320) continue;
-        this.e.set(0, -u.heading, 0, 'YZX');
-        this.m.compose(this.p.set(u.x + Math.cos(u.heading) * 1.4, t.heightAt(u.x, u.z) + 0.35, u.z + Math.sin(u.heading) * 1.4), this.q.setFromEuler(this.e), this.sc.set(14, 1, 6.5));
-        this.beams.setMatrixAt(bn++, this.m);
+        if (u.garrison || INF.has(u.kind) || AIR.has(u.kind)) continue;
+        const dx = Math.cos(u.heading), dz = Math.sin(u.heading);
+        sp.push([u.x + dx * 1.2, t.heightAt(u.x, u.z) + 1.8, u.z + dz * 1.2, 22, dx, dz, 2.0]);
       }
       for (const [x, , z, id] of this.heads) {
-        if (bn >= 320) break;
         const b = c.bById.get(id); if (!b || b.state !== 0 || b.construct < 1) continue;
         const hy = this.headYaw.get(id) ?? -b.aim;
-        this.e.set(0, hy, 0, 'YZX');
-        this.m.compose(this.p.set(x, t.heightAt(x, z) + 0.45, z), this.q.setFromEuler(this.e), this.sc.set(22, 1, 9));
-        this.beams.setMatrixAt(bn++, this.m);
+        sp.push([x, t.heightAt(x, z) + 3, z, 34, Math.cos(hy), -Math.sin(hy), 3.2]);
       }
+      sp.sort((p, q) => Math.hypot(p[0] - tx, p[2] - tz) - Math.hypot(q[0] - tx, q[2] - tz));
     }
-    this.beams.count = bn; if (bn) this.beams.instanceMatrix.needsUpdate = true;
+    const k = SHARED.uNight.value;
+    for (let i = 0; i < SPOTS; i++) {
+      const s = sp[i];
+      if (!s) { SPOT.uD.value[i].w = 0; continue; }
+      SPOT.uP.value[i].set(s[0], s[1], s[2], s[3]); SPOT.uD.value[i].set(s[4] * 0.97, -0.24, s[5] * 0.97, s[6] * k);
+    }
     let fn = 0;
     for (const z of c.zones) {
       if (z.kind !== 'flare' || z.until <= c.time || fn >= 16) continue;

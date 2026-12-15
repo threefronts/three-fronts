@@ -460,6 +460,7 @@ export class Fx {
       }
     }
     for (let i = 0; i < this.bFires.length; i += 5) { const f = this.bFires[i + 3]; this.flames.add(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 0.8 + 0.5 * f, 1.3 + 1.7 * f, 0.55 + 0.45 * f, this.bFires[i + 4]); this.flames.plume(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 2 + 1.2 * f, 5 + 4 * f, 0.5 + 0.5 * f, this.bFires[i + 4] * 0.7); }
+    for (const p of c.points) if (p.kind === 'rig' && c.explored(p.x, p.z)) this.flames.glow(p.x - 3.6, p.baseY + 9, p.z + 3.6, 30, 1.5, p.id);
     this.trails(dt);
     const L = this.light.value, st = this.stage;
     L.copy(st.hemi.color).multiplyScalar(st.hemi.intensity * 0.42); this.col.copy(st.sun.color).multiplyScalar(st.sun.intensity * 0.22); L.add(this.col);

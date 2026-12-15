@@ -25,6 +25,7 @@ float fbm(vec3 p){ return 0.5*vn(p) + 0.25*vn(p*2.03 + 3.1) + 0.125*vn(p*4.01 + 
 // The quad sits in front of the volume so the depth test never clips its near half; the scene depth texture ends the march.
 export class Flames {
   private a = new Float32Array(FIRE_CAP * 4); private b = new Float32Array(FIRE_CAP * 4); private n = 0;
+  private glows: number[] = [];
   private balls: { x: number; y: number; z: number; r: number; t: number; life: number; seed: number }[] = [];
   private mat: THREE.ShaderMaterial; mesh: THREE.Mesh;
   constructor(scene: THREE.Scene, light: { value: THREE.Color }) {
@@ -94,17 +95,19 @@ export class Flames {
   /** A smoke column rising from (x, y, z); k 0..1 scales density and the ember glow at its foot. */
   plume(x: number, y: number, z: number, w: number, h: number, k: number, seed: number) { this.put(x, y + h, z, w, h, k, seed, -2); }
   ball(x: number, y: number, z: number, r: number, life: number) { this.balls.push({ x, y, z, r, t: 0, life, seed: Math.random() }); }
+  /** A light-only fire (e.g. a gas flare drawn elsewhere) competing for the same held light slots; call every frame. */
+  glow(x: number, y: number, z: number, r: number, k: number, seed: number) { this.glows.push(x, y, z, r, k, seed); }
   // The 8 standing fires nearest the camera cast flickering light through FLASH's held slots.
   private light(cx: number, cz: number) {
-    const a = this.a, b = this.b, idx: number[] = [], t = performance.now() / 1000, night = SHARED.uNight.value;
-    for (let i = 0; i < this.n; i++) if (b[i * 4 + 3] === -1) idx.push(i);
-    idx.sort((p, q) => Math.hypot(a[p * 4] - cx, a[p * 4 + 2] - cz) - Math.hypot(a[q * 4] - cx, a[q * 4 + 2] - cz));
+    const a = this.a, b = this.b, L = this.glows, t = performance.now() / 1000, night = SHARED.uNight.value;
+    for (let i = 0; i < this.n; i++) if (b[i * 4 + 3] === -1) { const o = i * 4; L.push(a[o], a[o + 1], a[o + 2], 8 + 9 * b[o + 1] + b[o] * 2.5, b[o + 1], b[o + 2] * 40); }
+    const idx = Array.from({ length: L.length / 6 }, (_, i) => i * 6).sort((p, q) => Math.hypot(L[p] - cx, L[p + 2] - cz) - Math.hypot(L[q] - cx, L[q + 2] - cz));
     const n = Math.min(8, idx.length);
     for (let j = 0; j < n; j++) {
-      const o = idx[j] * 4, h = b[o + 1], s = b[o + 2] * 40, fl = 0.8 + 0.12 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 1.7);
-      FLASH.hold(j, a[o], a[o + 1], a[o + 2], 5 + 6 * h + b[o] * 1.5, [1, 0.5, 0.16], fl * h * (0.3 + 0.9 * night));
+      const o = idx[j], s = L[o + 5], fl = 0.8 + 0.12 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 1.7);
+      FLASH.hold(j, L[o], L[o + 1], L[o + 2], L[o + 3], [1, 0.5, 0.16], fl * L[o + 4] * (0.3 + 1.1 * night));
     }
-    FLASH.release(n);
+    FLASH.release(n); L.length = 0;
   }
   private put(x: number, y: number, z: number, w: number, h: number, heat: number, seed: number, mode: number) {
     if (this.n >= FIRE_CAP) return;

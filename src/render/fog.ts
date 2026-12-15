@@ -71,7 +71,7 @@ vec3 applyFogOfWar(vec3 c, float v){
 }`;
 
 export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
-  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uFlP = FLASH.uP; s.uniforms.uFlC = FLASH.uC; s.uniforms.uCloud = CLOUD.uCloud;
+  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uFlP = FLASH.uP; s.uniforms.uFlC = FLASH.uC; s.uniforms.uCloud = CLOUD.uCloud; s.uniforms.uSpP = SPOT.uP; s.uniforms.uSpD = SPOT.uD;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFogWP;')
     .replace('#include <project_vertex>', `#include <project_vertex>
       #ifdef USE_INSTANCING
@@ -79,9 +79,9 @@ export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
       #else
         vFogWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}\n${CLOUD_GLSL}`)
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}\n${SPOT_GLSL}\n${CLOUD_GLSL}`)
     .replace('#include <lights_fragment_maps>', '{ float cs = cloudShade(vFogWP); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }\n#include <lights_fragment_maps>')
-    .replace('#include <tonemapping_fragment>', '{ vec3 fl = flashAt(vFogWP); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
+    .replace('#include <tonemapping_fragment>', '{ vec3 fl = flashAt(vFogWP); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6);  gl_FragColor.rgb += spotAt(vFogWP, normalize((vec4(normal, 0.0) * viewMatrix).xyz)) * (0.03 + diffuseColor.rgb * 1.8); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
 }
 
 export function withFog<T extends THREE.Material>(m: T): T {
@@ -107,6 +107,15 @@ export const FLASH = {
   },
   release(from: number) { for (let i = PULSE + from; i < FLASH_SLOTS; i++) FLASH.uC.value[i].set(0, 0, 0, 0); },
 };
+// Headlights/searchlights nearest the camera: P = origin + range, D = direction + intensity (0 = off).
+export const SPOTS = 12;
+export const SPOT = {
+  uP: { value: Array.from({ length: SPOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uD: { value: Array.from({ length: SPOTS }, () => new THREE.Vector4()) },
+};
+const SPOT_GLSL = `uniform vec4 uSpP[${SPOTS}]; uniform vec4 uSpD[${SPOTS}];
+vec3 spotAt(vec3 p, vec3 n){ float s = 0.0; for (int i = 0; i < ${SPOTS}; i++) { vec4 d = uSpD[i]; if (d.w <= 0.0) continue; vec4 l = uSpP[i];
+  vec3 v = p - l.xyz; float r = length(v); vec3 L = v / max(r, 1e-3); float a = max(0.0, 1.0 - r / l.w);
+  s += d.w * smoothstep(0.84, 0.96, dot(L, d.xyz)) * a * a * clamp(-dot(n, L) * 1.6 + 0.04, 0.0, 1.0); } return vec3(1.0, 0.93, 0.78) * s; }`;
 export const CLOUD = { uCloud: { value: new THREE.Vector4(0, 0, 0.45, 0.47) } };
 const CLOUD_GLSL = `uniform vec4 uCloud;
 float cH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

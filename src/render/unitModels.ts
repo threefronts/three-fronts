@@ -484,7 +484,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           if (part > 6.5 && part < 7.5) { gRough = 0.05; gMetal = 0.12; base = mix(base, vec3(0.06,0.12,0.17), 0.35); }
           if (part > 7.5 && part < 8.5) { gRough = 0.32; gMetal = 0.82; }
           if (part > 13.5 && part < 14.5) { vec2 wq = vObj.xy - vPiv.xy; float wr = length(wq) / max(vPiv.z, 0.05); base *= mix(1.0, 0.6 + 0.6*step(0.5, fract(atan(wq.y, wq.x)*1.91)), step(0.82, wr)); gRough = 0.85; }
-          if (part > 8.5 && part < 11.5) gEm = base * (part > 10.5 ? 0.6 + 4.0*uNight : (1.5 + 3.0*uNight) * step(0.5, fract(uTime*0.9 + vAnim.z*0.37)));
+          if (part > 8.5 && part < 11.5) gEm = base * (part > 10.5 ? 0.8 + 6.5*uNight : (1.5 + 3.0*uNight) * step(0.5, fract(uTime*0.9 + vAnim.z*0.37)));
           if (part > 11.5 && part < 12.5) gEm = base * (2.4 + 0.8 * sin(uTime * 28.0 + vObj.z * 7.0));
           float dirt = smoothstep(uDirtY, uDirtY - 0.9, vObj.y) * (0.45 + 0.55*n.b);
           base = mix(base, vec3(0.075,0.058,0.038), dirt*0.75);

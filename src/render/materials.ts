@@ -184,8 +184,8 @@ export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, leve
         vec3 col = mix(body, sky, clamp(fres*1.8 + 0.1, 0.0, 1.0));
         float st = texture2D(uNoise, vec2(p.x*0.045 - t*0.07, p.y*0.4 + t*0.01)).g;
         col += uSunCol * smoothstep(0.64, 0.74, st) * 0.16 * (1.0 - fres) * (0.25 + sunL);
-        float sp = max(dot(n,H), 0.0);
-        col += uSunCol * (pow(sp, 900.0)*9.0 + pow(sp, 120.0)*0.35);
+        float sp = max(dot(n,H), 0.0), nv = dot(fwidth(n), fwidth(n)), e = 900.0/(1.0 + 900.0*nv*6.0);
+        col += uSunCol * (pow(sp, e)*9.0*sqrt(e/900.0) + pow(sp, 120.0/(1.0 + 120.0*nv*6.0))*0.35);
         float shore = 1.0 - smoothstep(0.0, 0.7, depth), fn = texture2D(uNoise, p*0.25 + t*0.02).b;
         float band = smoothstep(0.55, 0.95, sin(depth*9.0 - t*1.6 + fn*6.0)*0.5 + 0.5) * smoothstep(1.4, 0.2, depth);
         float foam = clamp(shore * smoothstep(0.3, 0.75, fn + 0.25) + band*0.45*smoothstep(0.35, 0.7, texture2D(uNoise, p*0.6 - t*0.03).g), 0.0, 1.0);
