@@ -1,17 +1,17 @@
 # Three Fronts
 
-A slow-paced isometric real-time strategy game that runs in the browser. Build a base, hold the oil rigs and grind the enemy down with infantry, armour, artillery and helicopters, in a hand-inked graphic-novel style.
+A slow-paced isometric real-time strategy game that runs in the browser. Build a base, hold the oil rigs and wear the enemy down with infantry, armour, artillery and helicopters. The art is hand-inked, like a graphic novel.
 
 ![US armour and helicopters storm a Coalition base on the Dune Sea at sunset](client/assets/screenshot.webp)
 
 ## Features
 
-- **Three factions, nine doctrines.** Each faction plays differently, and each has three sub-factions that tune it further.
+- **Three factions, nine doctrines.** Each faction plays differently. Three sub-factions tune each one further.
   - **United States:** few, tough, expensive units. Losses cut your requisition, and builders recover wrecked vehicles.
   - **China:** cheap masses and heavy artillery. Morale grows with kills and unlocks production surges. Builders turn rubble into forts.
   - **Middle East Coalition:** fast irregulars with a strong economy. They use tunnel networks, hidden caches, scrap bolt-ons and sandstorms.
 - **Destructible world.** Buildings come down block by block and collapse onto their garrisons. Craters, scorch marks, rubble and wrecks stay for the whole match.
-- **Terrain matters.** Height adds range, and direct fire needs line of sight. Squads garrison buildings, howitzers need a spotter, and the day/night cycle halves vision.
+- **Terrain matters.** Height adds range and direct fire needs line of sight. Squads garrison buildings, howitzers need a spotter, and the day/night cycle halves vision.
 - **Campaign.** US Army operations at Ashford Crossing.
 - **Skirmish.** Up to 6 players on 9 maps (temperate, urban and desert), with AI opponents and allies on easy, medium or hard, in teams or free-for-all.
 - **Spectator mode.** Watch an AI battle with full vision and an automatic director camera.

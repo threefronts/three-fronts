@@ -7,46 +7,103 @@
 <meta name="description" content="A slow-paced isometric real-time strategy game that runs in the browser." />
 <link rel="icon" href="../client/public/icons/icon.svg" type="image/svg+xml" />
 <style>
-  :root { color-scheme: dark; --bg: #05070a; --fg: #e8e2d4; --muted: #9a9384; --accent: #d9a441; }
+  :root {
+    color-scheme: dark;
+    --bg: #05070a;
+    --panel: #0b0e13;
+    --ink: #e8e2d4;
+    --muted: #9a9384;
+    --accent: #d9a441;
+    --line: rgba(232, 226, 212, 0.14);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 48px 24px 64px; }
-  h1 { font-size: 3rem; line-height: 1.1; margin: 0 0 12px; }
-  h2 { font-size: 1.4rem; margin: 48px 0 12px; }
-  p { margin: 0 0 16px; }
-  .lead { color: var(--muted); max-width: 60ch; }
-  .play { display: inline-block; margin: 8px 0 32px; padding: 12px 28px; background: var(--accent); color: var(--bg); font-weight: 700; text-decoration: none; border-radius: 4px; }
-  .play:hover, .play:focus-visible { filter: brightness(1.1); }
-  img { width: 100%; height: auto; border-radius: 4px; display: block; }
-  ul { padding-left: 20px; }
-  li { margin-bottom: 8px; }
-  footer { color: var(--muted); font-size: 0.9rem; margin-top: 64px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  main, header, footer { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+
+  .mark { display: block; width: 56px; height: 56px; margin-top: 48px; }
+  .kicker { font: 0.85rem/1.4 ui-monospace, Menlo, monospace; color: var(--muted); letter-spacing: 0.04em; margin: 16px 0 0; }
+  h1, h2, h3 { font-family: Impact, 'Arial Narrow', 'Arial Black', sans-serif; font-weight: 400; line-height: 1.05; margin: 0; }
+  h1 { font-size: clamp(3.5rem, 11vw, 7.5rem); text-transform: uppercase; letter-spacing: 0.01em; margin-top: 8px; }
+  .lead { max-width: 46ch; color: var(--muted); margin: 20px 0 0; }
+
+  .play { display: inline-block; margin-top: 28px; padding: 14px 28px; background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none; border: 2px solid var(--accent); }
+  .play:hover { background: #e8b65a; border-color: #e8b65a; }
+
+  .panel { margin: 48px 0 0; border: 2px solid var(--ink); padding: 8px; background: var(--panel); }
+  .panel img { display: block; width: 100%; height: auto; }
+
+  section { margin-top: 72px; border-top: 3px solid var(--ink); padding-top: 20px; }
+  .num { font: 0.85rem/1 ui-monospace, Menlo, monospace; color: var(--accent); }
+  h2 { font-size: clamp(2rem, 5vw, 2.8rem); text-transform: uppercase; margin-top: 8px; }
+
+  .factions { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .factions li { border: 1px solid var(--line); background: var(--panel); padding: 20px; }
+  .factions h3 { font-size: 1.6rem; text-transform: uppercase; margin-bottom: 12px; }
+  .factions p { margin: 0; color: var(--muted); }
+
+  .features { list-style: none; padding: 0; margin: 28px 0 0; }
+  .features li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .features li:first-child { border-top: 1px solid var(--line); }
+  .features strong { font-weight: 500; }
+  .features span { color: var(--muted); }
+
+  footer { margin-top: 72px; padding-top: 20px; padding-bottom: 64px; border-top: 3px solid var(--ink); color: var(--muted); font-size: 0.9rem; }
+
+  @media (max-width: 760px) {
+    .factions { grid-template-columns: 1fr; }
+    .mark { margin-top: 32px; }
+  }
 </style>
 </head>
 <body>
+<header>
+  <img class="mark" src="../client/public/icons/icon.svg" width="56" height="56" alt="" />
+  <p class="kicker">Browser RTS. Isometric. Hand-inked.</p>
+</header>
 <main>
   <h1>Three Fronts</h1>
-  <p class="lead">A slow-paced isometric real-time strategy game that runs in the browser. Build a base, hold the oil rigs and grind the enemy down with infantry, armour, artillery and helicopters, in a hand-inked graphic-novel style.</p>
+  <p class="lead">Build a base, hold the oil rigs and wear the enemy down with infantry, armour, artillery and helicopters.</p>
   <a class="play" href="./play/">Play in your browser</a>
-  <img src="../client/assets/screenshot.webp" alt="US armour and helicopters storm a Coalition base on the Dune Sea at sunset" width="1200" height="675" />
 
-  <h2>Three factions, nine doctrines</h2>
-  <ul>
-    <li><strong>United States:</strong> few, tough, expensive units. Losses cut your requisition, and builders recover wrecked vehicles.</li>
-    <li><strong>China:</strong> cheap masses and heavy artillery. Morale grows with kills and unlocks production surges. Builders turn rubble into forts.</li>
-    <li><strong>Middle East Coalition:</strong> fast irregulars with a strong economy. They use tunnel networks, hidden caches, scrap bolt-ons and sandstorms.</li>
-  </ul>
+  <figure class="panel">
+    <img src="../client/assets/screenshot.webp" alt="US armour and helicopters storm a Coalition base on the Dune Sea at sunset" width="1200" height="675" />
+  </figure>
 
-  <h2>Features</h2>
-  <ul>
-    <li><strong>Destructible world.</strong> Buildings come down block by block and collapse onto their garrisons. Craters, rubble and wrecks stay for the whole match.</li>
-    <li><strong>Terrain matters.</strong> Height adds range, direct fire needs line of sight, and the day/night cycle halves vision.</li>
-    <li><strong>Campaign</strong> with US Army operations at Ashford Crossing.</li>
-    <li><strong>Skirmish</strong> for up to 6 players on 9 maps, with AI opponents and allies on three difficulties.</li>
-    <li><strong>Spectator mode</strong> with full vision and an automatic director camera.</li>
-  </ul>
+  <section aria-labelledby="factions-title">
+    <p class="num">01</p>
+    <h2 id="factions-title">Three factions, nine doctrines</h2>
+    <ul class="factions">
+      <li>
+        <h3>United States</h3>
+        <p>Few, tough, expensive units. Losses cut your requisition, and builders recover wrecked vehicles.</p>
+      </li>
+      <li>
+        <h3>China</h3>
+        <p>Cheap masses and heavy artillery. Morale grows with kills and unlocks production surges. Builders turn rubble into forts.</p>
+      </li>
+      <li>
+        <h3>Middle East Coalition</h3>
+        <p>Fast irregulars with a strong economy. They use tunnel networks, hidden caches, scrap bolt-ons and sandstorms.</p>
+      </li>
+    </ul>
+  </section>
 
-  <footer>Music by Kevin MacLeod (CC BY 4.0). Icons from game-icons.net (CC BY 3.0). Sound effects CC0 from OpenGameArt and Kenney.</footer>
+  <section aria-labelledby="features-title">
+    <p class="num">02</p>
+    <h2 id="features-title">The battlefield</h2>
+    <ul class="features">
+      <li><strong>Destructible world.</strong> <span>Buildings come down block by block and collapse onto their garrisons. Craters, scorch marks, rubble and wrecks stay for the whole match.</span></li>
+      <li><strong>Terrain matters.</strong> <span>Height adds range, direct fire needs line of sight, and the day/night cycle halves vision.</span></li>
+      <li><strong>Campaign.</strong> <span>US Army operations at Ashford Crossing.</span></li>
+      <li><strong>Skirmish.</strong> <span>Up to 6 players on 9 maps, with AI opponents and allies on easy, medium or hard, in teams or free-for-all.</span></li>
+      <li><strong>Spectator mode.</strong> <span>Watch an AI battle with full vision and an automatic director camera.</span></li>
+      <li><strong>Veterancy, command powers, heroes, quicksave</strong> <span>and a career record with medals.</span></li>
+    </ul>
+  </section>
 </main>
+<footer>
+  <p>Music by Kevin MacLeod (CC BY 4.0). Icons from game-icons.net (CC BY 3.0). Sound effects CC0 from OpenGameArt and Kenney.</p>
+</footer>
 </body>
 </html>
