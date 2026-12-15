@@ -164,6 +164,20 @@ const rod = (a: number[], b: number[], r = 0.03) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
   return new THREE.BoxGeometry(r * 2, L, r * 2).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
 };
+export const propRubble = (rebar: boolean, seed: number) => {
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const p: Part[] = [{ g: E(1.05, 0, 0, 0, 1, 0.42, 1, 10, 5, true), color: 0x7a7670, mask: 0.35 }];
+  for (let n = 0; n < 14; n++) {
+    const a = r() * 6.283, d = Math.sqrt(r()) * 0.95, w = 0.25 + r() * 0.45;
+    const g = new THREE.BoxGeometry(w, 0.12 + r() * 0.3, w * (0.5 + r())).rotateX((r() - 0.5) * 1.2).rotateY(r() * 3.14).rotateZ((r() - 0.5) * 1.2);
+    p.push({ g: g.translate(Math.cos(a) * d, (1 - d) * 0.42 + 0.05, Math.sin(a) * d), color: r() < 0.25 ? 0x6c6862 : CONC, mask: 0.5 });
+  }
+  if (rebar) {
+    p.push({ g: box(1.3, 0.14, 0.9, 0.2, 0.4, -0.1, 0.45), color: CONC, mask: 0.5 });
+    for (let n = 0; n < 5; n++) { const z = -0.45 + n * 0.22, x = 0.75 + r() * 0.1; p.push({ g: rod([x - 0.1, 0.62, z], [x + 0.35 + r() * 0.3, 0.9 + r() * 0.5, z + (r() - 0.5) * 0.4], 0.022), color: 0x5a3a26 }); }
+  }
+  return finish(p);
+};
 export const propScaffold = () => {
   const p: Part[] = [];
   for (const x of [-0.97, 0.97]) for (const z of [0, 0.62]) p.push({ g: box(0.07, 2.2, 0.07, x, 1.1, z), color: STEEL });

@@ -310,7 +310,7 @@ export class WorldView {
     this.marks = new TrackMarks(stage.scene, treadStyle()); this.steps = new TrackMarks(stage.scene, footStyle());
     this.pts = new PointView(stage); this.puffs = new Puffs(stage.scene);
     for (const [n, g] of Object.entries({ radarBase: BM.propRadarBase(), radar: BM.propRadar(), dome: BM.propDome(), array: BM.propArray(), sign: BM.propSign(), bay: BM.propBay(), cargo: BM.propCargo(), gantry: BM.propGantry(), blink: BM.propBlink(), chimney: BM.propChimney(), ac: BM.propAC(), tank: BM.propTank(), bulk: BM.propBulkhead(), mast: BM.propMast(), antenna: BM.propAntenna(), stack: BM.propStack(), dish: BM.propDish(), vent: BM.propVent(), light: BM.propPadLight(), canopy: BM.propCanopy(), flag: BM.propFlag(), sandbags: BM.propSandbags(), tent: BM.propTent(), barrels: BM.propBarrels(), crates: BM.propCrates(), camo: BM.propCamoNet(), pagoda: BM.propPagoda(), watchtower: BM.propWatchtower(), solar: BM.propSolar(), blastWall: BM.propBlastWall(), banner: BM.propBanner(), starArch: BM.propStarArch(), awning: BM.propAwning(), mudArch: BM.propMudArch(), gunHead: BM.propGunHead(), mgHead: BM.propMgHead(), rocketHead: BM.propRocketHead(), flakHead: BM.propFlakHead(), heavyGun: BM.propHeavyGun(), patriotHead: BM.propPatriotHead(), zuHead: BM.propZuHead(), howitzerHead: BM.propHowitzerHead(), mortarHead: BM.propMortarHead(), hesco: BM.propHesco(), hedgehog: BM.propHedgehog(), tunnelMouth: BM.propTunnelMouth(), dropPad: BM.propDropPad(), craneMast: BM.propCraneMast(), jib: BM.propCraneJib(), chute: BM.propChute(), dcrate: BM.propDropCrate(), coin: BM.propCoin(), stall: BM.propStall() })) mk(n, g, 700, this.props);
-    mk('scaf', BM.propScaffold(), 3000, this.props); mk('gear', BM.propGear(), 64, this.props);
+    mk('scaf', BM.propScaffold(), 3000, this.props); mk('rubbleA', BM.propRubble(false, 7), 2000, this.props); mk('rubbleB', BM.propRubble(true, 31), 2000, this.props); mk('gear', BM.propGear(), 64, this.props);
     for (const m of Object.values(this.props)) m.castShadow = true;
     this.props.craneMast.castShadow = this.props.jib.castShadow = false;
     if (this.city) {
@@ -787,7 +787,7 @@ export class WorldView {
     const pn: Record<string, number> = {}; for (const k in this.props) pn[k] = 0;
     let an = 0, ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = [];
     for (const b of this.client.buildings) {
-      b.dirty = false; if (b.state === 2 && b.frac <= 0) continue;
+      b.dirty = false; this.rubble(b, pn); if (b.state === 2 && b.frac <= 0) continue;
       const bq = b.yaw ? this.q.setFromAxisAngle(this.up, -b.yaw) : this.q.identity();
       if (ac < 400) { this.m.compose(this.p.set(b.cx, b.baseY + 0.12, b.cz), bq, this.sc.set(4.3 * (b.w + 0.3), 1, 4.3 * (b.d + 0.3))); this.ao.setMatrixAt(ac++, this.m); }
       if (an < 400 && (this.client.biome !== 'urban' || b.owner >= 0)) { this.m.compose(this.p.set(b.cx, b.baseY + 0.1, b.cz), bq, this.sc.set(b.w * 2 + 1.0, 0.25, b.d * 2 + 1.0)); this.apron.setMatrixAt(an++, this.m); }
@@ -800,6 +800,18 @@ export class WorldView {
     for (const k in this.props) { if (DYN.includes(k) || HEADS.includes(k)) continue; const m = this.props[k]; m.count = k === 'lamp' ? this.lampN : pn[k]; m.instanceMatrix.needsUpdate = true; this.teamAttr.get(m)!.needsUpdate = true; }
     this.flagN = pn.flag;
     this.stats.blocks = S.n; this.emDirty = true;
+  }
+
+  private rubble(b: ViewBuilding, pn: Record<string, number>) {
+    if (b.construct < 1) return;
+    const F = b.floors, w = this.style(b).wall, col: [number, number, number, number] = [w.r, w.g, w.b, 0.62], s = Math.min(1.5, 0.75 + 0.12 * F), cs = Math.cos(b.yaw ?? 0), sn = Math.sin(b.yaw ?? 0);
+    for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) {
+      if (b.alive[(j * b.w + i) * F]) continue;
+      const h = hash(b.id * 13.1 + i * 7.3 + j * 3.7), key = h < 0.5 ? 'rubbleA' : 'rubbleB', m = this.props[key];
+      if (pn[key] >= m.instanceMatrix.count) continue;
+      const lx = (i + 0.5) * 2 - b.w, lz = (j + 0.5) * 2 - b.d, x = b.cx + lx * cs - lz * sn, z = b.cz + lx * sn + lz * cs;
+      this.put(m, pn[key]++, x, this.client.terrain.heightAt(x, z) - 0.1, z, h * 40, 0, 0, col, s * (0.85 + 0.3 * hash(h * 91)));
+    }
   }
 
   private dress(pn: Record<string, number>) {
@@ -864,8 +876,8 @@ export class WorldView {
     const rt = S.roofs[roofMeshKey];
     const ry = b.baseY + F * FH * hk, wx = W * 2, wz = D * 2, along = wx >= wz, dmg = Math.min(0.99, (1 - b.frac) * 0.9);
     const kindStyle = d.roof === 'gable' || d.roof === 'tiered' ? 0 : d.roof === 'metal' || d.roof === 'arch' || d.roof === 'sawtooth' ? 1 : d.roof === 'flat' ? 2 : 3;
-    const pitched = roofMeshKey !== 'flat';
-    if (shape !== 'pit' && rt.n < rt.mesh.instanceMatrix.count) {
+    const pitched = roofMeshKey !== 'flat', intact = top === W * D;
+    if (intact && shape !== 'pit' && rt.n < rt.mesh.instanceMatrix.count) {
       if (pitched) {
         const span = along ? wz : wx, sy = (roofMeshKey === 'arch' ? 0.34 * span : roofMeshKey === 'sawtooth' ? 1.8 : 0.4 * span + 0.3) * (0.8 + 0.4 * hash(b.id * 4.4));
         this.m.compose(this.p.set(b.cx, ry, b.cz), this.q.setFromAxisAngle(this.up, (along ? 0 : Math.PI / 2) - byaw), this.sc.set(along ? wx : wz, sy, span + (roofMeshKey === 'gable' ? 1.0 : 0.4)));
@@ -876,13 +888,14 @@ export class WorldView {
       tt[o] = st.wall.r; tt[o + 1] = st.wall.g; tt[o + 2] = st.wall.b; tt[o + 3] = st.seed; rt.n++;
     }
     if (!pn) return;
-    const top0 = shape === 'pit' ? b.baseY + Math.max(0.1, F * FH - 1.1) : pitched ? ry + (roofMeshKey === 'sawtooth' ? 1.4 : (0.4 * (along ? wz : wx) + 0.3) * 0.5) : ry + 0.26, col: [number, number, number, number] = [...(pcol ?? [0.7, 0.7, 0.7]), 1] as [number, number, number, number];
+    const top0 = shape === 'pit' ? b.baseY + Math.max(0.1, F * FH - 1.1) : !intact ? ry + 0.02 : pitched ? ry + (roofMeshKey === 'sawtooth' ? 1.4 : (0.4 * (along ? wz : wx) + 0.3) * 0.5) : ry + 0.26, col: [number, number, number, number] = [...(pcol ?? [0.7, 0.7, 0.7]), 1] as [number, number, number, number];
     const H = Math.PI / 2;
     const fp = b.owner >= 0 ? FACTION_PROPS[this.client.setup[b.owner]?.faction ?? '']?.[b.type] : undefined;
     const pool = fp ?? d.props, extra = hash(b.id * 9.1) < 0.7 && b.owner >= 0 && !pool.some((p) => HEADS.includes(p)) ? [EXTRAS[Math.floor(hash(b.id * 4.7) * EXTRAS.length)]] : [];
     const list = [...pool, ...extra];
     list.forEach((name, pi) => {
       const m = this.props[name]; if (!m || pn[name] >= 700) return;
+      if (!intact && shape !== 'pit' && !HEADS.includes(name) && !GROUND.has(name) && !['sandbags', 'tunnelMouth', 'camo', 'mast', 'flag'].includes(name)) return;
       const r1 = hash(b.id * 7.7 + pi * 3.1), r2 = hash(b.id * 2.9 + pi * 9.7), slot = ((pi + 0.5) / list.length - 0.5) * 0.78, cross = ((pi % 2 ? 1 : -1) * 0.17 + (r2 - 0.5) * 0.08), ox = along ? slot * wx : cross * wx, oz = along ? cross * wz : slot * wz;
       let x = b.cx + ox, z = b.cz + oz, y = top0, yaw = r1 * 6.28;
       if (name === 'chimney') {

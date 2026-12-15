@@ -89,7 +89,7 @@ export function killBlock(w: World, b: Building, idx: number, silent = false) {
   if (!b.alive[idx]) return;
   b.alive[idx] = 0; b.hp[idx] = 0; b.aliveCount--; b.dirty = true; b.lastHit = w.time;
   const [i, j, k] = decode(b, idx); const [x, y, z] = b.blockPos(i, j, k);
-  if (w.emitFx) w.emit({ t: 'debris', x, y, z, n: silent ? 3 : 2, color: colorOf[b.type] ?? 0x999999, b: b.type });
+  if (w.emitFx) { const ox = x - b.cx, oz = z - b.cz, ol = Math.hypot(ox, oz) || 1; w.emit({ t: 'debris', x, y, z, n: silent ? 3 : 2, color: colorOf[b.type] ?? 0x999999, b: b.type, dx: ox / ol, dz: oz / ol }); }
   if (k === 0) w.terrain.raise(x, z, 2.2, 0.18);
   refreshColumn(w, b, i, j);
   if (!silent) for (const u of [...b.garrison]) w.damageUnit(u, w.cfg.garrison.blockCasualty, -1);

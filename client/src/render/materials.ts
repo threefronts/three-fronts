@@ -314,7 +314,12 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
             if (col + beam + brace < 0.5) discard;
             base = mix(vec3(0.5,0.34,0.18), vec3(0.62,0.58,0.5), col) * (0.8 + 0.35*nf.g);
           }
-          else if (!outer && kind < 11.5) { base = vec3(0.17,0.16,0.15) * (0.7 + 0.7*nf.g); }
+          else if (!outer && kind < 11.5) {
+            float slab = step(v, 0.08) + step(0.92, v), bar = step(0.9, fract(u*7.0 + seed)) * (step(v, 0.14) + step(0.86, v));
+            base = mix(vec3(0.5,0.47,0.41), vec3(0.4,0.42,0.4), step(0.5, h11(seed*5.3 + k))) * (0.55 + 0.4*nf.g) * mix(0.55, 1.0, smoothstep(0.0, 0.45, min(v, 1.0 - v)));
+            base = mix(base, vec3(0.52,0.5,0.46)*(0.8 + 0.4*nf.r), clamp(slab, 0.0, 1.0));
+            base = mix(base, vec3(0.22,0.12,0.07), clamp(bar, 0.0, 1.0)*(1.0 - slab*0.5));
+          }
           else if (site) {
             float fp = floors, tarp = step(0.45, h21(vec2(bay*3.7 + float(f)*11.0, k*5.3 + seed*31.0))) * step(0.2, v);
             vec3 conc = vec3(0.54,0.52,0.48) * (0.8 + 0.35*nf.r) * (1.0 - 0.16*step(0.94, fract(u*2.0)) - 0.12*step(0.95, fract(v*3.0)));
@@ -445,6 +450,12 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
         float crack = step(1.0 - dmg*(site ? 0.95 : 0.55), nz.b) * step(site ? 0.05 : 0.25, dmg);
         if (site) gEmit += vec3(1.0,0.36,0.06) * step(0.2, dmg) * step(0.82 - dmg*0.25, nf.g) * (0.7 + 0.3*sin(vWP.x*5.0 + vWP.y*3.0));
         base = mix(base, vec3(0.04,0.03,0.03), crack*0.8);
+        if (!site && abs(N.y) < 0.5 && dmg > 0.06) {
+          vec2 hq = vec2((vWP.x + vWP.z)*1.7, vWP.y*1.7), hc = floor(hq), hf = fract(hq) - 0.5 - (vec2(h21(hc), h21(hc + 7.3)) - 0.5)*0.5;
+          float on = step(h21(hc + seed*3.1), dmg*0.6), hr = length(hf);
+          base = mix(base, base*1.3 + 0.07, on*step(hr, 0.17)*step(0.08, hr));
+          base = mix(base, vec3(0.05,0.045,0.04), on*step(hr, 0.08)); gGlass *= 1.0 - on*step(hr, 0.17);
+        }
         gEmit += vec3(1.0,0.32,0.06) * smoothstep(0.55, 1.0, dmg) * step(0.7, nz.r) * (0.6 + 0.4*sin(vWP.x*3.0 + vWP.z*2.0));
         {
           vec2 tp = clamp(vWP.xz, 0.0, uMax - 0.001); ivec2 ti = ivec2(floor(tp)); vec2 tf = fract(tp);

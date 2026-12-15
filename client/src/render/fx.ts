@@ -13,6 +13,10 @@ import { INF } from './worldView';
 const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
 const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
+// color, chunk proportions (x, y, z), burn chance, glass glints per chunk
+type Mat = [number, number, number, number, number, number];
+const WOOD: Mat = [0x7a5a3a, 2.4, 0.12, 0.3, 0.35, 0.5], BRICK: Mat = [0x8a4636, 0.7, 0.45, 0.4, 0, 0.6], GLASS: Mat = [0x9a9a96, 1, 0.3, 1, 0, 2], METAL: Mat = [0x6a7078, 1.6, 0.06, 1.2, 0, 0];
+const MATS: Record<string, Mat> = { house: WOOD, farm: WOOD, apartment: BRICK, hall: BRICK, market: BRICK, tower: GLASS, shop: GLASS, factory: METAL, warehouse: METAL };
 const DUST = { sp: 1.4, up: 0.5, life: [0.8, 1.6] as [number, number], s0: 0.6, s1: 1.8, c0: [0.5, 0.44, 0.36, 0.4], c1: [0.5, 0.44, 0.36, 0], flat: true };
 
 class Particles {
@@ -222,7 +226,7 @@ export class Fx {
     }
   }
 
-  private addDebris(x: number, y: number, z: number, n: number, color: number, spread = 1, up = 1, burn = 0) {
+  private addDebris(x: number, y: number, z: number, n: number, color: number, spread = 1, up = 1, burn = 0, dx = 0, dz = 0, m?: Mat) {
     if (FOG.sample(x, z) < 0.99) return;
     for (let k = 0; k < n; k++) {
       let i: number;
@@ -231,14 +235,19 @@ export class Fx {
       else i = this.dSlots[this.dReplace++ % this.dUsed];
       const a = Math.random() * 6.283, sp = (2 + Math.random() * 7) * spread;
       this.dPos.set([x + (Math.random() - 0.5) * 1.4, y + Math.random(), z + (Math.random() - 0.5) * 1.4], i * 3);
-      this.dVel.set([Math.cos(a) * sp, (3 + Math.random() * 9) * up, Math.sin(a) * sp], i * 3);
+      const ds = dx || dz ? 1 : 0, ob = (4 + Math.random() * 6) * ds; this.dVel.set([Math.cos(a) * sp * (1 - 0.6 * ds) + dx * ob, (3 + Math.random() * 9) * up, Math.sin(a) * sp * (1 - 0.6 * ds) + dz * ob], i * 3);
       this.dRot.set([Math.random() * 6, Math.random() * 6, Math.random() * 6], i * 3); this.dRv.set([(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12], i * 3);
-      const sc = 0.12 + Math.random() * Math.random() * 0.6; this.dSc.set([sc * (0.7 + Math.random()), sc * (0.15 + Math.random() * 0.25), sc * (0.7 + Math.random())], i * 3);
+      const sc = 0.12 + Math.random() * Math.random() * 0.6; if (m) this.dSc.set([sc * m[1] * (0.7 + Math.random() * 0.6), sc * m[2] * (0.7 + Math.random() * 0.6), sc * m[3] * (0.7 + Math.random() * 0.6)], i * 3); else this.dSc.set([sc * (0.7 + Math.random()), sc * (0.15 + Math.random() * 0.25), sc * (0.7 + Math.random())], i * 3);
       this.dState[i] = 1; this.dRest[i] = 0; this.dBurn[i] = Math.random() < burn ? 1 : 0; this.dSpawn[i] = 1;
       this.col.setHex(color).multiplyScalar(0.85 + Math.random() * 0.4); this.debris.setColorAt(i, this.col);
       if (this.dColorLo < 0 || i < this.dColorLo) this.dColorLo = i;
       if (i > this.dColorHi) this.dColorHi = i;
     }
+  }
+
+  private glints(x: number, y: number, z: number, n: number, dx = 0, dz = 0) {
+    if (FOG.sample(x, z) < 0.99) return;
+    for (let k = 0; k < n; k++) { const a = Math.random() * 6.283, sp = 1 + Math.random() * 3, ob = 2 + Math.random() * 4; this.glow.spawn(x + (Math.random() - 0.5) * 1.6, y + Math.random(), z + (Math.random() - 0.5) * 1.6, Math.cos(a) * sp + dx * ob, 1 + Math.random() * 4, Math.sin(a) * sp + dz * ob, 0.5 + Math.random() * 0.6, 0.14, 0.08, [0.85, 0.95, 1, 1], [0.5, 0.7, 0.9, 0], 0.98, 16); }
   }
 
   private puffs(sys: Particles, n: number, x: number, y: number, z: number, o: { sp: number; up: number; life: [number, number]; s0: number; s1: number; c0: number[]; c1: number[]; drag?: number; grav?: number; flat?: boolean; jit?: number }) {
@@ -270,7 +279,7 @@ export class Fx {
         this.stage.shake = Math.max(this.stage.shake, (r * 0.13) / (1 + d / 35));
         break;
       }
-      case 'debris': this.addDebris(ev.x, ev.y, ev.z, ev.n, ev.color, 0.5, 0.5); this.puffs(this.smoke, 1, ev.x, ev.y, ev.z, { sp: 1.5, up: 1.5, life: [1.5, 3], s0: 1.4, s1: 3.2, c0: [0.42, 0.38, 0.33, 0.45], c1: [0.45, 0.4, 0.35, 0] }); break;
+      case 'debris': { const m = MATS[ev.b]; this.addDebris(ev.x, ev.y, ev.z, ev.n, m ? m[0] : ev.color, 0.5, 0.5, m ? m[4] : 0, ev.dx, ev.dz, m); if (m?.[5]) this.glints(ev.x, ev.y, ev.z, Math.round(ev.n * m[5] * 3), ev.dx, ev.dz); } this.puffs(this.smoke, 1, ev.x, ev.y, ev.z, { sp: 1.5, up: 1.5, life: [1.5, 3], s0: 1.4, s1: 3.2, c0: [0.42, 0.38, 0.33, 0.45], c1: [0.45, 0.4, 0.35, 0] }); break;
       case 'collapse': {
         const r = ev.r;
         this.puffs(this.smoke, 26, ev.x, ev.y + 1, ev.z, { sp: r * 1.6, up: 2, life: [2.5, 6], s0: r * 0.5, s1: r * 1.9, c0: [0.45, 0.4, 0.34, 0.55], c1: [0.5, 0.46, 0.4, 0], drag: 0.95, jit: r });
@@ -446,8 +455,9 @@ export class Fx {
       this.bT = 0; this.bFires.length = 0;
       for (const b of c.buildings) {
         if (b.state === 2 || b.frac >= 0.6 || FOG.sample(b.cx, b.cz) < 0.99) continue;
+        let hot = 0, hv = -1; for (let q = 0; q < b.dmg.length; q++) if (b.alive[q] && b.dmg[q] > hv) { hv = b.dmg[q]; hot = Math.floor(q / b.floors); }
         for (let s = 0, n = b.frac < 0.3 ? 2 : 1; s < n; s++) {
-          const h = Math.abs(Math.sin((b.id + s * 7.31) * 12.9898)), i = Math.floor(h * b.w), j = Math.floor(((h * 97) % 1) * b.d);
+          const h = Math.abs(Math.sin((b.id + s * 7.31) * 12.9898)), i = s ? Math.floor(h * b.w) : hot % b.w, j = s ? Math.floor(((h * 97) % 1) * b.d) : Math.floor(hot / b.w);
           for (let k = b.floors - 1; k >= 0; k--) if (b.alive[(j * b.w + i) * b.floors + k]) { this.bFires.push(b.gx + (i + 0.5) * 2, b.baseY + (k + 1) * floorH(b.type), b.gz + (j + 0.5) * 2, 1 - b.frac / 0.6, h); break; }
         }
       }
