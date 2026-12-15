@@ -1,0 +1,51 @@
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || echo v0.0.0)
+          IFS=. read -r ma mi pa <<< "${last#v}"
+          case "${{ inputs.bump }}" in
+            major) ma=$((ma+1)); mi=0; pa=0;;
+            minor) mi=$((mi+1)); pa=0;;
+            patch) pa=$((pa+1));;
+          esac
+          echo "version=v$ma.$mi.$pa" >> "$GITHUB_OUTPUT"
+      - name: Move Unreleased notes into the new version, tag and publish
+        env:
+          V: ${{ steps.v.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(awk '/^## Unreleased/{f=1;next} /^## /{f=0} f' CHANGELOG.md | grep '^- ' || true)
+          [ -n "$notes" ] || { echo "::error::CHANGELOG.md has no '- ' entries under '## Unreleased'"; exit 1; }
+          sed -i "s/^## Unreleased$/## Unreleased\n\n## $V - $(date -u +%F)/" CHANGELOG.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "chore: Release $V"
+          git tag "$V"
+          git push origin HEAD "$V"
+          gh release create "$V" --title "$V" --notes "$notes"
+  deploy:
+    needs: tag
+    uses: ./.github/workflows/game.yml
+    with:
+      tag: ${{ needs.tag.outputs.version }}
+    secrets: inherit

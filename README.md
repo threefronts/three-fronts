@@ -43,7 +43,7 @@ npm install
 npm run dev     # game at http://localhost:5173
 npm run dev:website   # website at http://localhost:5174
 npm test        # vitest: sim rules, destruction, garrisons, AI
-npm run build   # client/dist and website/dist; CI publishes both to GitHub Pages (game under /play/)
+npm run build   # client/dist and website/dist
 npm run sim -- --ai hard,easy --games 10   # headless AI-vs-AI balance runs
 node client/scripts/tester/trailer.mjs /tmp/trailer   # re-record website trailer and stills (needs the game served on port 5180)
 ```
@@ -60,6 +60,12 @@ Skip the menu with URL parameters, e.g. `?auto=1&map=city&allies=1&enemies=2&ai=
 | Campaign | `client/src/campaign` | Mission definitions and progress. |
 
 To add a map, add a `MapDef` in `client/src/sim/maps.ts` (size, start slots, capture points, biome).
+
+## Releases
+
+The website ([threefronts.com](https://threefronts.com)) deploys to GitHub Pages on every push to `main` that touches `website/`. The game ([play.threefronts.com](https://play.threefronts.com)) deploys to an Azure Static Web App on release.
+
+To release, add `- ` bullets under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md), then run the **release** workflow with `patch`, `minor` or `major`. It moves the notes under the new version, tags `vX.Y.Z`, creates a GitHub release and deploys the game. The game shows its version on the title screen, notes the changes after an update and offers a reload when a newer version goes live.
 
 ## Credits
 

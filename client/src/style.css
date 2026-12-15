@@ -419,3 +419,11 @@ body.campaign #goals { display:none !important; }
 #gtree .gc.picked { border-color:var(--ok); background:color-mix(in srgb,var(--ok) 12%,transparent); } #gtree .gc.picked small { color:var(--ok); }
 #gtree .gc.pickable { border-color:var(--acc); box-shadow:0 0 10px color-mix(in srgb,var(--acc) 40%,transparent); } #gtree .gc.pickable small { color:var(--acc2); }
 #gtree .gc.locked { opacity:.5; filter:grayscale(.8); cursor:default; }
+.update-note { position:fixed; right:18px; bottom:18px; z-index:60; width:min(340px,90vw); max-height:50vh; display:flex; flex-direction:column; padding:12px 14px; background:var(--brackets), var(--steel); border:2px solid #05070a; outline:1px solid var(--line2); outline-offset:-3px; box-shadow:var(--shadow); user-select:text; }
+.update-note h4 { margin:0 0 6px; font-size:11px; letter-spacing:.22em; text-transform:uppercase; color:var(--acc); }
+.update-note .un-body { overflow:auto; }
+.update-note h5 { margin:8px 0 2px; color:var(--acc2); }
+.update-note ul { margin:0; padding-left:18px; color:var(--mute); }
+.update-note .un-act { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; }
+.update-note button { padding:5px 12px; background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--ink); cursor:pointer; }
+.update-note button[data-a=reload] { background:var(--cta); color:var(--ink-cta); border-color:#05070a; font-weight:700; }

@@ -1,7 +1,9 @@
-name: pages
+name: website
 on:
   push:
     branches: [main]
+    paths: [website/**]
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
@@ -20,10 +22,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - run: cp -r website/dist site && cp -r client/dist site/play
+      - run: npm run build -w website
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: website/dist
       - uses: actions/deploy-pages@v4

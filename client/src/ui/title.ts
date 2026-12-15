@@ -6,6 +6,7 @@ import { gfxPanel } from './gfx';
 import { keysHtml } from './keys';
 import { careerHtml } from './career';
 import { musicVolume, setMusicVolume } from '../render/music';
+import { VERSION } from './updates';
 
 export function showTitle(): Promise<'play' | 'campaign'> {
   const el = document.getElementById('screen')!;
@@ -13,7 +14,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
   el.innerHTML = `<div class="title">
     <header class="tbar">
       <div class="tstat"><i class="tpulse"></i><span>LIVE FEED</span></div>
-      <div class="tmeta"><button class="tfs" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg><span></span></button>v0.4</div>
+      <div class="tmeta"><button class="tfs" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg><span></span></button>${VERSION}</div>
     </header>
     <div class="tmain">
       <div class="trail">

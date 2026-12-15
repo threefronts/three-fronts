@@ -26,7 +26,7 @@ import { mountVoice } from './ui/voice';
 import { playMusic, preloadMusic } from './render/music';
 import { mountSaves, slotBytes } from './ui/saves';
 import { afterFrames, raiseCurtain } from './ui/curtain';
-import { installPendingUpdate } from './ui/updates';
+import { announceUpdates, installPendingUpdate } from './ui/updates';
 
 type Loading = ReturnType<typeof showLoading>;
 const ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236, SFX_TIMEOUT_MS = 8000, WARMUP_FRAMES = 10;
@@ -135,6 +135,7 @@ function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, 
 }
 
 async function boot() {
+  void announceUpdates();
   const menu = await chooseMatch(); if (!menu) return;
   const load = showLoading(menu);
   if (await installPendingUpdate((s) => load.set(0.02, s))) { launch(menu); return; }
