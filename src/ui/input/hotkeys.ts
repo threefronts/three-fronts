@@ -30,7 +30,7 @@ export class Hotkeys {
     if (gn !== undefined && !e.metaKey && (e.ctrlKey || e.altKey)) { e.preventDefault(); this.selection.group(+gn, e.ctrlKey); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'q') this.camera.rotate(1); if (k === 'e') this.camera.rotate(-1);
-    if (k === 'escape') { if (c.mode) cancelMode(c); else c.menu(true); }
+    if (k === 'escape') { const gt = document.getElementById('gtree'); if (gt?.classList.contains('on')) gt.classList.remove('on'); else if (c.mode) cancelMode(c); else c.menu(true); }
     if (k === 'backspace') { e.preventDefault(); this.camera.jumpAlert(); return; }
     if (k === '.') { this.selection.nextIdleArmy(); return; }
     if (e.shiftKey) { this.shifted(k); return; }

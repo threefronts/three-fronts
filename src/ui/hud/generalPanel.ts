@@ -19,6 +19,7 @@ export class GeneralPanel {
     el.innerHTML = '<button class="gh" title="General\'s Promotion (⇧P)"><span class="gr"></span><b>GENERAL</b><span class="gp"></span></button><div class="gq"></div>';
     this.head = el.querySelector('.gh')!; this.bar = el.querySelector('.gq')!;
     this.head.onclick = () => this.toggle();
+    addEventListener('pointerdown', (e) => { const t = e.target as Node; if (!tree.contains(t) && !el.contains(t)) this.toggle(false); }, true);
   }
 
   toggle(open = !this.tree.classList.contains('on')) { this.tree.classList.toggle('on', open); }
@@ -29,6 +30,7 @@ export class GeneralPanel {
     const c = this.ctx, me = c.client.players[c.me];
     if (me?.picks.includes(id)) { if (!NODES[id].passive) { c.mode = id as PowerKind; this.toggle(false); } return; }
     c.client.send({ c: 'pick', pid: c.me, id });
+    if (me && !nodeLock(c.cfg, this.fid, me.gen ?? 1, me.picks ?? [], id) && sparePicks(c.cfg, me.gen ?? 1, me.picks ?? []) <= 1) this.toggle(false);
   }
 
   private build(fid: string) {
@@ -39,7 +41,8 @@ export class GeneralPanel {
       b.innerHTML = `${ICONS[NODES[id].icon]}<div class="cd"></div>${POWER_KEYS[id] ? `<span class="k">${POWER_KEYS[id]}</span>` : ''}`;
       b.onclick = () => this.use(id); this.hover(b, id); this.bar.appendChild(b); this.quick.set(id, b);
     }
-    this.tree.innerHTML = `<h4>General's Promotion</h4><div class="gcp"><i></i></div><small class="gst"></small>${[1, 2, 3].map((t) => `<div class="gtier"><span>Rank ${G.tiers[t - 1]}</span><div data-t="${t}"></div></div>`).join('')}`;
+    this.tree.innerHTML = `<h4>General's Promotion <button class="x" title="Close (Esc)">✕</button></h4><div class="gcp"><i></i></div><small class="gst"></small>${[1, 2, 3].map((t) => `<div class="gtier"><span>Rank ${G.tiers[t - 1]}</span><div data-t="${t}"></div></div>`).join('')}`;
+    (this.tree.querySelector('.x') as HTMLElement).onclick = () => this.toggle(false);
     for (const [id, t] of nodes) {
       const b = document.createElement('button'); b.className = 'gc';
       b.innerHTML = `${ICONS[NODES[id].icon]}<b>${NODES[id].name}</b><small></small>`;
