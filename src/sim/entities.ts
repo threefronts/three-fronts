@@ -74,7 +74,7 @@ export interface Marker { id: number; kind: 'attack' | 'defend'; team: number; o
 
 export interface Projectile {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; weapon: Weapon; tx: number; tz: number; ty: number;
-  owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null;
+  owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null; power?: boolean;
 }
 
 export interface Tally { made: Record<string, number>; killed: Record<string, number>; lost: Record<string, number>; built: Record<string, number>; powers: Record<string, number>; captures: number; bldLost: number }

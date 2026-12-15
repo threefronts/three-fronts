@@ -48,5 +48,5 @@ export function killUnit(w: World, u: Unit, by: number) {
 export function resolveScheduled(w: World, e: Scheduled) {
   if (e.k === 'kill') { if (e.u?.alive) killUnit(w, e.u, -1); return; }
   if (e.k === 'drop') { const p = w.players[e.pid]; if (p && !p.defeated) { const u = w.spawnUnit(e.kind, e.pid, e.x, e.z); w.emit({ t: 'spawn', x: u.x, z: u.z, owner: e.pid }); } return; }
-  w.spawnProj({ x: e.x, y: 90, z: e.z, tx: e.x, tz: e.z, ty: 0, vx: 0, vz: 0, vy: -45, weapon: e.w, owner: e.pid, team: w.players[e.pid].team, dmg: e.dmg, splash: e.splash, life: 6 });
+  w.spawnProj({ x: e.x, y: 90, z: e.z, tx: e.x, tz: e.z, ty: 0, vx: 0, vz: 0, vy: -45, weapon: e.w, owner: e.pid, team: w.players[e.pid].team, dmg: e.dmg, splash: e.splash, life: 6, power: true });
 }

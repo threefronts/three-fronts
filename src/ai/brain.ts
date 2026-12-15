@@ -654,6 +654,21 @@ export class AIPlayer implements Ticker {
       for (const e of enemies) { const v = value(e.x, e.z, r * 0.8); if (v > best && safe(e.x, e.z, r)) { best = v; bx = e.x; bz = e.z; } }
       if (best >= P[k].worth * (hard ? 1.5 : 1.9)) w.usePower(this.pid, k, bx, bz);
     }
+    const engaged = (x: number, z: number, r: number) => field.some((u) => Math.hypot(u.x - x, u.z - z) < r);
+    if (w.canPower(this.pid, 'smoke')) {
+      let best = 0, bx = 0, bz = 0;
+      for (const e of enemies) { const v = value(e.x, e.z, P.smoke.radius * 0.8); if (v > best && safe(e.x, e.z, P.smoke.radius) && engaged(e.x, e.z, P.smoke.radius + 25)) { best = v; bx = e.x; bz = e.z; } }
+      if (best >= P.smoke.worth * (hard ? 2 : 2.5)) w.usePower(this.pid, 'smoke', bx, bz);
+    }
+    if (w.canPower(this.pid, 'ambush')) {
+      let best = 0, bx = 0, bz = 0;
+      for (const e of enemies) {
+        const v = value(e.x, e.z, 20); if (v <= best || (Math.hypot(e.x - me.baseX, e.z - me.baseZ) > 60 && !engaged(e.x, e.z, 35))) continue;
+        const dx = me.baseX - e.x, dz = me.baseZ - e.z, l = Math.hypot(dx, dz) || 1, x = e.x + (dx / l) * 12, z = e.z + (dz / l) * 12;
+        if (w.visible(me.team, x, z) && !w.nav.isBlocked(0, x, z)) { best = v; bx = x; bz = z; }
+      }
+      if (best >= P.ambush.worth * (hard ? 1.5 : 2)) w.usePower(this.pid, 'ambush', bx, bz);
+    }
     if (w.canPower(this.pid, 'storm')) {
       let best = 0, bx = 0, bz = 0;
       for (const e of enemies) { const v = value(e.x, e.z, P.storm.radius * 0.8); if (v > best) { best = v; bx = e.x; bz = e.z; } }

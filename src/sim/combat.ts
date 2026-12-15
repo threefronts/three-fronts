@@ -197,12 +197,12 @@ export function stepProjectiles(w: World, dt: number) {
       else if (!arc && Math.hypot(p.x - p.tx, p.z - p.tz) < p.splash && Math.abs(p.y - p.ty) < p.splash) boom = true;
       else if (blockAt(w, p.x, p.y, p.z)) boom = true;
     } else if (!boom) boom = p.y < 0;
-    if (boom) { ps[n] = ps[ps.length - 1]; ps.pop(); explode(w, p.x, p.y, p.z, p.splash, p.dmg, p.weapon, p.owner, p.team, p.src); }
+    if (boom) { ps[n] = ps[ps.length - 1]; ps.pop(); explode(w, p.x, p.y, p.z, p.splash, p.dmg, p.weapon, p.owner, p.team, p.src, p.power); }
   }
 }
 
 const craterOf: Partial<Record<Weapon, number>> = { shell: 0.9, bomb: 0.85, cannon: 0.8, rocket: 0.7 };
-export function explode(w: World, x: number, y: number, z: number, splash: number, dmg: number, weapon: Weapon, owner: number, team: number, src: Unit | null = null) {
+export function explode(w: World, x: number, y: number, z: number, splash: number, dmg: number, weapon: Weapon, owner: number, team: number, src: Unit | null = null, power = false) {
   const ff = w.cfg.combat.friendlyFire, mult = w.cfg.dmgMult[weapon];
   const g = w.terrain.heightAt(x, z);
   if (y - g < splash && craterOf[weapon]) {
@@ -222,7 +222,7 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;
     if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team)) continue;
     if (Math.hypot(bx, bz) > splash + b.radius + 2) continue;
-    damageBlocks(w, b, x, y, z, splash, dmg * mult.bld, owner);
+    damageBlocks(w, b, x, y, z, splash, dmg * mult.bld * (power && b.type === 'hq' ? w.cfg.combat.powerVsHq : 1), owner);
   }
   if (w.emitFx) w.emit({ t: 'expl', x, y: Math.max(y, g), z, r: splash, w: weapon });
 }
