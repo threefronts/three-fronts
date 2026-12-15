@@ -66,7 +66,8 @@ export class Overlay {
       const mine = e.owner === c.me, foe = e.owner !== undefined && cl.players[e.owner] && cl.players[e.owner].team !== myTeam;
       if (e.t === 'death' && mine) push(e.x, e.z, `${nameOf(c, e.k)} lost`);
       else if (e.t === 'incoming' && foe) push(e.x, e.z, 'Incoming strike!', 2);
-      else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung!' : 'Enemy ambush!', 2); c.controls?.flash(mine ? 'Our cache springs an ambush!' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
+      else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung!' : 'Enemy ambush!', 2); c.controls?.flash(e.power ? (mine ? 'Rebel ambush sprung!' : 'Ambush! Enemy fighters rise from cover') : mine ? 'Our cache springs an ambush!' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
+      else if (mine && e.t === 'rankUp') c.controls?.flash(`Promoted to General rank ${e.rank} · pick a command power`);
       else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm!', 2);
       else if (mine && e.t === 'recovered') c.controls?.flash(`${nameOf(c, e.k)} recovered`);
       else if (mine && e.t === 'requisition') c.controls?.flash(`Requisition approved: +$${e.v}`);
@@ -88,6 +89,9 @@ export class Overlay {
       if (z.kind === 'flare') {
         this.ring(z.x, y, z.z, z.r, `rgba(255,244,190,${0.08 + pulse * 0.05})`, 'rgba(255,232,140,.7)', 2, 40);
         const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`FLARE ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#ffe896', 10);
+      } else if (z.kind === 'smoke') {
+        this.ring(z.x, y, z.z, z.r, `rgba(170,175,180,${0.1 + pulse * 0.05})`, z.team === myTeam ? 'rgba(200,205,210,.55)' : 'rgba(255,150,70,.8)', 2, 40);
+        const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`SMOKE ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#c8cdd2', 10);
       } else {
         this.ring(z.x, y, z.z, z.r, `rgba(214,170,96,${0.1 + pulse * 0.05})`, z.team === myTeam ? 'rgba(230,190,110,.55)' : 'rgba(255,150,70,.8)', 2, 40);
         const p = this.P(z.x, y + 6, z.z); if (on(p)) this.pill(`SANDSTORM ${Math.ceil(z.until - cl.time)}s`, p.x, p.y, '#e6be6e', 10);
@@ -151,7 +155,7 @@ export class Overlay {
       this.ring(p.x, y, p.z, r, null, col + 'cc', 2);
       const s = this.P(p.x, y + 11, p.z);
       if (p.prog > 0.01 && p.capTeam >= 0) { const tc = hex(cl.players.find((q) => q.team === p.capTeam)?.color ?? 0xffffff); this.bar(s.x, s.y, 46, p.prog, tc); }
-      this.pill(p.kind === 'supply' ? `SUPPLY $${Math.round(p.stock)}` : `${{ rig: 'OIL', plant: 'POWER' }[p.kind as 'rig']} +${c.cfg.points[p.kind as 'rig'].income}/s`, s.x, s.y - 6, p.kind === 'supply' ? '#ffd072' : col, 10);
+      this.pill(p.kind === 'supply' ? `SUPPLY $${Math.round(p.stock)}` : p.kind === 'plant' ? `POWER +${Math.round((c.cfg.points.plant.speed ?? 0) * 100)}% BUILD` : `OIL +${c.cfg.points[p.kind as 'rig'].income}/s`, s.x, s.y - 6, p.kind === 'supply' ? '#ffd072' : col, 10);
       if (p.kind === 'supply' && p.maxStock) this.bar(s.x, s.y + 6, 40, p.stock / p.maxStock, '#ffd072');
     }
     for (const w of this.warn) {
@@ -208,8 +212,9 @@ export class Overlay {
     if (c.cursor) this.pill(c.cursor.text, c.cursor.x + 18 + this.textW(c.cursor.text) / 2, c.cursor.y + 28, c.cursor.col, 11);
     if (c.mode === 'build' && c.build.ghost && c.build.type) this.drawGhost(c.build.ghost, c.cfg.buildings[c.build.type]);
     if (c.mode === 'barrage' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.barrage.radius, 'rgba(255,90,60,.08)', 'rgba(255,90,60,.9)', 2, 48);
-    if ((c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal') && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers[c.mode].radius, 'rgba(110,220,255,.08)', 'rgba(110,220,255,.9)', 2, 48);
-    if (c.mode === 'carpet' && c.hover.ok) {
+    const pr = c.mode && c.mode !== 'barrage' && c.mode !== 'storm' && c.mode !== 'flare' ? (c.cfg.powers as Record<string, { radius?: number; splash?: number }>)[c.mode] : undefined, prR = pr?.radius || pr?.splash;
+    if (prR && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, prR, 'rgba(110,220,255,.08)', 'rgba(110,220,255,.9)', 2, 48);
+    if ((c.mode === 'carpet' || c.mode === 'strafe') && c.hover.ok) {
       const s = c.carpet ?? { x: c.hover.x, z: c.hover.z };
       if (c.carpet) { const a = this.P(s.x, cl.terrain.heightAt(s.x, s.z) + 1, s.z), b = this.P(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z) + 1, c.hover.z); g.strokeStyle = '#ff5a3c'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]); }
       else this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, 8, null, '#ff5a3c', 2);

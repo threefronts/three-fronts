@@ -14,12 +14,12 @@ export class Goals {
     if (!objectivesOn()) { this.el.style.display = 'none'; return; }
     const squads = cl.units.filter((u) => u.owner === c.me && isInf(u.kind)).length;
     const g: [string, boolean][] = [
-      ['Select your Builder, build a Supply Center near a depot (8)', mine.some((b) => b.type === 'supplycenter')],
+      ['Select your Builder, build a Supply Center near a depot (U)', mine.some((b) => b.type === 'supplycenter')],
       ['Select the Supply Center and train a Truck (V) to haul money', cl.units.some((u) => u.owner === c.me && u.kind === 'truck')],
-      [`Build a ${nameOf(c, 'barracks')} (5), select it and train infantry (1)`, squads >= 4],
+      [`Build a ${nameOf(c, 'barracks')} (B), select it and train infantry (R)`, squads >= 4],
       ['Right-click an oil rig with squads to capture it', cl.points.some((p) => p.kind !== 'supply' && p.owner >= 0 && cl.players[p.ownerPlayer]?.id === c.me)],
       ['Garrison a building with squads for cover and range', cl.units.some((u) => u.owner === c.me && u.garrison)],
-      [`Build a ${nameOf(c, 'factory')} (6), then a ${nameOf(c, 'techlab')} (9) for artillery and barrages`, mine.some((b) => b.type === 'techlab')],
+      [`Build a ${nameOf(c, 'factory')} (F), then a ${nameOf(c, 'techlab')} (T) for artillery`, mine.some((b) => b.type === 'techlab')],
     ];
 
     const done = g.filter((x) => x[1]).length, next = g.findIndex((x) => !x[1]);

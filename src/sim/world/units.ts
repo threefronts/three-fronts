@@ -3,6 +3,8 @@ import { Unit, armorOf } from '../entities';
 import { effectiveUnits } from '../factions';
 import { moraleCostMult } from '../habits';
 import type { World } from '../world';
+import { promote } from './damage';
+import { startsVeteran } from './general';
 
 export function unitDef(w: World, owner: number, kind: UnitKind): UnitDef {
   return w.players[owner]?.defs[kind] ?? w.cfg.units[kind];
@@ -17,6 +19,7 @@ export function spawnUnit(w: World, kind: UnitKind, owner: number, x: number, z:
   const u = new Unit(kind, owner, p.team, x, z, d.hp, armorOf(kind), Math.atan2(w.size / 2 - z, w.size / 2 - x));
   u.y = w.terrain.heightAt(x, z) + (isAir(kind) ? 9 : 0); u.py = u.y;
   if (isHero(kind)) { u.rank = 1; u.maxHp = u.hp = u.maxHp * (1 + w.cfg.vet.hp); }
+  else if (startsVeteran(p, u)) promote(w, u);
   w.units.push(u); return u;
 }
 

@@ -5,6 +5,7 @@ import { surging } from '../habits';
 import { clamp } from '../rng';
 import type { World } from '../world';
 import { hasBuilding } from './construction';
+import { gridSpeed } from './economy';
 import { READY, type BlockReason } from './locks';
 import { orderMove } from './orders';
 import { heroOf, spawnUnit, unitCost, unitDef } from './units';
@@ -50,7 +51,7 @@ export function setRepeat(w: World, pid: number, bid: number, on: boolean) {
 export function produce(w: World, b: Building, dt: number) {
   const q = b.queue[0]; if (!q || b.owner < 0) return;
   if (w.players[b.owner].defeated) return;
-  q.t -= dt * (0.5 + 0.5 * b.frac) * (surging(w, b.owner) ? w.cfg.fx.morale.surgeSpeed : 1);
+  q.t -= dt * (0.5 + 0.5 * b.frac) * (surging(w, b.owner) ? w.cfg.fx.morale.surgeSpeed : 1) * gridSpeed(w, b.owner);
   if (q.t > 0) return;
   const p = w.players[b.owner]; b.queue.shift(); deploy(w, b, q.kind); p.made++; bump(p.tally.made, q.kind);
   if (b.repeat && !b.queue.length && !isHero(q.kind)) queueUnit(w, b.owner, q.kind, b.id);

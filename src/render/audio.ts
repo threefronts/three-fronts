@@ -214,6 +214,8 @@ export class Sfx {
         case 'reveal': if (myTeam(e.owner)) this.cue('ui_confirm', 1, 0.8, 'reveal', 1000); break;
         case 'bomber': this.at('rumble', (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, 1, 0.7, 'bomber', 1500); break;
         case 'storm': this.at('gust', e.x, e.z, 1.2, 1.15); break;
+        case 'smoke': this.at('gust', e.x, e.z, 0.8, 0.8); break;
+        case 'rankUp': if (e.owner === me) this.cue('ui_confirm', 1, 1.2, 'rankUp', 1000); break;
         case 'flare': this.at('rocket', e.x, e.z, 0.6, 1.5, 'flare', 500); break;
         case 'ambush': this.at('rifle', e.x, e.z, 1.2, 0.9, 'ambush', 200); this.at('expl_small', e.x, e.z, 0.7); break;
         case 'pack': case 'unpack': case 'salvaged': case 'recovered': this.at('ratchet', e.x, e.z, 0.8, 0.9, e.t, 400); break;

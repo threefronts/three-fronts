@@ -1,5 +1,6 @@
 export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'convoy' | 'worker' | 'chinook';
 export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper' || k === 'phantom' || k === 'medic' || k === 'worker';
+export const hasTurret = (k: UnitKind) => k === 'tank' || k === 'howitzer' || k === 'apc' || k === 'ironside' || k === 'hunter' || k === 'titan' || k === 'dragon';
 export const isAir = (k: UnitKind) => k === 'heli' || k === 'chinook';
 export const canBuildWith = (k: UnitKind) => k === 'builder' || k === 'worker';
 export const UNIT_ALIAS: Partial<Record<UnitKind, UnitKind[]>> = { worker: ['builder', 'truck'] };
@@ -25,10 +26,41 @@ export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   uplink: ['supplycenter'], recoverybay: ['factory'], farm: ['supplycenter', 'techlab'], speaker: ['barracks'], cache: ['barracks'],
 };
 export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
-export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare';
-export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare'];
-export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq' };
-export const POWER_FACTION: Partial<Record<PowerKind, string>> = { repair: 'aegis', frenzy: 'dominion', reveal: 'militia', storm: 'militia' };
+export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare' | 'scan' | 'smoke' | 'drone' | 'paradrop' | 'precision' | 'fuelair' | 'strafe' | 'conscript' | 'ambush' | 'promote' | 'scud';
+export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare', 'scan', 'smoke', 'drone', 'paradrop', 'precision', 'fuelair', 'strafe', 'conscript', 'ambush', 'promote', 'scud'];
+export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq', scan: 'hq', smoke: 'barracks', drone: 'hq', paradrop: 'helipad', precision: 'techlab', fuelair: 'helipad', strafe: 'helipad', conscript: 'barracks', ambush: 'hq', promote: 'hq', scud: 'techlab' };
+export type PerkId = 'vetTanks' | 'vetRifles' | 'hardened' | 'bounty';
+export type NodeId = PowerKind | PerkId;
+export interface NodeInfo { name: string; desc: string; icon: string; passive?: boolean }
+export const NODES: Record<NodeId, NodeInfo> = {
+  flare: { name: 'Illum. Flare', desc: 'Lights up a zone, revealing fog and restoring daylight vision at night', icon: 'reveal' },
+  scan: { name: 'Recon Scan', desc: 'Radar sweep reveals an area and uncovers stealth and smoke', icon: 'radar' },
+  vetTanks: { name: 'Advanced Training', desc: 'Main Battle Tanks roll out at Veteran rank', icon: 'tank', passive: true },
+  repair: { name: 'Emergency Repair', desc: 'Restores HP to your units and structures in the area', icon: 'repair' },
+  drone: { name: 'Spy Drone', desc: 'Parks a drone over a point, giving long vision', icon: 'uplink' },
+  paradrop: { name: 'Paradrop', desc: '2 Ranger squads and a Javelin team drop onto a visible point', icon: 'squad' },
+  precision: { name: 'Precision Strike', desc: 'Guided missiles hit one spot: brutal vs vehicles and structures', icon: 'barrage' },
+  fuelair: { name: 'Fuel-Air Bomb', desc: 'One enormous blast that cracks bases', icon: 'carpet' },
+  strafe: { name: 'Strafing Run', desc: 'Gunship pass along a line · drag to set direction', icon: 'heli' },
+  smoke: { name: 'Smoke Barrage', desc: 'Smoke hides everything inside from the enemy and blinds anything inside it', icon: 'storm' },
+  vetRifles: { name: 'Red Guard Training', desc: 'Rifle squads graduate at Veteran rank', icon: 'squad', passive: true },
+  frenzy: { name: 'Battle Cry', desc: 'Your units in the area fire faster for a while', icon: 'frenzy' },
+  barrage: { name: 'Artillery Barrage', desc: 'Shells saturate an area · devastating vs infantry', icon: 'barrage' },
+  conscript: { name: 'Conscription', desc: '3 free rifle squads muster at your barracks and Morale rises', icon: 'barracks' },
+  carpet: { name: 'Carpet Bombing', desc: 'Bomber run along a line · drag to set direction', icon: 'carpet' },
+  reveal: { name: 'Informants', desc: 'Reveals any area for a while', icon: 'reveal' },
+  hardened: { name: 'Battle-Hardened', desc: 'All units gain veterancy 50% faster', icon: 'medic', passive: true },
+  ambush: { name: 'Rebel Ambush', desc: '4 fighter squads spring up at a visible point', icon: 'cache' },
+  bounty: { name: 'Scavenger Bounty', desc: 'Every enemy unit killed pays 10% of its value', icon: 'market', passive: true },
+  promote: { name: 'Field Promotion', desc: 'Units in the area gain a rank (up to Elite)', icon: 'frenzy' },
+  storm: { name: 'Sandstorm', desc: 'Dust storm: enemies inside see less and shoot shorter', icon: 'storm' },
+  scud: { name: 'Scud Volley', desc: '4 heavy, inaccurate rockets', icon: 'howitzer' },
+};
+export const TREE: Record<string, [NodeId, 1 | 2 | 3][]> = {
+  aegis: [['vetTanks', 1], ['repair', 1], ['scan', 1], ['flare', 1], ['precision', 2], ['drone', 2], ['paradrop', 2], ['fuelair', 3], ['strafe', 3]],
+  dominion: [['vetRifles', 1], ['frenzy', 1], ['smoke', 1], ['flare', 1], ['barrage', 2], ['conscript', 2], ['carpet', 3]],
+  militia: [['reveal', 1], ['hardened', 1], ['bounty', 1], ['flare', 1], ['ambush', 2], ['promote', 2], ['storm', 3], ['scud', 3]],
+};
 export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic';
 export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'], chinook: ['deploy'] };
 const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc', 'ironside', 'hunter', 'vbied'];
@@ -60,7 +92,7 @@ export interface BuildingDef { w: number; d: number; floors: number; blockHp: nu
 export interface AiDef {
   think: number; attackRatio: number; minStrike: number; garrison: boolean; powers: boolean;
   coordinates: boolean; markers: boolean; counterBuild: boolean; retreat: boolean; heightPlay: boolean;
-  captureSquads: number; reserve: number; sloppy: number; push: number; income: number; build: number;
+  captureSquads: number; sloppy: number; push: number; income: number; build: number;
 }
 
 export const DEFAULT_BALANCE = {
@@ -157,17 +189,29 @@ export const DEFAULT_BALANCE = {
   points: {
     rig: { income: 5, radius: 9, captureTime: 20, bonus: 300 },
     supply: { income: 0, radius: 8, captureTime: 1e9, bonus: 0 },
-    plant: { income: 4, radius: 9, captureTime: 12, bonus: 150 },
-  } as Record<PointKind, { income: number; radius: number; captureTime: number; bonus: number }>,
+    plant: { income: 0, radius: 9, captureTime: 12, bonus: 150, speed: 0.15 },
+  } as Record<PointKind, { income: number; radius: number; captureTime: number; bonus: number; speed?: number }>,
   powers: {
-    barrage: { cost: 500, cooldown: 70, shells: 14, duration: 9, radius: 16, dmg: 90, splash: 6, delay: 3.5 },
-    carpet: { cost: 550, cooldown: 100, length: 90, bombs: 22, speed: 38, dmg: 160, splash: 8, delay: 4 },
-    repair: { cost: 400, cooldown: 90, radius: 18, heal: 0.5 },
-    frenzy: { cost: 350, cooldown: 75, radius: 20, duration: 15, rof: 0.3 },
-    reveal: { cost: 300, cooldown: 60, radius: 32, duration: 20 },
-    storm: { cost: 400, cooldown: 90, radius: 30, duration: 25, vision: 0.4, range: 0.6 },
-    flare: { cost: 100, cooldown: 35, radius: 34, duration: 22 },
+    barrage: { worth: 500, cooldown: 140, shells: 14, duration: 9, radius: 16, dmg: 90, splash: 6, delay: 3.5 },
+    carpet: { worth: 550, cooldown: 240, length: 90, bombs: 22, speed: 38, dmg: 160, splash: 8, delay: 4 },
+    repair: { worth: 400, cooldown: 90, radius: 18, heal: 0.5 },
+    frenzy: { worth: 350, cooldown: 75, radius: 20, duration: 15, rof: 0.3 },
+    reveal: { worth: 300, cooldown: 60, radius: 32, duration: 20 },
+    storm: { worth: 400, cooldown: 240, radius: 30, duration: 25, vision: 0.4, range: 0.6 },
+    flare: { worth: 100, cooldown: 35, radius: 34, duration: 22 },
+    scan: { worth: 300, cooldown: 60, radius: 40, duration: 8 },
+    smoke: { worth: 300, cooldown: 75, radius: 16, duration: 20, see: 6 },
+    drone: { worth: 400, cooldown: 150, radius: 24, duration: 60 },
+    paradrop: { worth: 600, cooldown: 150, delay: 3 },
+    precision: { worth: 600, cooldown: 150, missiles: 3, radius: 3, dmg: 420, splash: 4, delay: 3 },
+    fuelair: { worth: 900, cooldown: 270, radius: 14, dmg: 900, delay: 4 },
+    strafe: { worth: 550, cooldown: 240, length: 60, bombs: 14, speed: 45, dmg: 130, splash: 4, delay: 3 },
+    conscript: { worth: 400, cooldown: 150, morale: 10 },
+    ambush: { worth: 500, cooldown: 90 },
+    promote: { worth: 500, cooldown: 150, radius: 20, cap: 2 },
+    scud: { worth: 700, cooldown: 270, rockets: 4, radius: 14, dmg: 320, splash: 9, delay: 4 },
   },
+  general: { ranks: [0, 3000, 8000, 16000, 28000], picks: [1, 1, 1, 1, 2], tiers: [1, 3, 5], loss: 0.25, point: 1, bounty: 0.1, hardened: 1.5 },
   fx: {
     requisition: { period: 60, base: 400, penalty: 0.25 },
     recovery: { window: 45, time: 5, cost: 0.3, hp: 0.5 },
@@ -184,9 +228,9 @@ export const DEFAULT_BALANCE = {
     cache: { radius: 14, heal: 0.02, ambush: 3, trigger: 18 },
   },
   ai: {
-    easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, reserve: 0, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45 },
-    medium: { think: 2, attackRatio: 1.6, minStrike: 12, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, reserve: 60, sloppy: 0.12, push: 420, income: 0.9, build: 1.1 },
-    hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, reserve: 100, sloppy: 0, push: 300, income: 1, build: 1 },
+    easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45 },
+    medium: { think: 2, attackRatio: 1.6, minStrike: 12, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.12, push: 420, income: 0.9, build: 1.1 },
+    hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, sloppy: 0, push: 300, income: 1, build: 1 },
   } as Record<Difficulty, AiDef>,
 };
 

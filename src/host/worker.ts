@@ -59,7 +59,7 @@ function begin(nw: World, fresh: boolean) {
 
 function playerInfo(world: World) {
   const pop = new Map<number, number>(); for (const u of world.units) pop.set(u.owner, (pop.get(u.owner) ?? 0) + 1);
-  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0, tally: p.tally, reqT: p.reqT, reqLost: p.reqLost, morale: p.morale, surgeT: p.surgeT, scrap: p.scrap }));
+  return world.players.map((p) => ({ id: p.id, team: p.team, name: p.name, human: p.human, color: p.color, money: p.money, income: p.income, defeated: p.defeated, cdB: p.cd.barrage, cdC: p.cd.carpet, cd: { ...p.cd }, ups: [...p.upgrades], heroCd: p.heroCd, heroLost: p.heroLost, kills: p.kills, lost: p.lost, spent: p.spent, made: p.made, earned: Math.round(p.earned), pop: pop.get(p.id) ?? 0, tally: p.tally, reqT: p.reqT, reqLost: p.reqLost, morale: p.morale, surgeT: p.surgeT, scrap: p.scrap, cp: p.cp, gen: p.gen, picks: [...p.picks] }));
 }
 
 function snapshot(world: World): Snap {
@@ -151,6 +151,7 @@ function handle(c: Cmd) {
     case 'dequeue': w.dequeue(c.pid, c.bid, c.index); break;
     case 'queue': w.queueUnit(c.pid, c.kind, c.bid); break;
     case 'power': w.usePower(c.pid, c.kind, c.x, c.z, c.x2, c.z2); break;
+    case 'pick': w.pick(c.pid, c.id); break;
     case 'research': w.research(c.pid, c.id, c.bid); break;
     case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
     case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;

@@ -1,6 +1,7 @@
 import { DEFENSES, HERO, UNIT_REQUIRES, canBuildWith, isAir, isHero, isInf, isLabor, type AiDef, type BuildingType, type Difficulty, type UnitKind } from '../sim/config';
 import { buildRequires, incomeBuilding, localBuilding, localUnit, unitAllowed } from '../sim/factions';
 import { carryCap, firePort } from '../sim/world/transport';
+import { pickLock, treeOf } from '../sim/world/general';
 import { BOLT, boltCost, boltable, habit, recoverCost, recoverable, type BoltKind } from '../sim/habits';
 import { checkPlacement, inSight } from '../sim/placement';
 import type { Building, CapturePoint, Unit } from '../sim/entities';
@@ -156,7 +157,7 @@ export class AIPlayer implements Ticker {
     this.scoutAt = w.time + 90;
     if (Object.keys(this.seen).length >= 6) return;
     const f = this.enemyBases().sort((a, b) => dist({ x: a.baseX, z: a.baseZ }, { x: this.me.baseX, z: this.me.baseZ }) - dist({ x: b.baseX, z: b.baseZ }, { x: this.me.baseX, z: this.me.baseZ }))[0]; if (!f) return;
-    if (w.canPower(this.pid, 'reveal') && w.usePower(this.pid, 'reveal', f.baseX, f.baseZ)) return;
+    for (const k of ['reveal', 'drone', 'scan'] as const) if (w.canPower(this.pid, k) && w.usePower(this.pid, k, f.baseX, f.baseZ)) return;
     const u = own.filter((x) => (x.kind === 'jeep' || x.kind === 'squad') && !this.tasks.has(x.id) && !x.garrison).sort((a, b) => (b.kind === 'jeep' ? 1 : 0) - (a.kind === 'jeep' ? 1 : 0))[0];
     if (u) { this.tasks.set(u.id, { type: 'scout', until: w.time + 50 }); w.orderMove([u], f.baseX, f.baseZ, false); }
   }
@@ -217,7 +218,7 @@ export class AIPlayer implements Ticker {
       if (have(bk) < wantB && this.enqueue(bk)) return;
       if (have(tk) < wantT && me.money >= c[tk].cost + 50 && this.enqueue(tk)) return;
     }
-    const reserve = (this.def.powers && me.cd.barrage <= 10 && w.has(this.pid, 'techlab') ? this.def.reserve : 0) + this.reserve;
+    const reserve = this.reserve;
     if (wt.chinook > 0 && !have('chinook') && me.money >= c.chinook.cost + reserve && this.enqueue('chinook')) return;
     const late = LATE.filter((k) => wt[k] > 0).sort((x, y) => wt[y] - wt[x])[0];
     if (late && this.diff !== 'easy') { if (me.money < c[late].cost + reserve) return; if (this.enqueue(late)) return; }
@@ -533,7 +534,7 @@ export class AIPlayer implements Ticker {
       for (const u of S.filter((u) => u.kind === 'heli')) this.go([u], me.baseX, me.baseZ, false);
       this.loadCarriers(S, stage);
       if (!ok) { board.ready.delete(this.pid); return; }
-      if (!board.ready.has(this.pid)) { board.ready.set(this.pid, w.time); if (def.powers && w.canPower(this.pid, 'reveal')) w.usePower(this.pid, 'reveal', target.x, target.z); if (def.powers && w.canPower(this.pid, 'storm')) w.usePower(this.pid, 'storm', target.x, target.z); }
+      if (!board.ready.has(this.pid)) { board.ready.set(this.pid, w.time); if (def.powers) for (const k of ['reveal', 'scan', 'storm', 'smoke'] as const) if (w.canPower(this.pid, k)) w.usePower(this.pid, k, target.x, target.z); }
       if (def.coordinates) {
         const mates = w.players.filter((p) => p.team === me.team && p.id !== this.pid && !p.defeated && !p.human && this.board.ready !== undefined);
         const waiting = mates.some((p) => !board.ready.has(p.id));
@@ -625,17 +626,19 @@ export class AIPlayer implements Ticker {
 
   private powers(enemies: Unit[], own: Unit[]) {
     const w = this.w, me = this.me, P = w.cfg.powers, field = own.filter((u) => !u.garrison);
+    for (const [id] of [...treeOf(me.faction)].sort((a, b) => b[1] - a[1])) if (!pickLock(w, this.pid, id)) w.pick(this.pid, id);
     const around = (x: number, z: number, r: number, f: (u: Unit) => number) => { let v = 0; for (const u of field) if (Math.hypot(u.x - x, u.z - z) <= r) v += f(u); return v; };
     if (w.canPower(this.pid, 'repair')) {
       let best = 0, at: Unit | null = null;
       for (const u of field) if (u.hp < u.maxHp * 0.8 && !enemies.some((e) => dist(e, u) < 35)) { const v = around(u.x, u.z, P.repair.radius * 0.9, (o) => w.unitCost(this.pid, o.kind) * Math.min(P.repair.heal, 1 - o.hp / o.maxHp)); if (v > best) { best = v; at = u; } }
-      if (at && best >= P.repair.cost * 1.2) w.usePower(this.pid, 'repair', at.x, at.z);
+      if (at && best >= P.repair.worth * 1.2) w.usePower(this.pid, 'repair', at.x, at.z);
     }
     if (!enemies.length) return;
-    if (w.canPower(this.pid, 'frenzy')) {
+    if (w.canPower(this.pid, 'conscript') && enemies.some((e) => Math.hypot(e.x - me.baseX, e.z - me.baseZ) < 60)) w.usePower(this.pid, 'conscript', me.baseX, me.baseZ);
+    for (const k of ['frenzy', 'promote'] as const) if (w.canPower(this.pid, k)) {
       let best = 0, at: Unit | null = null;
-      for (const u of field) { const n = around(u.x, u.z, P.frenzy.radius * 0.8, () => 1); if (n < 6) continue; let v = 0; for (const e of enemies) if (dist(e, u) < 45) v += w.cfg.units[e.kind].cost; if (v * n > best) { best = v * n; at = u; } }
-      if (at && best >= (this.diff === 'hard' ? 800 : 1200) * 6) w.usePower(this.pid, 'frenzy', at.x, at.z);
+      for (const u of field) { const n = around(u.x, u.z, P[k].radius * 0.8, () => 1); if (n < 6) continue; let v = 0; for (const e of enemies) if (dist(e, u) < 45) v += w.cfg.units[e.kind].cost; if (v * n > best) { best = v * n; at = u; } }
+      if (at && best >= (this.diff === 'hard' ? 800 : 1200) * 6) w.usePower(this.pid, k, at.x, at.z);
     }
     const friends = w.units.filter((u) => u.team === me.team && u.alive && !u.garrison);
     const value = (x: number, z: number, r: number) => {
@@ -646,26 +649,26 @@ export class AIPlayer implements Ticker {
     };
     const safe = (x: number, z: number, r: number) => !friends.some((f) => Math.hypot(f.x - x, f.z - z) < r + 5);
     const hard = this.diff === 'hard';
-    if (me.cd.barrage <= 0 && me.money >= P.barrage.cost) {
+    for (const [k, r] of [['barrage', P.barrage.radius], ['precision', P.precision.splash * 2], ['scud', P.scud.radius], ['fuelair', P.fuelair.radius]] as const) if (w.canPower(this.pid, k)) {
       let best = 0, bx = 0, bz = 0;
-      for (const e of enemies) { const v = value(e.x, e.z, P.barrage.radius * 0.8); if (v > best && safe(e.x, e.z, P.barrage.radius)) { best = v; bx = e.x; bz = e.z; } }
-      if (best >= P.barrage.cost * (hard ? 1.5 : 1.9)) w.usePower(this.pid, 'barrage', bx, bz);
+      for (const e of enemies) { const v = value(e.x, e.z, r * 0.8); if (v > best && safe(e.x, e.z, r)) { best = v; bx = e.x; bz = e.z; } }
+      if (best >= P[k].worth * (hard ? 1.5 : 1.9)) w.usePower(this.pid, k, bx, bz);
     }
     if (w.canPower(this.pid, 'storm')) {
       let best = 0, bx = 0, bz = 0;
       for (const e of enemies) { const v = value(e.x, e.z, P.storm.radius * 0.8); if (v > best) { best = v; bx = e.x; bz = e.z; } }
-      if (best >= P.storm.cost * (hard ? 3 : 4)) w.usePower(this.pid, 'storm', bx, bz);
+      if (best >= P.storm.worth * (hard ? 3 : 4)) w.usePower(this.pid, 'storm', bx, bz);
     }
-    if (me.cd.carpet <= 0 && me.money >= P.carpet.cost + 100 && this.target) {
-      let best = 0, bx = 0, bz = 0, dx = 0, dz = 0;
+    for (const k of ['carpet', 'strafe'] as const) if (w.canPower(this.pid, k) && this.target) {
+      const L = P[k].length; let best = 0, bx = 0, bz = 0, dx = 0, dz = 0;
       for (const e of enemies) {
         let ax = e.x - me.baseX, az = e.z - me.baseZ; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l;
-        const sx = e.x - ax * P.carpet.length / 2, sz = e.z - az * P.carpet.length / 2;
+        const sx = e.x - ax * L / 2, sz = e.z - az * L / 2;
         let v = 0, ok = true;
-        for (let s = 0; s <= P.carpet.length; s += 10) { const x = sx + ax * s, z = sz + az * s; v += value(x, z, 10) * 1.0; if (!safe(x, z, 8)) { ok = false; break; } }
-        if (ok && v > best) { best = v; bx = sx; bz = sz; dx = sx + ax * P.carpet.length; dz = sz + az * P.carpet.length; }
+        for (let s = 0; s <= L; s += 10) { const x = sx + ax * s, z = sz + az * s; v += value(x, z, 10); if (!safe(x, z, 8)) { ok = false; break; } }
+        if (ok && v > best) { best = v; bx = sx; bz = sz; dx = sx + ax * L; dz = sz + az * L; }
       }
-      if (best >= P.carpet.cost * (hard ? 1.6 : 2.1)) w.usePower(this.pid, 'carpet', bx, bz, dx, dz);
+      if (best >= P[k].worth * (hard ? 1.6 : 2.1)) w.usePower(this.pid, k, bx, bz, dx, dz);
     }
   }
 }

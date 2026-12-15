@@ -136,7 +136,7 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
     const hit = w.rng.next() < p;
     if (w.emitFx) w.emit({ t: 'tracer', k: src?.kind, x0: x, y0: ay, z0: z, x1: tx + (hit ? 0 : w.rng.range(-2, 2)), y1: ty, z1: tz + (hit ? 0 : w.rng.range(-2, 2)) });
     if (hit) {
-      if (isBuilding(t)) damageBlocks(w, t, tx, ty, tz, 1, d.dmg * mult.bld);
+      if (isBuilding(t)) damageBlocks(w, t, tx, ty, tz, 1, d.dmg * mult.bld, owner);
       else w.damageUnit(t, d.dmg * mult[t.armor], owner, src);
     }
     return;
@@ -222,7 +222,7 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;
     if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team)) continue;
     if (Math.hypot(bx, bz) > splash + b.radius + 2) continue;
-    damageBlocks(w, b, x, y, z, splash, dmg * mult.bld);
+    damageBlocks(w, b, x, y, z, splash, dmg * mult.bld, owner);
   }
   if (w.emitFx) w.emit({ t: 'expl', x, y: Math.max(y, g), z, r: splash, w: weapon });
 }

@@ -2,6 +2,7 @@ import { B } from './config';
 import { Building } from './entities';
 import { CELL } from './nav';
 import type { World } from './world';
+import { onBuildingDestroyed } from './world/general';
 
 const colorOf: Record<string, number> = { hq: 0x8a8f95, barracks: 0x7d8a6a, factory: 0x8d8478, helipad: 0x9a9a9a, house: 0xb59a7e, hall: 0xa8a090 };
 
@@ -116,7 +117,7 @@ export function settle(w: World, b: Building) {
   }
 }
 
-export function damageBlocks(w: World, b: Building, x: number, y: number, z: number, r: number, dmg: number) {
+export function damageBlocks(w: World, b: Building, x: number, y: number, z: number, r: number, dmg: number, by = -1) {
   if (b.dead) return;
   dmg *= w.cfg.combat.buildingDamageScale;
   const reach = r + 1.4; let hit = false;
@@ -128,7 +129,7 @@ export function damageBlocks(w: World, b: Building, x: number, y: number, z: num
     if (b.hp[idx] <= 0) killBlock(w, b, idx);
   }
   if (!hit) return;
-  b.lastHit = w.time;
+  b.lastHit = w.time; if (by >= 0) b.lastBy = by;
   settle(w, b);
   if (b.frac < w.cfg.combat.collapseFraction && b.collapseT < 0) b.collapseT = 0;
 }
@@ -164,6 +165,7 @@ function finalize(w: World, b: Building) {
   for (let idx = 0; idx < b.total; idx++) if (b.alive[idx]) killBlock(w, b, idx, true);
   b.collapsed = true; b.dirty = true;
   if (b.owner >= 0) w.players[b.owner].tally.bldLost++;
+  onBuildingDestroyed(w, b);
   w.onBuildingLost(b);
   for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) refreshColumn(w, b, i, j);
   w.terrain.raise(b.cx, b.cz, Math.max(b.w, b.d) * B * 0.55, 0.55);

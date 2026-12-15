@@ -1,6 +1,6 @@
 import { UNIT_NAMES } from '../../sim/names';
-import { BUILDABLE, BUILD_GROUPS, canBuildWith, isHero, isLabor, POWERS, POWER_FACTION, UNIT_REQUIRES, upgradeHost, upgradeLock, type BuildingType, type PowerKind, type UnitKind } from '../../sim/config';
-import { powerRequires, unitAllowed } from '../../sim/factions';
+import { BUILDABLE, BUILD_GROUPS, canBuildWith, isHero, isLabor, UNIT_REQUIRES, upgradeHost, upgradeLock, type BuildingType, type UnitKind } from '../../sim/config';
+import { unitAllowed } from '../../sim/factions';
 import { seats } from '../input/rules';
 import { classic, costMult, factionOf, nameOf, paletteFor, unitDef, unitPrice, type Ctx } from '../ctx';
 import { KEYS, keyFor } from '../keys';
@@ -49,11 +49,7 @@ export class CommandCard {
     for (const [k, name] of BOLTS) this.btn(k, name, '', k, () => ctx.client.send({ c: 'bolt', pid: ctx.me, ids: this.boltTargets(k), k }));
     this.btn('unpack', 'Unpack', '', 'pack', () => this.startUnpack()); this.sep();
     this.cur = 'power'; this.host = document.createElement('div'); this.host.className = 'bgrid'; prod.appendChild(this.host); this.reg(this.host);
-    this.btn('barrage', 'Barrage', 'R', 'barrage', () => (ctx.mode = 'barrage'), true); this.btn('carpet', 'Carpet Bomb', 'T', 'carpet', () => (ctx.mode = 'carpet'), true);
     this.btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); this.btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
-    for (const [id, name, icon] of [['repair', 'Emergency Repair', 'repair'], ['frenzy', 'Battle Cry', 'frenzy'], ['reveal', 'Informants', 'reveal']] as const) this.btn(id, name, '⇧F', icon, () => (ctx.mode = id), true);
-    this.btn('storm', 'Sandstorm', '⇧G', 'storm', () => (ctx.mode = 'storm'), true);
-    this.btn('flare', 'Illum. Flare', '⇧L', 'reveal', () => (ctx.mode = 'flare'), true);
   }
 
   private reg(el: HTMLElement) { const l = this.grp.get(this.cur) ?? []; l.push(el); this.grp.set(this.cur, l); }
@@ -135,9 +131,5 @@ export class CommandCard {
     db.classList.toggle('active', hz.some((u) => u.deploy > 0)); setTextIfChanged(db.querySelector('.n .ln') as HTMLElement, dl2); setTextIfChanged(db.querySelector('.n .sn') as HTMLElement, dl2);
     for (const [k, , bit] of BOLTS) { const b = this.btns.get(k)!, cost = c.cfg.fx.bolts[k]; setStyleIfChanged(b, 'display', bolters.length ? '' : 'none'); setTextIfChanged(b.querySelector('.c') as HTMLElement, `${cost} ⚙`); const need = bolters.filter((u) => !(u.flags & bit)).length; setTextIfChanged(b.querySelector('.q') as HTMLElement, need ? '' : '✔'); b.disabled = !need || me.scrap < cost; }
     setStyleIfChanged(this.btns.get('unpack')!, 'display', convoys.length ? '' : 'none');
-    const powerOn = (id: PowerKind) => { const f = POWER_FACTION[id]; return (!f || f === fac?.id) && (id !== 'storm' || skirm); };
-    for (const id of POWERS) setStyleIfChanged(this.btns.get(id)!, 'display', powerOn(id) ? '' : 'none');
-    const pws = POWERS.map((id) => [id, me.cd?.[id] ?? 0, c.cfg.powers[id].cooldown, Math.round(c.cfg.powers[id].cost * (em?.powerCost ?? 1))] as const);
-    for (const [id, cd, tot, cost] of pws) { const b = this.btns.get(id)!, req = powerRequires(fac?.id ?? 'aegis', id, !skirm), lock = !mineB.some((x) => x.type === req && x.construct >= 1); b.classList.toggle('locked', lock); b.dataset.lock = lock ? `Requires ${nameOf(c, req)}` : ''; setTextIfChanged(b.querySelector('.c') as HTMLElement, cd > 0 ? `${Math.ceil(cd)}s` : `$${cost}`); setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${(cd / tot) * 100}%`); b.classList.toggle('active', c.mode === id); b.disabled = cd > 0 || me.money < cost || lock; }
   }
 }

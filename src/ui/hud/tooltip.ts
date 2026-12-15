@@ -1,14 +1,6 @@
-import { BUILDABLE, type UnitKind } from '../../sim/config';
-import { costMult, nameOf, unitDef, type Ctx } from '../ctx';
+import { BUILDABLE, NODES, TREE, type NodeId, type PowerKind, type UnitKind } from '../../sim/config';
+import { costMult, factionOf, nameOf, unitDef, type Ctx } from '../ctx';
 import { BOLTS } from './rules';
-
-const POWER_TIP: Record<string, (p: Record<string, number>) => string> = {
-  repair: (p) => `<b>Emergency Repair</b> · $${p.cost}<br>Restores ${p.heal * 100}% HP to your units and structures in the area<br><i>${p.cooldown}s cooldown</i>`,
-  frenzy: (p) => `<b>Battle Cry</b> · $${p.cost}<br>Your units in the area fire ${p.rof * 100}% faster for ${p.duration}s<br><i>${p.cooldown}s cooldown</i>`,
-  reveal: (p) => `<b>Informants</b> · $${p.cost}<br>Reveals any area for ${p.duration}s<br><i>${p.cooldown}s cooldown</i>`,
-  storm: (p) => `<b>Sandstorm</b> · $${p.cost}<br>Dust for ${p.duration}s: enemies inside see ${Math.round((1 - p.vision) * 100)}% less and shoot ${Math.round((1 - p.range) * 100)}% shorter<br><i>${p.cooldown}s cooldown</i>`,
-  flare: (p) => `<b>Illumination Flare</b> · $${p.cost}<br>Lights up a ${p.radius}m zone for ${p.duration}s, revealing fog and restoring full daylight vision at night<br><i>${p.cooldown}s cooldown</i>`,
-};
 
 export class Tooltip {
   constructor(private ctx: Ctx, private el: HTMLElement, private root: HTMLElement) {}
@@ -24,9 +16,7 @@ export class Tooltip {
       convoy: 'A packed-up building on wheels · select it and press Unpack to set it up anywhere' };
     if (u) h = `<b>${nameOf(c, id)}</b> · $${Math.round(u.cost)}<br><span class="role">${role[id] ?? ''}</span><br>${Math.round(u.hp)} HP · range ${Math.round(u.range)} · ${Math.round(u.buildTime)}s<br><i>Built at ${u.producedBy.map((p) => nameOf(c, p)).join(' / ')}</i>`;
     else if (BUILDABLE.includes(id as 'barracks')) h = `<b>${nameOf(c, id)}</b> · $${Math.round(bd.cost * (em?.buildCost ?? 1))}${bd.income ? ` · +$${bd.income}/s` : ''}${role[id] ? `<br><span class="role">${role[id]}</span>` : ''}<br>${Math.round(bd.buildTime * (em?.buildTime ?? 1))}s with one builder · more builders = faster<br><i>Place anywhere · your builder drives over and builds it</i>`;
-    else if (id === 'barrage') h = `<b>Artillery Barrage</b> · $${cfg.powers.barrage.cost}<br>${cfg.powers.barrage.shells} shells over ${cfg.powers.barrage.duration}s<br><i>Devastating vs infantry · ${cfg.powers.barrage.cooldown}s cooldown</i>`;
-    else if (id === 'carpet') h = `<b>Carpet Bombing</b> · $${cfg.powers.carpet.cost}<br>Bomber run, ${cfg.powers.carpet.bombs} bombs<br><i>Drag to set direction · ${cfg.powers.carpet.cooldown}s cooldown</i>`;
-    else if (POWER_TIP[id]) h = POWER_TIP[id](cfg.powers[id as 'repair'] as unknown as Record<string, number>);
+    else if (NODES[id as NodeId]) { const n = NODES[id as NodeId], P = cfg.powers[id as PowerKind], tier = TREE[factionOf(c)?.id ?? '']?.find(([k]) => k === id)?.[1]; h = `<b>${n.name}</b>${n.passive ? ' · passive' : ''}<br>${n.desc}<br><i>${tier ? `Tier ${tier} · needs General rank ${cfg.general.tiers[tier - 1]}` : 'Always available'}${P ? ` · ${P.cooldown}s cooldown` : ''}</i>`; }
     else if (id.startsWith('up:')) { const u = cfg.upgrades[id.slice(3)]; h = `<b>${u.name}</b> · $${u.cost} · ${u.time}s<br>${u.desc}<br><i>Researched at ${nameOf(c, u.building)} · right-click cancels</i>`; }
     else if (BOLTS.some((b) => b[0] === id)) { const X = cfg.fx.bolts; h = `<b>${BOLTS.find((b) => b[0] === id)![1]}</b> · ${X[id as 'armor']} scrap<br>${id === 'armor' ? `+${X.armorHp * 100}% HP` : id === 'rockets' ? `+${X.rocketsDmg * 100}% damage` : `+${X.turboSpeed * 100}% speed`} for one selected vehicle<br><i>Infantry scavenge scrap from wrecks and rubble</i>`; }
     else if (id === 'unpack') h = `<b>Unpack</b><br>Place the packed building; the convoy drives there and sets it up in ${cfg.fx.pack.unpack}s`;

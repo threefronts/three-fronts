@@ -15,7 +15,7 @@ function spot(w: World) {
 function scenario(seed: number, kind: 'barrage' | 'carpet', layout: 'cluster' | 'spread' | 'line', unit: UnitKind, n: number) {
   const cfg = cloneBalance();
   const w = new World([{ name: 'A', human: false, team: 0 }, { name: 'B', human: false, team: 1 }], seed, cfg);
-  w.emitFx = false; w.players[0].money = 5000;
+  w.emitFx = false; w.players[0].picks.push(kind);
   const s = spot(w);
   const T: Unit[] = [];
   for (let i = 0; i < n; i++) {
@@ -30,7 +30,7 @@ function scenario(seed: number, kind: 'barrage' | 'carpet', layout: 'cluster' | 
   w.stop(T);
   const ok = kind === 'barrage' ? w.usePower(0, 'barrage', s.x, s.z) : w.usePower(0, 'carpet', s.x - 5, s.z, s.x + 85, s.z);
   if (!ok) throw new Error('power not used');
-  const cost = cfg.powers[kind].cost;
+  const cost = cfg.powers[kind].worth;
   for (let i = 0; i < 30 * 25; i++) w.step(1 / 30);
   const hpLeft = T.reduce((a, u) => a + Math.max(0, u.hp), 0);
   const value = T.reduce((a, u) => a + cfg.units[unit].cost * (1 - Math.max(0, u.hp) / u.maxHp), 0);

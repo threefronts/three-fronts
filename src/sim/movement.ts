@@ -1,5 +1,5 @@
 import { Building, Unit } from './entities';
-import { isAir, isInf } from './config';
+import { hasTurret, isAir, isInf } from './config';
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
@@ -95,7 +95,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
           else {
             const aim = Math.atan2(o.z - u.z, o.x - u.x);
             let aligned = true;
-            if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') {
+            if (hasTurret(u.kind)) {
               const diff = angDiff(u.turret, aim), m = d.turn * 1.6 * dt;
               u.turret += clamp(diff, -m, m); aligned = Math.abs(angDiff(u.turret, aim)) < 0.14;
             } else { u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt); u.turret = u.heading; aligned = Math.abs(angDiff(u.heading, aim)) < 0.18; }
@@ -156,7 +156,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
     const dist = targetDist(u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
     const aim = Math.atan2(tz - u.z, tx - u.x);
     let aligned = true;
-    if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') {
+    if (hasTurret(u.kind)) {
       const diff = angDiff(u.turret, aim), m = d.turn * 1.6 * dt;
       u.turret += clamp(diff, -m, m); aligned = Math.abs(angDiff(u.turret, aim)) < 0.12;
     } else if (!u.garrison && (!moving || chasing === false)) {
@@ -164,7 +164,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       u.turret = u.heading;
     }
     if (inRange && aligned && u.cd <= 0 && spotted(w, u.team, t) && (!moving || u.kind !== 'howitzer') && !deploying(w, u)) fire(w, u, t);
-  } else if (u.kind === 'tank' || u.kind === 'howitzer' || u.kind === 'apc') u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
+  } else if (hasTurret(u.kind)) u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
   else u.turret = u.heading;
 
   if (!dest || u.garrison || u.deployT >= 0) {

@@ -93,12 +93,12 @@ describe('maps & construction', () => {
     for (let i = 0; i < 30 * 120; i++) w.step(1 / 30);
     expect(w.points.reduce((a, x) => a + x.stock, 0)).toBeLessThan(tot0); expect(p.money).toBeGreaterThan(1100 - 300 - 200 + 40);
   });
-  it('artillery is locked behind a Tech Lab; buildings can be sold, including the HQ', () => {
+  it('artillery and precision strikes are locked behind a Tech Lab; buildings can be sold, including the HQ', () => {
     const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0)!;
-    p.money = 5000; expect(w.usePower(0, 'barrage', 100, 100)).toBe(false);
+    p.picks.push('precision'); expect(w.usePower(0, 'precision', 100, 100)).toBe(false);
     w.addBuilding('factory', 0, 0, hq.cx + 20, hq.cz).construct = 1; expect(w.queueUnit(0, 'howitzer')).toBe(false);
     w.addBuilding('techlab', 0, 0, hq.cx, hq.cz + 20).construct = 1;
-    expect(w.queueUnit(0, 'howitzer')).toBe(true); expect(w.usePower(0, 'barrage', 100, 100)).toBe(true);
+    expect(w.queueUnit(0, 'howitzer')).toBe(true); expect(w.usePower(0, 'precision', 100, 100)).toBe(true);
     const m = p.money; expect(w.sellBuilding(0, hq.id)).toBe(true); expect(p.money).toBeGreaterThan(m + 300);
     for (let i = 0; i < 30 * 20; i++) w.step(1 / 30);
     expect(w.players[0].defeated).toBe(true);
@@ -288,7 +288,7 @@ describe('abilities', () => {
   });
   it('faction powers: repair heals, battle cry buffs, informants reveal', () => {
     const w = new World([{ name: 'a', human: true, team: 0, faction: 'aegis' }, { name: 'b', human: false, team: 1, faction: 'militia' }, { name: 'c', human: false, team: 2, faction: 'dominion' }], 3); w.emitFx = false;
-    for (const p of w.players) p.money = 1e5;
+    w.players[0].picks.push('repair'); w.players[1].picks.push('reveal'); w.players[2].picks.push('frenzy');
     const t = w.spawnUnit('tank', 0, 120, 120); t.hp = 10;
     expect(w.usePower(0, 'repair', 120, 120)).toBe(false);
     w.addBuilding('factory', 0, 0, w.players[0].baseX + 22, w.players[0].baseZ);
@@ -470,7 +470,7 @@ describe('night-ops illumination flare', () => {
     // At night (visionMult = 0.5), tank vision (45) is halved to 22.5, so a tile 36m away is hidden
     expect(w.visible(0, 128 + 36, 128)).toBe(false);
 
-    w.players[0].money = 500;
+    w.players[0].picks.push('flare');
     expect(w.usePower(0, 'flare', 128, 128)).toBe(true);
     w.stepVision(1);
     // Inside flare zone, unit gets full daylight vision (45m) so 36m away is now visible

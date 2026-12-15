@@ -1,4 +1,4 @@
-import { HERO, isHero, type UnitKind } from '../../sim/config';
+import { HERO, canBuildWith, type UnitKind } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import { factionOf, nameOf, unitPrice } from '../ctx';
 import { unitAllowed } from '../../sim/factions';
@@ -34,7 +34,8 @@ export class Hotkeys {
     if (k === 'backspace') { e.preventDefault(); this.camera.jumpAlert(); return; }
     if (k === '.') { this.selection.nextIdleArmy(); return; }
     if (e.shiftKey) { this.shifted(k); return; }
-    const bt = buildFor(c, k); if (bt) c.startBuild(bt);
+    if (this.contextKey(k)) return;
+    if (gn !== undefined && !e.metaKey) { this.selection.recallGroup(+gn); return; }
     if (k === 'a') c.mode = 'attackMove'; if (k === 'r') c.mode = 'barrage'; if (k === 't') c.mode = 'carpet'; if (k === 'z') c.mode = 'markA'; if (k === 'x') c.mode = 'markD';
     if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
     if (k === 'j' && c.sel.size) { c.client.send({ c: 'hold', ids: [...c.sel] }); this.fb.flash('Hold Position'); }
@@ -45,8 +46,17 @@ export class Hotkeys {
     if (k === ' ' || k === 'h') { e.preventDefault(); this.camera.centerBase(); }
     if (k === 'i') this.selection.nextIdle();
     if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
-    const fid = factionOf(c)?.id ?? '';
-    for (const kind of Object.keys(KEYS) as UnitKind[]) if (k === KEYS[kind] && unitAllowed(fid, kind)) this.train(kind);
+  }
+
+  private contextKey(k: string) {
+    const c = this.ctx, bid = trainTarget(c), fid = factionOf(c)?.id ?? '';
+    if (bid !== undefined) {
+      const bt = c.client.bById.get(bid)!.type, kind = (Object.keys(KEYS) as UnitKind[]).find((x) => KEYS[x] === k && unitAllowed(fid, x) && c.cfg.units[x].producedBy.includes(bt as 'hq'));
+      if (kind) { this.train(kind); return true; }
+    }
+    if (!mineOf(c).some((u) => u.owner === c.me && canBuildWith(u.kind))) return false;
+    const bt = buildFor(c, k); if (bt) c.startBuild(bt);
+    return !!bt;
   }
 
   private shifted(k: string) {
@@ -54,10 +64,9 @@ export class Hotkeys {
     if (k === 'a') { this.selection.selectArmy(); return; }
     if (k === 'g' && hasHabit(c, 'militia')) { c.mode = 'storm'; return; }
     if (k === 'l') { c.mode = 'flare'; return; }
+    if (k === 'p') { document.getElementById('gtree')?.classList.toggle('on'); return; }
     if (k === 'f') { const fid = factionOf(c)?.id; c.mode = fid === 'dominion' ? 'frenzy' : fid === 'militia' ? 'reveal' : 'repair'; return; }
     if (k === 'h') { const hk = HERO[factionOf(c)?.id ?? '']; if (hk) c.client.send({ c: 'queue', pid: c.me, kind: hk }); return; }
-    const sk = (Object.keys(KEYS) as UnitKind[]).find((x) => KEYS[x] === '⇧' + k && !isHero(x));
-    if (sk) c.client.send({ c: 'queue', pid: c.me, kind: sk, bid: trainTarget(c) });
   }
 
   private unload() {

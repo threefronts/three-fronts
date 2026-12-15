@@ -4,7 +4,7 @@ export interface UnitMods { hp?: number; cost?: number; time?: number; speed?: n
 export interface FactionMods {
   units?: Partial<Record<UnitKind | 'all', UnitMods>>;
   buildCost?: number; buildTime?: number; income?: number; startMoney?: number; garrison?: number;
-  powerCost?: number; powerCooldown?: number; buildingHp?: number; truckLoad?: number; repairRate?: number; horde?: number; marketIncome?: number; heal?: number; salvage?: number;
+  powerCooldown?: number; buildingHp?: number; truckLoad?: number; repairRate?: number; horde?: number; marketIncome?: number; heal?: number; salvage?: number;
 }
 export interface Sub { id: string; name: string; desc: string; mods: FactionMods }
 export interface Faction {
@@ -19,7 +19,7 @@ export const FACTIONS: Faction[] = [
     mods: { units: { tank: { hp: 1.1 }, heli: { cost: 0.9, hp: 1.1 }, squad: { hp: 1.1, cost: 1.1 }, rpg: { range: 1.1 } } }, subs: [
     { id: 'armor', name: 'Armored Corps', desc: 'Tanks +25% HP and 10% cheaper; infantry 10% dearer.', mods: { units: { tank: { hp: 1.25, cost: 0.9 }, squad: { cost: 1.1 } } } },
     { id: 'air', name: 'Air Cavalry', desc: 'Helicopters 20% cheaper and faster; tanks 10% dearer.', mods: { units: { heli: { cost: 0.8, speed: 1.15 }, tank: { cost: 1.1 } } } },
-    { id: 'strike', name: 'Precision Strike', desc: 'Howitzers +20% range and vision; barrage 20% cheaper, recharges faster.', mods: { units: { howitzer: { range: 1.2, vision: 1.2 } }, powerCost: 0.8, powerCooldown: 0.85 } },
+    { id: 'strike', name: 'Precision Strike', desc: 'Howitzers +20% range and vision; command powers recharge 15% faster.', mods: { units: { howitzer: { range: 1.2, vision: 1.2 } }, powerCooldown: 0.85 } },
   ] },
   { id: 'dominion', name: 'China', short: 'CHN', desc: 'Mass production and heavy artillery. Cheap infantry, big guns, brutal barrages.', habit: 'The collective holds the ground: Morale rises with kills and crowds and unlocks cheaper infantry, faster fire and a production surge; still infantry dig in; builders turn rubble into forts.', defense: 'bunker',
     palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'farm', 'speaker', 'flak', 'emplacement', 'bunker'], stands: { market: 'farm' }, income: 'farm',
@@ -27,7 +27,7 @@ export const FACTIONS: Faction[] = [
     mods: { units: { squad: { cost: 0.85 }, rpg: { cost: 0.9 }, howitzer: { dmg: 1.15 }, tank: { hp: 1.1, speed: 0.9 } } }, subs: [
     { id: 'horde', name: 'People\'s Horde', desc: 'Infantry 15% cheaper; everything trains 20% faster; units 5% frailer.', mods: { units: { squad: { cost: 0.85 }, all: { time: 0.8, hp: 0.95 } } } },
     { id: 'shock', name: 'Shock Armies', desc: 'Tanks +15% damage and +10% speed, but 10% less HP.', mods: { units: { tank: { dmg: 1.15, speed: 1.1, hp: 0.9 } } } },
-    { id: 'rocket', name: 'Rocket Forces', desc: 'Howitzers and carpet bombing 25% cheaper.', mods: { units: { howitzer: { cost: 0.75 } }, powerCost: 0.85 } },
+    { id: 'rocket', name: 'Rocket Forces', desc: 'Howitzers 25% cheaper; command powers recharge 15% faster.', mods: { units: { howitzer: { cost: 0.75 } }, powerCooldown: 0.85 } },
   ] },
   { id: 'militia', name: 'Middle East Coalition', short: 'MEC', desc: 'Fast irregulars. Strong economy, cheap buildings, deadly from cover and ambush.', habit: 'Improvise and move: infantry scavenge Scrap from wrecks and rubble for vehicle bolt-ons; production buildings pack up and relocate; hidden caches heal and spring ambushes; sandstorms blind the enemy.', defense: 'rocketpit',
     palette: ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'dropzone', 'market', 'cache', 'flak', 'emplacement', 'rocketpit', 'tunnel'], income: 'market', requires: { dropzone: ['market'] }, powerRequires: { reveal: 'market' }, swap: { builder: 'worker', truck: 'worker' },
@@ -60,7 +60,7 @@ export const powerRequires = (fid: string, k: PowerKind, classic = false): Build
 
 const mul = (a: number | undefined, b: number | undefined) => (a ?? 1) * (b ?? 1);
 
-const MULS = ['buildCost', 'buildTime', 'income', 'startMoney', 'powerCost', 'powerCooldown', 'buildingHp', 'truckLoad', 'repairRate', 'horde', 'heal', 'salvage'] as const;
+const MULS = ['buildCost', 'buildTime', 'income', 'startMoney', 'powerCooldown', 'buildingHp', 'truckLoad', 'repairRate', 'horde', 'heal', 'salvage'] as const;
 export function mergeMods(...ms: FactionMods[]): Required<Omit<FactionMods, 'units' | 'garrison' | 'marketIncome'>> & { units: Partial<Record<UnitKind | 'all', Required<UnitMods>>>; garrison: number; marketIncome: number } {
   const out: any = { garrison: 0, marketIncome: 0, units: {} };
   for (const k of MULS) out[k] = 1;

@@ -32,7 +32,7 @@ export class Building {
   hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
   garrison: Unit[] = []; queue: { kind: UnitKind; t: number; paid?: number }[] = []; research: { id: string; t: number } | null = null;
   paintT = -99; paintTeam = -1; doneT = -1; selfBuild = false; repeat = false; charges = 0; scrap = 0; forted = false; packed = false; salvT = 0;
-  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; yaw = 0; rally: { x: number; z: number } | null = null;
+  collapseT = -1; collapsed = false; dirty = true; lastHit = -99; lastBy = -1; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; yaw = 0; rally: { x: number; z: number } | null = null;
   constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
     public w: number, public d: number, public floors: number, blockHp: number, public capacity: number, yaw = 0) {
     this.yaw = yaw;
@@ -85,7 +85,7 @@ export interface Player {
   id: number; team: number; name: string; human: boolean; color: number; money: number; income: number;
   baseX: number; baseZ: number; defeated: boolean; cd: Record<PowerKind, number>; upgrades: Set<string>; heroCd: number; heroLost: number;
   spent: number; made: number; earned: number; kills: number; lost: number; kv?: Record<number, number>; tally: Tally; gathered: number; gatherRate: number; slot: number; faction: string; sub: string; eff: Effective; defs: Record<UnitKind, UnitDef>;
-  reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean;
+  reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; uplink: boolean; cp: number; gen: number; picks: string[];
 }
-export const habitDefaults = (period: number) => ({ reqT: period, reqLost: 0, morale: 0, surgeT: 0, scrap: 0, uplink: false });
+export const habitDefaults = (period: number) => ({ reqT: period, reqLost: 0, morale: 0, surgeT: 0, scrap: 0, uplink: false, cp: 0, gen: 1, picks: [] as string[] });
 export const armorOf = (k: UnitKind): Armor => (isInf(k) ? 'inf' : isAir(k) ? 'air' : 'veh');

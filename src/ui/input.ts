@@ -59,7 +59,7 @@ export class Controls {
     p.press(e);
     if (e.button === 1) { p.middle = true; e.preventDefault(); return; }
     refreshHover(c, p.x, p.y);
-    if (e.button === 0 && c.mode === 'carpet' && c.hover.ok) c.carpet = { x: c.hover.x, z: c.hover.z };
+    if (e.button === 0 && (c.mode === 'carpet' || c.mode === 'strafe') && c.hover.ok) c.carpet = { x: c.hover.x, z: c.hover.z };
     if (e.button === 0) this.placement.press();
     if (e.button === 2) { if (c.spectate) return; if (c.mode) { cancelMode(c); return; } this.commands.issue(e.shiftKey, e.ctrlKey || e.metaKey); }
   }

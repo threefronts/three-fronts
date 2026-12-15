@@ -1,6 +1,6 @@
 import { getFaction, mergeMods, paletteOf, unitDefFor, type Effective } from '../sim/factions';
 import type { SimClient, ViewBuilding, ViewPoint, ViewUnit } from '../client/client';
-import { discountedCost, isInf, type Balance, type BuildingType, type UnitKind } from '../sim/config';
+import { discountedCost, isInf, type Balance, type BuildingType, type PowerKind, type UnitKind } from '../sim/config';
 import { moraleCostMult } from '../sim/habits';
 import type { PlaceResult } from '../sim/placement';
 import { BUILD_NAMES, UNIT_NAMES } from '../sim/names';
@@ -10,7 +10,7 @@ import type { Stage } from '../render/stage';
 import type { WorldView } from '../render/worldView';
 import type { Controls } from './input';
 
-export type Mode = null | 'attackMove' | 'guard' | 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare' | 'markA' | 'markD' | 'build';
+export type Mode = null | 'attackMove' | 'guard' | PowerKind | 'markA' | 'markD' | 'build';
 export interface Alert { x: number; z: number; t: number; text: string }
 export interface DebugState { showAI: boolean; showRange: boolean; showPerf: boolean; clickSpawn: boolean; spawnKind: UnitKind; spawnN: number; spawnOwner: number; showHeight: boolean }
 export interface BuildMode { type: BuildingType | null; ghost: PlaceResult | null; yaw: number; dir: number | null; anchor: { x: number; z: number } | null; convoy: number | null }

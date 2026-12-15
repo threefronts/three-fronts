@@ -1,10 +1,13 @@
 import { POWERS, sellValue } from '../config';
+import { addCp } from './general';
 import type { Building, Unit } from '../entities';
 import { farmIncome } from '../habits';
 import type { World } from '../world';
 import { ejectUnit } from './garrison';
 import { cancelResearch } from './research';
 import { unitCost } from './units';
+
+export const gridSpeed = (w: World, pid: number) => w.points.reduce((m, pt) => m + (pt.owner >= 0 && pt.ownerPlayer === pid ? w.cfg.points[pt.kind].speed ?? 0 : 0), 1);
 
 export function sellBuilding(w: World, pid: number, bid: number): boolean {
   const b = w.bById.get(bid), p = w.players[pid];
@@ -23,7 +26,7 @@ export function buildingIncome(w: World, b: Building) {
 
 export function stepEconomy(w: World, dt: number) {
   const er = w.cfg.economy, ps = w.players, incs = ps.map(() => er.hqIncome), rep: Building[] = [];
-  for (const pt of w.points) if (pt.owner >= 0 && ps[pt.ownerPlayer]) incs[pt.ownerPlayer] += w.cfg.points[pt.kind].income;
+  for (const pt of w.points) if (pt.owner >= 0 && ps[pt.ownerPlayer]) { incs[pt.ownerPlayer] += w.cfg.points[pt.kind].income; if (pt.kind !== 'supply') addCp(w, pt.ownerPlayer, w.cfg.general.point * dt); }
   for (const p of ps) p.uplink = false;
   for (const b of w.buildings) {
     if (b.type === 'hq' || b.type === 'helipad' || ((b.type === 'dropzone' || b.type === 'recoverybay') && b.done)) rep.push(b);

@@ -7,7 +7,7 @@ import type { World } from './world';
 
 export const BOLT = { armor: 1, rockets: 2, turbo: 4 } as const;
 export type BoltKind = keyof typeof BOLT;
-export interface Zone { kind: 'storm' | 'flare'; team: number; owner: number; x: number; z: number; r: number; until: number }
+export interface Zone { kind: 'storm' | 'flare' | 'smoke'; team: number; owner: number; x: number; z: number; r: number; until: number }
 
 export const habit = (w: World, pid: number, faction: string) => w.skirmish && w.players[pid]?.faction === faction;
 
@@ -94,7 +94,7 @@ export const surging = (w: World, pid: number) => (w.players[pid]?.surgeT ?? 0) 
 export const moraleCostMult = (cfg: World['cfg'], morale: number, inf: boolean) => (inf && morale >= cfg.fx.morale.cheap ? cfg.fx.morale.cheapCost : 1);
 export const moraleRof = (w: World, pid: number) => ((w.players[pid]?.morale ?? 0) >= w.cfg.fx.morale.fervor ? w.cfg.fx.morale.rof : 0);
 
-const addMorale = (w: World, pid: number, v: number) => { const p = w.players[pid]; p.morale = Math.max(0, Math.min(100, p.morale + v)); };
+export const addMorale = (w: World, pid: number, v: number) => { const p = w.players[pid]; p.morale = Math.max(0, Math.min(100, p.morale + v)); };
 
 export function farmIncome(w: World, b: Building) {
   const F = w.cfg.fx.farm;

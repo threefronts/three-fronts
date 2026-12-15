@@ -362,10 +362,10 @@ export class Fx {
       }
       case 'board': case 'unload': this.puffs(this.smoke, 4, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.3, ev.z, { sp: 2.5, up: 0.3, life: [0.6, 1.2], s0: 0.8, s1: 2, c0: [0.5, 0.44, 0.34, 0.4], c1: [0.5, 0.44, 0.34, 0], flat: true }); break;
       case 'promote': { const y = this.client.terrain.heightAt(ev.x, ev.z) + 2; this.glow.spawn(ev.x, y, ev.z, 0, 2, 0, 0.6, 2.5, 5, [1, 0.85, 0.3, 0.9], [1, 0.6, 0.1, 0]); break; }
-      case 'storm': {
-        const gy = this.client.terrain.heightAt(ev.x, ev.z), R = ev.r ?? 30;
-        this.addRing(ev.x, gy, ev.z, R / 2.4, 0xd6aa60, 1.6, 0.3);
-        this.puffs(this.smoke, 40, ev.x, gy + 1, ev.z, { sp: R * 0.6, up: 2, life: [2.5, 5], s0: 3, s1: 9, c0: [0.7, 0.58, 0.38, 0.55], c1: [0.72, 0.6, 0.4, 0], drag: 0.97, jit: R * 0.8 });
+      case 'storm': case 'smoke': {
+        const gy = this.client.terrain.heightAt(ev.x, ev.z), R = ev.r ?? 30, c = ev.t === 'smoke' ? [0.62, 0.64, 0.66] : [0.7, 0.58, 0.38];
+        this.addRing(ev.x, gy, ev.z, R / 2.4, ev.t === 'smoke' ? 0xa8adb2 : 0xd6aa60, 1.6, 0.3);
+        this.puffs(this.smoke, 40, ev.x, gy + 1, ev.z, { sp: R * 0.6, up: 2, life: [2.5, 5], s0: 3, s1: 9, c0: [c[0], c[1], c[2], 0.55], c1: [c[0], c[1], c[2], 0], drag: 0.97, jit: R * 0.8 });
         break;
       }
       case 'ambush': { const gy = this.client.terrain.heightAt(ev.x, ev.z); this.puffs(this.smoke, 18, ev.x, gy + 0.5, ev.z, { sp: 7, up: 2, life: [1, 2.4], s0: 1.5, s1: 4.5, c0: [0.55, 0.46, 0.32, 0.6], c1: [0.55, 0.46, 0.32, 0], flat: true, jit: 3 }); FLASH.push(ev.x, gy + 2, ev.z, 10, [1, 0.6, 0.25], 1.2); break; }
@@ -392,9 +392,11 @@ export class Fx {
     const now = performance.now();
     for (const z of c.zones) {
       if (z.until <= c.time) continue;
-      for (let i = 0, n = Math.random() < dt * 20 ? 1 : 0; i < n; i++) {
+      const sm = z.kind === 'smoke';
+      for (let i = 0, n = Math.random() < dt * (sm ? 60 : 20) ? (sm ? 3 : 1) : 0; i < n; i++) {
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * z.r, x = z.x + Math.cos(a) * d, zz = z.z + Math.sin(a) * d;
-        this.smoke.spawn(x, c.terrain.heightAt(x, zz) + 0.8 + Math.random() * 3, zz, 7 + Math.random() * 3, 0.3, 2 + Math.random() * 2, 2.4, 3, 8, [0.72, 0.6, 0.4, 0.4], [0.72, 0.6, 0.4, 0], 0.99);
+        if (sm) this.smoke.spawn(x, c.terrain.heightAt(x, zz) + 0.5 + Math.random() * 2.5, zz, (Math.random() - 0.5) * 1.2, 0.25, (Math.random() - 0.5) * 1.2, 3.5, 4, 9, [0.66, 0.68, 0.7, 0.7], [0.6, 0.62, 0.64, 0], 0.99);
+        else this.smoke.spawn(x, c.terrain.heightAt(x, zz) + 0.8 + Math.random() * 3, zz, 7 + Math.random() * 3, 0.3, 2 + Math.random() * 2, 2.4, 3, 8, [0.72, 0.6, 0.4, 0.4], [0.72, 0.6, 0.4, 0], 0.99);
       }
     }
     for (const b of c.buildings) {

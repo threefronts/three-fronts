@@ -5,6 +5,7 @@ import { buildRequires, paletteOf } from '../factions';
 import { checkPlacement, inSight, type PlaceEnv } from '../placement';
 import type { World } from '../world';
 import { release, tunnels } from './garrison';
+import { gridSpeed } from './economy';
 
 export function hasBuilding(w: World, pid: number, type: BuildingType) {
   return w.buildings.some((b) => b.owner === pid && b.type === type && b.done && !b.dead);
@@ -85,6 +86,6 @@ export function advanceConstruction(w: World, b: Building, dt: number) {
   const crew = b.crew + (b.selfBuild ? 1 : 0); b.crew = 0;
   if (!crew) return;
   const c0 = b.construct;
-  b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + w.cfg.build.crewBonus * (crew - 1)));
+  b.construct = Math.min(1, b.construct + dt / b.buildTime * (1 + w.cfg.build.crewBonus * (crew - 1)) * gridSpeed(w, b.owner));
   growBlocks(b, b.construct - c0); b.dirty = true;
 }

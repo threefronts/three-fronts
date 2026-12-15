@@ -1,4 +1,4 @@
-import { POWERS, cloneBalance, listed, type Balance, type BuildingType, type PowerKind, type UnitDef, type UnitKind } from './config';
+import { POWERS, cloneBalance, listed, type Balance, type BuildingType, type NodeId, type PowerKind, type UnitDef, type UnitKind } from './config';
 import { effectiveFor, effectiveUnits } from './factions';
 import { applyBolt, fortRubble, onBuildingLost, orderRecover, orderUnpack, packBuilding, painted, type BoltKind, type Zone } from './habits';
 import { toggleDeploy } from './abilities';
@@ -17,6 +17,7 @@ import { canBuildHero, dequeue, heroLock, heroQueued, queueUnit, setRepeat } fro
 import { addXp, damageUnit, inCraterCover, killUnit } from './world/damage';
 import { cancelResearch, canResearch, grantUpgrade, research, researching, researchLock } from './world/research';
 import { canPower, unleashPower, usePower } from './world/powers';
+import { pick, pickLock } from './world/general';
 import { addPoint, buildBase, spawnScrapyard } from './world/setup';
 import { tick } from './world/tick';
 import { checkVictory } from './world/victory';
@@ -30,7 +31,7 @@ export interface GameEvent { t: string; [k: string]: any }
 export interface PlayerSpec { name: string; human: boolean; team: number; faction?: string; sub?: string; slot?: number }
 export interface Ticker { update(dt: number): void }
 // Scheduled work is plain data (no closures) so pending strikes survive a save game.
-export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null };
+export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null } | { k: 'drop'; kind: UnitKind; pid: number; x: number; z: number };
 
 export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0x22d3ee, 0xf97316, 0xec4899];
 
@@ -42,7 +43,7 @@ export class World {
   bById = new Map<number, Building>(); pending: { at: number; ev: Scheduled }[] = [];
   events: GameEvent[] = []; chat: { t: number; owner: number; team: number; text: string }[] = [];
   id = Math.random().toString(36).slice(2);
-  emitFx = true; winner = -2; navDirty = false; navAt = 0; ais: Ticker[] = []; abilT = 0; reveals: { team: number; x: number; z: number; r: number; until: number }[] = [];
+  emitFx = true; winner = -2; navDirty = false; navAt = 0; ais: Ticker[] = []; abilT = 0; reveals: { team: number; x: number; z: number; r: number; until: number; detect?: boolean }[] = [];
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || listed(l, id); }
   get skirmish() { return !this.allowed; }
@@ -68,7 +69,6 @@ export class World {
     if (this.cfg.mutators?.nightRaid) {
       this.cfg.cycle = { enabled: true, dayLength: 1e9, start: 0.75, nightVision: 0.5 };
       this.cfg.powers.flare.cooldown = 16;
-      this.cfg.powers.flare.cost = 50;
     }
     if (this.cfg.mutators?.scrapyard) spawnScrapyard(this);
     this.nav.rebuild();
@@ -146,6 +146,8 @@ export class World {
   canPower(pid: number, kind: PowerKind) { return canPower(this, pid, kind); }
   usePower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean { return usePower(this, pid, kind, x, z, x2, z2); }
   unleashPower(pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z) { unleashPower(this, pid, kind, x, z, x2, z2); }
+  pickLock(pid: number, id: NodeId) { return pickLock(this, pid, id); }
+  pick(pid: number, id: NodeId) { return pick(this, pid, id); }
 
   onBuildingLost(b: Building) { onBuildingLost(this, b); }
   recover(ids: Unit[], wreckId: number) { orderRecover(this, ids, wreckId); }

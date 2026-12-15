@@ -1,3 +1,4 @@
+import { POWERS, type PowerKind } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import type { Feedback } from './feedback';
 import { myTeam, ownHq } from './rules';
@@ -12,8 +13,8 @@ export function releaseMode(c: Ctx, fb: Feedback, shift: boolean): boolean {
     return true;
   }
   if (c.mode === 'guard') { releaseGuard(c, fb); return true; }
-  if ((c.mode === 'barrage' || c.mode === 'repair' || c.mode === 'frenzy' || c.mode === 'reveal' || c.mode === 'storm' || c.mode === 'flare') && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return true; }
-  if (c.mode === 'carpet' && c.carpet) { releaseCarpet(c, c.carpet); return true; }
+  if ((c.mode === 'carpet' || c.mode === 'strafe') && c.carpet) { releaseCarpet(c, c.carpet, c.mode); return true; }
+  if (c.mode && POWERS.includes(c.mode as PowerKind) && c.mode !== 'carpet' && c.mode !== 'strafe' && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode as PowerKind, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return true; }
   if ((c.mode === 'markA' || c.mode === 'markD') && h.ok) { c.client.send({ c: 'marker', pid: c.me, kind: c.mode === 'markA' ? 'attack' : 'defend', x: h.x, z: h.z }); c.mode = null; return true; }
   if (c.debug.clickSpawn && h.ok) { c.client.send({ c: 'debug', op: 'spawn', pid: c.debug.spawnOwner, kind: c.debug.spawnKind, n: c.debug.spawnN, x: h.x, z: h.z }); return true; }
   return false;
@@ -31,10 +32,10 @@ function releaseGuard(c: Ctx, fb: Feedback) {
   c.mode = null;
 }
 
-function releaseCarpet(c: Ctx, s: { x: number; z: number }) {
+function releaseCarpet(c: Ctx, s: { x: number; z: number }, kind: 'carpet' | 'strafe') {
   const h = c.hover; let dx = h.x - s.x, dz = h.z - s.z; const l = Math.hypot(dx, dz);
   if (l < 8) { const hq = ownHq(c); dx = s.x - (hq?.cx ?? 0); dz = s.z - (hq?.cz ?? 0); }
   const n = Math.hypot(dx, dz) || 1;
-  c.client.send({ c: 'power', pid: c.me, kind: 'carpet', x: s.x - dx / n * 45, z: s.z - dz / n * 45, x2: s.x + dx / n * 45, z2: s.z + dz / n * 45 });
+  c.client.send({ c: 'power', pid: c.me, kind, x: s.x - dx / n * 45, z: s.z - dz / n * 45, x2: s.x + dx / n * 45, z2: s.z + dz / n * 45 });
   c.mode = null; c.carpet = null;
 }

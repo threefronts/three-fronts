@@ -1,30 +1,48 @@
-import { POWER_FACTION, type PowerKind } from '../config';
+import { isHero, type PowerKind, type UnitKind } from '../config';
 import { bump, type Player } from '../entities';
 import { powerRequires } from '../factions';
+import { addMorale } from '../habits';
 import type { World } from '../world';
 import { hasBuilding } from './construction';
+import { promote } from './damage';
+import { picked } from './general';
+
+const NEEDS_SIGHT: PowerKind[] = ['paradrop', 'ambush'];
 
 export function canPower(w: World, pid: number, kind: PowerKind) {
-  const p = w.players[pid], f = POWER_FACTION[kind];
-  return !!p && !p.defeated && w.allows(pid, 'powers', kind) && (kind !== 'storm' || w.skirmish) && (p.cd[kind] ?? 0) <= 0 && (!f || f === p.faction) && p.money >= w.cfg.powers[kind].cost * p.eff.powerCost && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish));
+  const p = w.players[pid];
+  return !!p && !p.defeated && w.allows(pid, 'powers', kind) && picked(p, kind) && (p.cd[kind] ?? 0) <= 0 && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish));
 }
 
 export function usePower(w: World, pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean {
   if (!canPower(w, pid, kind)) return false;
-  const p = w.players[pid], c = w.cfg.powers[kind], cost = c.cost * p.eff.powerCost;
-  p.money -= cost; p.spent += cost; p.cd[kind] = c.cooldown * p.eff.powerCooldown; bump(p.tally.powers, kind);
+  const p = w.players[pid];
+  if (NEEDS_SIGHT.includes(kind) && !w.visible(p.team, x, z)) return false;
+  p.cd[kind] = w.cfg.powers[kind].cooldown * p.eff.powerCooldown; bump(p.tally.powers, kind);
   unleashPower(w, pid, kind, x, z, x2, z2);
   return true;
 }
 
 export function unleashPower(w: World, pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z) {
-  const p = w.players[pid];
-  if (kind === 'repair' || kind === 'frenzy') healOrBuff(w, pid, kind, x, z);
-  else if (kind === 'storm') stormZone(w, p, pid, x, z);
-  else if (kind === 'flare') flareZone(w, p, pid, x, z);
-  else if (kind === 'reveal') revealArea(w, p, pid, x, z);
-  else if (kind === 'barrage') barrage(w, pid, x, z);
-  else carpet(w, pid, x, z, x2, z2);
+  const p = w.players[pid], P = w.cfg.powers;
+  switch (kind) {
+    case 'repair': case 'frenzy': healOrBuff(w, pid, kind, x, z); break;
+    case 'storm': zone(w, p, 'storm', x, z, P.storm.radius, P.storm.duration); break;
+    case 'smoke': zone(w, p, 'smoke', x, z, P.smoke.radius, P.smoke.duration); break;
+    case 'flare': zone(w, p, 'flare', x, z, P.flare.radius, P.flare.duration); reveal(w, p, x, z, P.flare.radius, P.flare.duration); break;
+    case 'reveal': reveal(w, p, x, z, P.reveal.radius, P.reveal.duration); break;
+    case 'scan': reveal(w, p, x, z, P.scan.radius, P.scan.duration, true); break;
+    case 'drone': reveal(w, p, x, z, P.drone.radius, P.drone.duration); break;
+    case 'barrage': volley(w, pid, x, z, P.barrage.shells, P.barrage.radius, P.barrage.dmg, P.barrage.splash, P.barrage.delay, P.barrage.duration, 'shell'); break;
+    case 'precision': volley(w, pid, x, z, P.precision.missiles, P.precision.radius, P.precision.dmg, P.precision.splash, P.precision.delay, 0.6, 'bomb'); break;
+    case 'scud': volley(w, pid, x, z, P.scud.rockets, P.scud.radius, P.scud.dmg, P.scud.splash, P.scud.delay, 1.2, 'shell'); break;
+    case 'fuelair': flyover(w, pid, x, z, P.fuelair.delay); volley(w, pid, x, z, 1, 0, P.fuelair.dmg, P.fuelair.radius, P.fuelair.delay, 0, 'bomb'); break;
+    case 'carpet': case 'strafe': run(w, pid, kind, x, z, x2, z2); break;
+    case 'paradrop': flyover(w, pid, x, z, P.paradrop.delay); drop(w, pid, x, z, ['squad', 'squad', 'rpg'], P.paradrop.delay); break;
+    case 'ambush': drop(w, pid, x, z, ['squad', 'squad', 'squad', 'squad'], 0); w.emit({ t: 'ambush', x, z, owner: pid, power: true }); break;
+    case 'conscript': conscript(w, p, pid); break;
+    case 'promote': fieldPromotion(w, pid, x, z); break;
+  }
 }
 
 function healOrBuff(w: World, pid: number, kind: 'repair' | 'frenzy', x: number, z: number) {
@@ -34,36 +52,32 @@ function healOrBuff(w: World, pid: number, kind: 'repair' | 'frenzy', x: number,
   w.emit({ t: kind, x, z, r: R, owner: pid });
 }
 
-function stormZone(w: World, p: Player, pid: number, x: number, z: number) {
-  const cs = w.cfg.powers.storm;
-  w.zones.push({ kind: 'storm', team: p.team, owner: pid, x, z, r: cs.radius, until: w.time + cs.duration }); w.visT = 99;
-  w.emit({ t: 'storm', x, z, r: cs.radius, d: cs.duration, owner: pid });
+function zone(w: World, p: Player, kind: 'storm' | 'smoke' | 'flare', x: number, z: number, r: number, d: number) {
+  w.zones.push({ kind, team: p.team, owner: p.id, x, z, r, until: w.time + d }); w.visT = 99;
+  if (kind !== 'flare') w.emit({ t: kind, x, z, r, d, owner: p.id });
 }
 
-function flareZone(w: World, p: Player, pid: number, x: number, z: number) {
-  const cf = w.cfg.powers.flare;
-  w.zones.push({ kind: 'flare', team: p.team, owner: pid, x, z, r: cf.radius, until: w.time + cf.duration });
-  w.reveals.push({ team: p.team, x, z, r: cf.radius, until: w.time + cf.duration }); w.visT = 99;
-  w.emit({ t: 'reveal', x, z, r: cf.radius, owner: pid });
+function reveal(w: World, p: Player, x: number, z: number, r: number, d: number, detect = false) {
+  w.reveals.push({ team: p.team, x, z, r, until: w.time + d, detect }); w.visT = 99;
+  w.emit({ t: 'reveal', x, z, r, owner: p.id });
 }
 
-function revealArea(w: World, p: Player, pid: number, x: number, z: number) {
-  const cv = w.cfg.powers.reveal;
-  w.reveals.push({ team: p.team, x, z, r: cv.radius, until: w.time + cv.duration }); w.visT = 99;
-  w.emit({ t: 'reveal', x, z, r: cv.radius, owner: pid });
-}
-
-function barrage(w: World, pid: number, x: number, z: number) {
-  const cb = w.cfg.powers.barrage;
-  w.emit({ t: 'incoming', x, z, r: cb.radius, d: cb.delay + cb.duration, owner: pid });
-  for (let i = 0; i < cb.shells; i++) {
-    const a = w.rng.range(0, 6.283), r = Math.sqrt(w.rng.next()) * cb.radius;
-    w.schedule(cb.delay + (i / cb.shells) * cb.duration, { k: 'shell', x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, dmg: cb.dmg, splash: cb.splash, w: 'shell', pid });
+function volley(w: World, pid: number, x: number, z: number, n: number, R: number, dmg: number, splash: number, delay: number, span: number, kind: 'shell' | 'bomb') {
+  w.emit({ t: 'incoming', x, z, r: Math.max(R, splash), d: delay + span, owner: pid });
+  for (let i = 0; i < n; i++) {
+    const a = w.rng.range(0, 6.283), r = Math.sqrt(w.rng.next()) * R;
+    w.schedule(delay + (i / n) * span, { k: 'shell', x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, dmg, splash, w: kind, pid });
   }
 }
 
-function carpet(w: World, pid: number, x: number, z: number, x2: number, z2: number) {
-  const cc = w.cfg.powers.carpet;
+function flyover(w: World, pid: number, x: number, z: number, delay: number) {
+  const p = w.players[pid]; let dx = x - p.baseX, dz = z - p.baseZ; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  const speed = w.cfg.powers.carpet.speed;
+  w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * 70, z1: z + dz * 70, speed, delay: delay - 70 / speed, owner: pid });
+}
+
+function run(w: World, pid: number, kind: 'carpet' | 'strafe', x: number, z: number, x2: number, z2: number) {
+  const cc = w.cfg.powers[kind];
   let dx = x2 - x, dz = z2 - z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * (cc.length + 70), z1: z + dz * (cc.length + 70), speed: cc.speed, delay: cc.delay - 70 / cc.speed, owner: pid });
   w.emit({ t: 'incoming', x: x + dx * cc.length / 2, z: z + dz * cc.length / 2, r: cc.length / 2, d: cc.delay + cc.length / cc.speed, owner: pid });
@@ -71,4 +85,21 @@ function carpet(w: World, pid: number, x: number, z: number, x2: number, z2: num
     const s = (i / (cc.bombs - 1)) * cc.length, lat = w.rng.range(-2.5, 2.5);
     w.schedule(cc.delay + s / cc.speed, { k: 'shell', x: x + dx * s - dz * lat, z: z + dz * s + dx * lat, dmg: cc.dmg, splash: cc.splash, w: 'bomb', pid });
   }
+}
+
+function drop(w: World, pid: number, x: number, z: number, kinds: UnitKind[], delay: number) {
+  kinds.forEach((kind, i) => { const a = (i / kinds.length) * 6.283; w.schedule(delay, { k: 'drop', kind, pid, x: x + Math.cos(a) * 3, z: z + Math.sin(a) * 3 }); });
+}
+
+function conscript(w: World, p: Player, pid: number) {
+  const bs = w.buildings.filter((b) => b.owner === pid && b.type === 'barracks' && b.done && !b.dead);
+  const b = bs.sort((a, c) => Math.hypot(a.cx - p.baseX, a.cz - p.baseZ) - Math.hypot(c.cx - p.baseX, c.cz - p.baseZ))[0]; if (!b) return;
+  drop(w, pid, b.cx + b.radius + 3, b.cz, ['squad', 'squad', 'squad'], 0);
+  if (p.faction === 'dominion') addMorale(w, pid, w.cfg.powers.conscript.morale);
+}
+
+function fieldPromotion(w: World, pid: number, x: number, z: number) {
+  const P = w.cfg.powers.promote;
+  for (const u of w.units) if (u.alive && u.owner === pid && !isHero(u.kind) && u.rank < P.cap && Math.hypot(u.x - x, u.z - z) <= P.radius) promote(w, u);
+  w.emit({ t: 'frenzy', x, z, r: P.radius, owner: pid });
 }
