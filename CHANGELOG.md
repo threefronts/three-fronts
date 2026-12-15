@@ -3,6 +3,8 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+
+## v0.8.1 - 2026-12-15
 - Heavier building destruction: rubble heaps with rebar where floors collapse, exposed interiors, bullet holes, roofs that drop once the top floor is breached, fires that start where the building was hit, and debris that flies outward as wood, brick, glass or metal.
 - Fires no longer show hard-edged cut-offs where they touch walls or the ground.
 
