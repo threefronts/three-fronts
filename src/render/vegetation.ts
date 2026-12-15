@@ -52,7 +52,7 @@ export class Vegetation {
       if (h < t.waterLevel + 0.4 || t.slopeAt(x, z, 2) > 0.5 || k > 0.15 || blocked(x, z, 3)) continue;
       const d = f(x / 55 + 3, z / 55 + 8, 3), r = rng.next(), camp = hqs.some((q) => Math.hypot(q.cx - x, q.cz - z) < 52 + (d + 0.5) * 16);
       if (biome === 'temperate') {
-        if (d > 0.1 && r < 0.4 + d && !camp) add(h > 15 ? 0 : r < 0.3 ? 1 : r < 0.42 ? 2 : 0, x, z, 0.8 + rng.next() * 0.55);
+        if (d > 0.24 && r < 0.3 + d && !camp) add(h > 15 ? 0 : r < 0.3 ? 1 : r < 0.42 ? 2 : 0, x, z, 0.8 + rng.next() * 0.55);
         else if (r < 0.1) add(3, x, z, 0.7 + rng.next() * 0.6); else if (r < 0.13) add(4, x, z, 0.8 + rng.next() * 1.4);
       } else if (biome === 'desert') {
         const oasis = h < t.waterLevel + 2.6;

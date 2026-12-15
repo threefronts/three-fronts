@@ -32,7 +32,7 @@ export interface Ticker { update(dt: number): void }
 // Scheduled work is plain data (no closures) so pending strikes survive a save game.
 export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null };
 
-export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0x22d3ee];
+export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0x22d3ee, 0xf97316, 0xec4899];
 
 export class World {
   cfg: Balance; rng: Rng; time = 0; tickN = 0; seed: number; map: MapDef; size: number;

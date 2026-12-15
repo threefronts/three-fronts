@@ -3,7 +3,7 @@ import { PUBLIC_MAPS, getMap } from '../src/sim/maps';
 import { unreachable } from '../src/sim/connect';
 import { World } from '../src/sim/world';
 
-const IDS = ['plain6', 'anvil', 'meadow', 'crossfire'];
+const IDS = ['plain6', 'crown', 'anvil', 'meadow', 'crossfire'];
 const mk = (id: string) => new World(getMap(id).slots.map((_, i) => ({ name: 'p' + i, human: false, team: i, slot: i })), 7, undefined, id);
 const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= Math.max(v, b[i]) * 0.02);
 

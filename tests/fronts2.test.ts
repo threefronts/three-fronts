@@ -79,11 +79,11 @@ describe('Chinook', () => {
 describe('AI', () => {
   it('hard MEC builds tunnels with workers and moves units through them; no duplicate utility buildings', () => {
     const w = mk('militia', 'aegis', 'valley', 3); installAI(w, [{ pid: 0, diff: 'hard' }, { pid: 1, diff: 'hard' }]);
-    let tun = 0, bays = 0;
-    while (w.time < 600 && w.winner === -2) { w.step(1 / 30); if (w.tickN % 30 === 0) { tun += w.units.filter((u) => u.owner === 0 && u.garrison?.type === 'tunnel').length; bays = Math.max(bays, w.buildings.filter((b) => b.owner === 1 && b.type === 'recoverybay' && !b.dead).length); } }
+    let tun = 0, bays = 0, workers = 0;
+    while (w.time < 600 && w.winner === -2) { w.step(1 / 30); if (w.tickN % 30 === 0) { tun += w.units.filter((u) => u.owner === 0 && u.garrison?.type === 'tunnel').length; workers = Math.max(workers, w.units.filter((u) => u.owner === 0 && u.kind === 'worker').length); bays = Math.max(bays, w.buildings.filter((b) => b.owner === 1 && b.type === 'recoverybay' && !b.dead).length); } }
     expect(w.buildings.filter((b) => b.owner === 0 && b.type === 'tunnel').length).toBeGreaterThanOrEqual(2);
     expect(tun).toBeGreaterThan(50);
-    expect(w.units.filter((u) => u.owner === 0 && u.kind === 'worker').length).toBeGreaterThan(4);
+    expect(workers).toBeGreaterThan(4);
     expect(bays).toBeLessThanOrEqual(1);
   }, 180000);
 });

@@ -15,7 +15,7 @@ export interface MapDef {
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
   sculpt?: (t: Terrain) => void;
-  props?: Prop[]; fill?: number; hills?: number;
+  props?: Prop[]; fill?: number; hills?: number; lakes?: number;
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -23,13 +23,13 @@ const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m]
 const RAW: MapDef[] = [
   { id: 'ridge', name: 'Skirmish Ridge', desc: 'Open 1v1 duel over rolling hills.', size: 224, maxPlayers: 2, biome: 'temperate',
     slots: [[40, 40], [184, 184]], points: [['rig', 112, 112], ['rig', 112, 47], ['rig', 112, 177], ['supply', 77, 147], ['supply', 147, 77]] },
-  { id: 'valley', name: 'Green Valley', desc: 'Rolling countryside, lakes, hamlets and oil fields.', size: 256, maxPlayers: 4, biome: 'temperate', slots: C4(40, 256),
+  { id: 'valley', name: 'Green Valley', desc: 'Rolling countryside, lakes, hamlets and oil fields.', size: 256, maxPlayers: 4, biome: 'temperate', slots: C4(40, 256), lakes: 0.04,
     points: [['rig', 128, 128], ['rig', 128, 48], ['rig', 128, 208], ['rig', 48, 128], ['rig', 208, 128], ['supply', 128, 92], ['supply', 128, 164], ['supply', 92, 128], ['supply', 164, 128]] },
   { id: 'city', name: 'Iron City', desc: 'Street fighting between towers. Garrison everything.', size: 320, maxPlayers: 4, biome: 'urban', slots: C4(48, 320),
     points: [['plant', 160, 160], ['supply', 160, 64], ['supply', 160, 256], ['supply', 64, 160], ['supply', 256, 160], ['plant', 96, 96], ['plant', 224, 224], ['plant', 96, 224], ['plant', 224, 96]] },
   { id: 'dunes', name: 'Dune Sea', desc: 'Vast desert of mesas and canyons. Up to six commanders.', size: 384, maxPlayers: 6,
     biome: 'desert', slots: [[48, 48], [336, 336], [48, 336], [336, 48], [48, 192], [336, 192]],
-    points: [['rig', 192, 192], ['rig', 192, 80], ['rig', 192, 304], ['rig', 116, 192], ['rig', 268, 192], ['rig', 192, 136], ['rig', 192, 248], ['rig', 114, 70], ['rig', 270, 314], ['rig', 114, 314], ['rig', 270, 70], ['supply', 119, 119], ['supply', 265, 265], ['supply', 119, 265], ['supply', 265, 119], ['supply', 148, 192], ['supply', 236, 192]] },
+    points: [['rig', 192, 192], ['rig', 192, 80], ['rig', 192, 304], ['rig', 116, 192], ['rig', 268, 192], ['rig', 192, 136], ['rig', 192, 248], ['rig', 114, 70], ['rig', 270, 314], ['rig', 114, 314], ['rig', 270, 70], ['supply', 130, 40], ['supply', 254, 40], ['supply', 130, 344], ['supply', 254, 344], ['supply', 130, 192], ['supply', 254, 192]] },
   { id: 'fordland', name: 'Fordland', desc: 'A river splits the valley in two. Hold the fords or go around.', size: 224, maxPlayers: 4, biome: 'temperate',
     slots: [[36, 36], [188, 36], [36, 188], [188, 188]], rivers: [[[112, -10], [106, 44], [120, 100], [108, 150], [116, 234]]], fords: [[113, 72], [111, 138]],
     points: [['rig', 62, 112], ['rig', 162, 112], ['supply', 84, 70], ['supply', 140, 154], ['supply', 140, 70], ['supply', 84, 154]] },
@@ -37,9 +37,9 @@ const RAW: MapDef[] = [
     slots: C4(40, 256), plateaus: [[128, 128, 62, 20]],
     points: [['rig', 128, 128], ['rig', 128, 40], ['rig', 128, 216], ['rig', 40, 128], ['rig', 216, 128], ['supply', 96, 96], ['supply', 160, 160], ['supply', 96, 160], ['supply', 160, 96]] },
   { id: 'twinrivers', name: 'Twin Rivers', desc: 'Three bands of land split by two rivers. Cross at the fords.', size: 288, maxPlayers: 6, biome: 'temperate',
-    slots: [[36, 36], [252, 36], [36, 150], [252, 150], [36, 252], [252, 252]],
-    rivers: [[[-10, 110], [80, 116], [144, 108], [220, 116], [298, 110]], [[-10, 190], [96, 184], [150, 194], [200, 186], [298, 190]]], fords: [[80, 116], [216, 116], [100, 184], [196, 186]],
-    points: [['rig', 144, 70], ['rig', 144, 150], ['rig', 144, 230], ['supply', 80, 70], ['supply', 216, 230], ['supply', 216, 70], ['supply', 80, 230], ['supply', 90, 150], ['supply', 198, 150]] },
+    slots: [[36, 36], [252, 36], [36, 144], [252, 144], [36, 252], [252, 252]],
+    rivers: [[[-10, 88], [40, 90], [90, 104], [144, 110], [198, 104], [248, 90], [298, 88]], [[-10, 200], [40, 198], [90, 184], [144, 178], [198, 184], [248, 198], [298, 200]]], fords: [[90, 104], [198, 104], [90, 184], [198, 184]],
+    points: [['rig', 144, 66], ['rig', 144, 144], ['rig', 144, 222], ['supply', 80, 56], ['supply', 208, 232], ['supply', 208, 56], ['supply', 80, 232], ['supply', 92, 144], ['supply', 196, 144]] },
   { id: 'steppe', name: 'Great Steppe', desc: 'The largest battlefield: a wide river valley with fords and open ground for armour.', size: 400, maxPlayers: 4, biome: 'temperate', fill: 0.45, hills: 0.35,
     slots: C4(40, 400), rivers: [[[200, -10], [196, 100], [210, 200], [194, 300], [204, 410]]], fords: [[196, 100], [194, 300]],
     points: [['rig', 120, 140], ['rig', 120, 260], ['rig', 280, 140], ['rig', 280, 260], ['supply', 150, 200], ['supply', 250, 200]] },
@@ -77,7 +77,7 @@ function thermalErode(t: Terrain, talusSlope: number, iterations: number) {
 }
 export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water = 2.4): Terrain {
   const t = new Terrain(def.size, water), S = def.size, N = t.n;
-  const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm, can = makeNoise(seed + 5).fbm;
+  const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm;
   const bases = def.slots.slice(0, nPlayers), flats: [string, number, number][] = [...def.points, ...bases.map((_, i) => ['supply', ...baseSupply(def, i)] as [string, number, number])];
   const dryMap = new Float32Array(N * N);
   const bMax2 = BASE_FLAT[1] * BASE_FLAT[1], fMax2 = 21 * 21;
@@ -88,33 +88,46 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     dryMap[j * N + i] = d;
   }
   const plan = def.biome === 'urban' ? cityPlan(def, seed, nPlayers) : null;
+  const lakeDry = new Float32Array(N * N), [l0, l1] = def.lakes ? [30, 50] : [56, 80], lMax2 = l1 * l1;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i, z = j, keep = dryMap[j * N + i]; let h: number;
-    if (def.biome === 'temperate') {
-      h = 11 + (fbm(x / 95, z / 95, 5) * 14 - Math.abs(fbm(x / 60 + 9, z / 60 + 3, 3)) * 4) * (def.hills ?? 1);
-      const l = lake(x / 60 + 31, z / 60 + 17, 3); if (l > 0.12) h -= (l - 0.12) * 40 * (1 - keep);
+    let d = dryMap[j * N + i];
+    for (const [, px, pz] of flats) { const dx = i - px, dz = j - pz, r2 = dx * dx + dz * dz; if (r2 < lMax2) d = Math.max(d, 1 - smooth(l0, l1, Math.sqrt(r2))); }
+    lakeDry[j * N + i] = d;
+  }
+  // Mirror-fold noise so every slot (all layouts are symmetric about both centre lines) gets the same ground.
+  const tier = (v: number, edge: number) => { const t = Math.floor(v); return Math.max(0, t + smooth(1 - edge, 1, v - t)); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const fx = Math.min(i, S - i), fz = Math.min(j, S - j), keep = dryMap[j * N + i], wet = 1 - lakeDry[j * N + i]; let h: number;
+    if (def.sculpt) h = 11 + fbm(i / 95, j / 95, 5) * 14;
+    else if (def.biome === 'temperate') {
+      h = 7 + tier(0.8 + fbm(fx / 140, fz / 140, 3) * 2.3 * (def.hills ?? 1), 0.25) * 4.8 + fbm(fx / 45 + 9, fz / 45 + 3, 2) * 0.7;
+      const lt = def.lakes ?? 0.2, l = def.lakes ? lake(i / 90 + 31, j / 90 + 17, 3) : lake(fx / 70 + 31, fz / 70 + 17, 3); if (l > lt) h -= Math.min(1, (l - lt) * 9) * 6 * wet;
     } else if (def.biome === 'desert') {
-      const m = fbm(x / 80 + 11, z / 80 + 5, 3), mesa = smooth(-0.02, 0.3, m);
-      h = 8 + fbm(x / 130, z / 130, 4) * 7 + mesa * 9 * (1 - keep * 0.9) + Math.sin(x * 0.45 + z * 0.3 + fbm(x / 20, z / 20, 2) * 9) * 0.12;
-      h -= (1 - smooth(0, 0.14, Math.abs(can(x / 100 + 40, z / 100 + 2, 3)))) * 4 * (1 - keep);
-      const l = lake(x / 38 + 31, z / 38 + 17, 3); if (l > 0.3) h -= (l - 0.3) * 60 * (1 - keep);
-    } else { h = 7 + fbm(x / 90, z / 90, 3) * 2.2; if (plan) h = carveRiver(plan, x, z, h); }
-    for (const [px, pz, pr, ph] of def.plateaus ?? []) h += (ph - h) * (1 - smooth(pr * 0.4, pr, Math.hypot(x - px, z - pz)));
+      h = 7 + tier(0.7 + fbm(fx / 120 + 11, fz / 120 + 5, 3) * 2.2, 0.2) * 6 * (1 - keep * 0.6) + Math.sin(i * 0.45 + j * 0.3 + fbm(i / 20, j / 20, 2) * 9) * 0.12;
+      const l = lake(fx / 50 + 31, fz / 50 + 17, 3); if (l > 0.42) h -= Math.min(1, (l - 0.42) * 8) * 7 * wet;
+    } else { h = 7 + fbm(i / 90, j / 90, 3) * 2.2; if (plan) h = carveRiver(plan, i, j, h); }
+    for (const [px, pz, pr, ph] of def.plateaus ?? []) {
+      const a = Math.atan2(j - pz, i - px), ramp = Math.max(...def.slots.map(([sx, sz]) => 1 - smooth(0.14, 0.24, Math.abs(angDiff(a, Math.atan2(sz - pz, sx - px))))));
+      h += (ph - h) * (1 - smooth(pr * (0.86 - ramp * 0.5), pr * (1 + ramp * 0.3), Math.hypot(i - px, j - pz)));
+    }
+    const x = i, z = j;
     const edge = Math.min(x, z, S - x, S - z);
     h += (1 - smooth(0, 10, edge)) * (def.biome === 'urban' ? 3 : 7);
     for (const [bx, bz] of bases) { const dx = x - bx, dz = z - bz, r2 = dx * dx + dz * dz; if (r2 < bMax2) h += (7 - h) * (1 - smooth(BASE_FLAT[0], BASE_FLAT[1], Math.sqrt(r2))); }
     t.h[j * N + i] = h;
   }
   if (def.biome !== 'urban') {
-    thermalErode(t, def.plateaus ? 0.42 : def.biome === 'desert' ? 0.4 : 0.32, 50);
+    thermalErode(t, def.sculpt ? 0.32 : 0.6, def.sculpt ? 50 : 30);
     const micro = makeNoise(seed + 303).fbm;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dryMap[k]); }
   }
   for (const [, px, pz] of flats) {
-    const base = Math.max(t.heightAt(px, pz), t.waterLevel + 0.6);
-    for (let j = Math.max(0, px && Math.floor(pz - 21)); j <= Math.min(N - 1, Math.ceil(pz + 21)); j++)
-      for (let i = Math.max(0, Math.floor(px - 21)); i <= Math.min(N - 1, Math.ceil(px + 21)); i++) {
-        const k = j * N + i; t.h[k] += (base - t.h[k]) * (1 - smooth(9, 21, Math.hypot(i - px, j - pz)));
+    let ring = t.heightAt(px, pz);
+    for (let a = 0; a < 8; a++) ring += t.heightAt(px + Math.cos(a * Math.PI / 4) * 26, pz + Math.sin(a * Math.PI / 4) * 26);
+    const base = Math.max(ring / 9, t.waterLevel + 0.6);
+    for (let j = Math.max(0, Math.floor(pz - 30)); j <= Math.min(N - 1, Math.ceil(pz + 30)); j++)
+      for (let i = Math.max(0, Math.floor(px - 30)); i <= Math.min(N - 1, Math.ceil(px + 30)); i++) {
+        const k = j * N + i; t.h[k] += (base - t.h[k]) * (1 - smooth(10, 30, Math.hypot(i - px, j - pz)));
       }
   }
   if (def.rivers) carveRivers(t, def);
@@ -389,7 +402,7 @@ function populateRural(w: World, def: MapDef, nPlayers: number) {
       let cx: number, cz: number, bw: number, bd: number;
       if (along) { cx = x + a; cz = z + o + side * (sb + fd); bw = fw; bd = fd; } else { cx = x + o + side * (sb + fd); cz = z + a; bw = fd; bd = fw; }
       const gx = Math.round(cx / B - bw / 2), gz = Math.round(cz / B - bd / 2);
-      if (fits(gx, gz, bw, bd, desert ? 0 : 1, 0.29)) { place(type, gx, gz, bw, bd, type === 'house' && !desert && rng.next() < 0.3 ? 1 : d.floors); made++; }
+      if (fits(gx, gz, bw, bd, 2, 0.29)) { place(type, gx, gz, bw, bd, type === 'house' && !desert && rng.next() < 0.3 ? 1 : d.floors); made++; }
     }
   }
 }

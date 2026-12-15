@@ -429,7 +429,7 @@ describe('tactical orders', () => {
     for (let i = 0; i < 30 * 6; i++) w.step(1 / 30);
     expect(Math.hypot(g.x - 120, g.z - 120)).toBeLessThan(5);
 
-    const house = w.buildings.find((b) => b.owner < 0 && b.type === 'house')!;
+    const house = w.buildings.find((b) => b.owner < 0 && b.type === 'house' && !w.nav.isBlocked(0, b.cx - 18, b.cz) && Math.abs(w.terrain.heightAt(b.cx - 18, b.cz) - w.terrain.heightAt(b.cx, b.cz)) < 1)!;
     const t = w.spawnUnit('tank', 0, house.cx - 18, house.cz);
     const hp0 = house.health;
     w.orderForceFire([t], house.cx, house.cz, house);

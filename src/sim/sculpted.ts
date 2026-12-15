@@ -37,7 +37,7 @@ const def = (m: MapDef): MapDef => ({
   },
 });
 
-const A6 = Array.from({ length: 6 }, (_, j) => -Math.PI / 2 + j * Math.PI / 3), A4 = [0, 1, 2, 3].map((k) => Math.PI / 4 + k * Math.PI / 2);
+const A6 = Array.from({ length: 6 }, (_, j) => -Math.PI / 2 + j * Math.PI / 3), A8 = Array.from({ length: 8 }, (_, j) => -Math.PI / 2 + j * Math.PI / 4), A4 = [0, 1, 2, 3].map((k) => Math.PI / 4 + k * Math.PI / 2);
 const ruin = (c: P, a: number, pool: Prop[0][] = ['house', 'shop', 'house'], fl = 1): Prop[] => pool.map((ty, i) => { const [x, z] = pol(0, 11, a + i * TAU / pool.length); return [ty, c[0] + x, c[1] + z, fl, i % 2 === 1] as Prop; });
 
 export const SCULPTED_MAPS: MapDef[] = [
@@ -55,6 +55,19 @@ export const SCULPTED_MAPS: MapDef[] = [
       rubble(t, O([320, 320], 26), 0.35);
     },
     props: A6.flatMap((a) => [['tower', ...pol(320, 36, a), 3] as Prop, ...ruin(pol(320, 112, a + Math.PI / 6), a)]) }),
+
+  def({ id: 'crown', name: 'Crown Plateau', desc: 'Eight commanders ring a cliff-walled plateau. Eight ramps climb to the power plant; rigs and villages sit between neighbours.', size: 720, maxPlayers: 8, biome: 'temperate',
+    slots: [0, 4, 2, 6, 1, 5, 3, 7].map((j) => rnd(pol(360, 285, A8[j]))),
+    points: [['plant', 360, 360], ...A8.flatMap((a) => [['rig', ...rnd(pol(360, 128, a + Math.PI / 8))], ['supply', ...rnd(pol(360, 245, a + Math.PI / 8))]] as [PointKind, number, number][])],
+    sculpt(t) {
+      relief(t, (x, z, v) => {
+        const rc = Math.hypot(x - 360, z - 360), q = (((Math.atan2(z - 360, x - 360) + Math.PI / 2) % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4), ramp = 1 - smooth(0.1, 0.17, Math.min(q, Math.PI / 4 - q));
+        return H0 + v + 7 * (1 - smooth(92 - ramp * 40, 108 + ramp * 30, rc)) + 9 * smooth(350, 385, rc) + edge(720, x, z);
+      });
+      for (const a of A8) { const b = a + Math.PI / 8; for (const s of [-1, 1]) { boulders(t, pol(360, 196, b + s * 0.13), 5, 7); ridge(t, pol(360, 212, a + s * 0.08), pol(360, 212, a + s * 0.24)); } }
+      rubble(t, O([360, 360], 30), 0.35);
+    },
+    props: [...A4.map((a) => ['hall', ...pol(360, 44, a), 2] as Prop), ...A8.flatMap((a) => ruin(pol(360, 190, a + Math.PI / 8), a))] }),
 
   def({ id: 'anvil', name: 'Anvil Basin', desc: 'Four corners around a great crater. Only four gates lead down to the rigs; infantry can climb the rim.', size: 560, maxPlayers: 4, biome: 'desert',
     slots: [[80, 80], [480, 480], [80, 480], [480, 80]],
@@ -76,7 +89,7 @@ export const SCULPTED_MAPS: MapDef[] = [
     slots: [[224, 70], [224, 378]],
     points: [['rig', 224, 224], ['rig', 146, 224], ['rig', 302, 224], ['supply', 62, 224], ['supply', 386, 224]],
     sculpt(t) {
-      relief(t, (x, z, v) => { const dx = Math.abs(x - 224), dz = Math.abs(z - 224), f = smooth(100, 140, dx); return H0 + v + f * (1.8 + 1.6 * Math.sin(dz * 0.11) * Math.cos(dx * 0.17)) + edge(448, x, z); });
+      relief(t, (x, z, v) => { const dx = Math.abs(x - 224), dz = Math.abs(z - 224), f = smooth(100, 140, dx); return H0 + v + f * (2.2 + 0.8 * Math.sin(dz * 0.04 + dx * 0.015)) + edge(448, x, z); });
       for (const z of [166, 282]) { ridge(t, [162, z], [200, z]); ridge(t, [248, z], [286, z]); boulders(t, [224, z], 5, 7); }
       for (const [x, z] of [[120, 150], [328, 150], [120, 298], [328, 298]] as P[]) boulders(t, [x, z], 5, 7);
       rubble(t, O([224, 224], 30), 0.3);

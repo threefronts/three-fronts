@@ -13,7 +13,7 @@ export interface Seat { slot: number; kind: SeatKind; team: number; faction: str
 export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; load?: string }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan'];
+const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan', 'Orange', 'Pink'];
 const KIND_LABEL: Record<SeatKind, string> = { human: 'You', easy: 'AI · Easy', medium: 'AI · Medium', hard: 'AI · Hard', closed: 'Closed' };
 
 export const seatName = (s: Seat) => (s.kind === 'human' ? 'You' : COLOR_NAMES[s.slot % COLOR_NAMES.length]);
