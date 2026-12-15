@@ -1,12 +1,17 @@
 import { buildTerrain, type MapDef } from '../sim/maps';
 
-const previewCache = new Map<string, HTMLCanvasElement>();
+const previewCache = new Map<string, HTMLCanvasElement | HTMLImageElement>();
 const BASE_PX = 320;
+// The bundle URL is content-hashed, so any map/generator change in a new build invalidates stored previews.
+const STORE = import.meta.env.DEV ? null : `bf.map:${import.meta.url}:`;
+if (STORE) for (const k of Object.keys(localStorage)) if (k.startsWith('bf.map:') && !k.startsWith(STORE)) localStorage.removeItem(k);
 
-function buildPreviewCanvas(def: MapDef, seed: number): HTMLCanvasElement {
-  const key = `${def.id}:${seed}`, hit = previewCache.get(key);
+function buildPreviewCanvas(def: MapDef): HTMLCanvasElement | HTMLImageElement {
+  const hit = previewCache.get(def.id);
   if (hit) return hit;
-  const px = BASE_PX, t = buildTerrain(def, seed, def.maxPlayers), S = def.size, n = t.n, cv = document.createElement('canvas');
+  const url = STORE && localStorage.getItem(STORE + def.id);
+  if (url) { const img = new Image(); img.src = url; previewCache.set(def.id, img); return img; }
+  const px = BASE_PX, t = buildTerrain(def), S = def.size, n = t.n, cv = document.createElement('canvas');
   cv.width = cv.height = px; const g = cv.getContext('2d')!, img = g.createImageData(px, px), band = new Int16Array(px * px), STEP = 6;
   const at = (i: number, j: number) => ((j / px) * S | 0) * n + ((i / px) * S | 0);
   for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) { const k = at(i, j); band[j * px + i] = t.h[k] < t.waterLevel ? -1 : t.paved[k] > 0.3 ? -2 : Math.floor(t.h[k] / STEP); }
@@ -27,13 +32,14 @@ function buildPreviewCanvas(def: MapDef, seed: number): HTMLCanvasElement {
   const sc = px / S;
   for (const [k, x, z] of def.points) { g.fillStyle = k === 'rig' ? '#222' : '#f2b33d'; g.fillRect(x * sc - 2, z * sc - 2, 4, 4); }
   def.slots.forEach(([x, z], i) => { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x * sc, z * sc, 5, 0, 6.3); g.stroke(); g.fill(); g.fillStyle = '#000'; g.font = 'bold 8px sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), x * sc, z * sc + 3); });
-  previewCache.set(key, cv);
+  previewCache.set(def.id, cv);
+  if (STORE) try { localStorage.setItem(STORE + def.id, cv.toDataURL('image/webp', 0.9)); } catch {}
   return cv;
 }
 
-export function renderPreview(def: MapDef, seed: number, px = 200): HTMLCanvasElement {
-  const src = buildPreviewCanvas(def, seed), cv = document.createElement('canvas');
+export function renderPreview(def: MapDef, px = 200): HTMLCanvasElement {
+  const src = buildPreviewCanvas(def), cv = document.createElement('canvas'), draw = () => cv.getContext('2d')!.drawImage(src, 0, 0, px, px);
   cv.width = cv.height = px;
-  cv.getContext('2d')!.drawImage(src, 0, 0, px, px);
+  if (src instanceof HTMLImageElement && !src.complete) src.addEventListener('load', draw, { once: true }); else draw();
   return cv;
 }

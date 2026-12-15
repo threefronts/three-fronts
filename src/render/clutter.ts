@@ -65,7 +65,7 @@ export class Clutter {
 
   private build() {
     this.built = true;
-    const c = this.client, t = c.terrain, S = c.size, rng = new Rng(c.seed * 17 + 3), f = makeNoise(c.seed + 733).fbm, biome = c.biome, open = openSite(c);
+    const c = this.client, t = c.terrain, S = c.size, rng = new Rng(20), f = makeNoise(734).fbm, biome = c.biome, open = openSite(c);
     const G: Inst[] = [], F: Inst[] = [], P: Inst[] = [];
     const push = (L: Inst[], x: number, z: number, s: number, cols: number[]) => L.push({ x, y: t.heightAt(x, z), z, s, yaw: rng.next() * 6.28, c: cols[Math.floor(rng.next() * cols.length)] });
     for (let z = 2; z < S - 2; z += 1.5) for (let x = 2; x < S - 2; x += 1.5) {

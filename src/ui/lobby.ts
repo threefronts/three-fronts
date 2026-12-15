@@ -10,7 +10,7 @@ import type { DayMode } from '../sim/daycycle';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }
-export interface LobbyResult { map: string; seed: number; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; load?: string }
+export interface LobbyResult { map: string; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; load?: string }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan', 'Orange', 'Pink'];
@@ -29,11 +29,9 @@ const PRESETS: { name: string; apply: (s: Seat[]) => void }[] = [
   { name: 'Co-op vs AI', apply: (s) => s.forEach((x, i) => { x.kind = i === 0 ? 'human' : i === 1 ? 'medium' : i < 4 ? 'hard' : 'closed'; x.team = i < 2 ? 0 : 1; }) },
 ];
 
-const MAP_SEED = 1;
-
 export function showLobby(): Promise<LobbyResult | null> {
   const el = document.getElementById('screen')!, q = new URLSearchParams(location.search);
-  const st = { map: q.get('map') ?? 'valley', seed: +(q.get('seed') ?? MAP_SEED), seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
+  const st = { map: q.get('map') ?? 'valley', seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
   const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
   reset();
 
@@ -64,7 +62,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     const step = () => {
       if (i >= PUBLIC_MAPS.length || !mapsEl.isConnected) return;
       const m = PUBLIC_MAPS[i++], host = cards.get(m.id)?.querySelector('.pv') as HTMLElement | null;
-      if (host && !host.childElementCount) host.appendChild(renderPreview(m, st.seed, 110));
+      if (host && !host.childElementCount) host.appendChild(renderPreview(m, 110));
       setTimeout(step, 30);
     };
     setTimeout(step, 30);
@@ -75,7 +73,7 @@ export function showLobby(): Promise<LobbyResult | null> {
 
   const drawPreview = () => {
     const def = getMap(st.map), box = $('lpv'); box.innerHTML = '';
-    const cv = renderPreview(def, st.seed, 420); box.appendChild(cv);
+    const cv = renderPreview(def, 420); box.appendChild(cv);
     def.slots.forEach(([x, z], i) => {
       const s = st.seats[i], b = document.createElement('button'); b.className = 'spot' + (s.kind === 'closed' ? ' off' : '') + (st.pick === i ? ' pick' : '') + (s.kind === 'human' ? ' me' : '');
       b.style.left = `${(x / def.size) * 100}%`; b.style.top = `${(z / def.size) * 100}%`; b.style.setProperty('--c', hex(PLAYER_COLORS[i % PLAYER_COLORS.length]));
@@ -141,8 +139,8 @@ export function showLobby(): Promise<LobbyResult | null> {
   const mapcard = $('mapcard'), modal = $('mapmodal');
   let cardKey = '';
   const drawCard = () => {
-    const key = `${st.map}:${st.seed}`; if (key === cardKey) return; cardKey = key;
-    const def = getMap(st.map); $('pv').replaceChildren(renderPreview(def, st.seed, 420));
+    if (st.map === cardKey) return; cardKey = st.map;
+    const def = getMap(st.map); $('pv').replaceChildren(renderPreview(def, 420));
     mapcard.innerHTML = `<div class="mt"><b>${def.name}</b><small>${def.maxPlayers} players · ${def.biome}</small><span>${def.desc}</span><em>CHANGE MAP</em></div>`;
   };
   const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeMaps(); } };
@@ -167,7 +165,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     $('go').onclick = () => {
       if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('NEED AT LEAST TWO TEAMS'); setTimeout(() => setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
-      done({ map: st.map, seed: st.seed, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
+      done({ map: st.map, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
     };
   });
 }

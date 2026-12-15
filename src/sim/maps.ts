@@ -75,10 +75,11 @@ function thermalErode(t: Terrain, talusSlope: number, iterations: number) {
     }
   }
 }
-export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water = 2.4): Terrain {
+const MAP_SEED = 1;
+export function buildTerrain(def: MapDef, water = 2.4): Terrain {
   const t = new Terrain(def.size, water), S = def.size, N = t.n;
-  const { fbm } = makeNoise(seed), lake = makeNoise(seed + 77).fbm;
-  const bases = def.slots.slice(0, nPlayers), flats: [string, number, number][] = [...def.points, ...bases.map((_, i) => ['supply', ...baseSupply(def, i)] as [string, number, number])];
+  const { fbm } = makeNoise(MAP_SEED), lake = makeNoise(MAP_SEED + 77).fbm;
+  const bases = def.slots, flats: [string, number, number][] = [...def.points, ...bases.map((_, i) => ['supply', ...baseSupply(def, i)] as [string, number, number])];
   const dryMap = new Float32Array(N * N);
   const bMax2 = BASE_FLAT[1] * BASE_FLAT[1], fMax2 = 21 * 21;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -87,7 +88,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
     for (const [, px, pz] of flats) { const dx = i - px, dz = j - pz, r2 = dx * dx + dz * dz; if (r2 < fMax2) d = Math.max(d, 1 - smooth(9, 21, Math.sqrt(r2))); }
     dryMap[j * N + i] = d;
   }
-  const plan = def.biome === 'urban' ? cityPlan(def, seed, nPlayers) : null;
+  const plan = def.biome === 'urban' ? cityPlan(def) : null;
   const lakeDry = new Float32Array(N * N), [l0, l1] = def.lakes ? [30, 50] : [56, 80], lMax2 = l1 * l1;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     let d = dryMap[j * N + i];
@@ -118,7 +119,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   }
   if (def.biome !== 'urban') {
     thermalErode(t, def.sculpt ? 0.32 : 0.6, def.sculpt ? 50 : 30);
-    const micro = makeNoise(seed + 303).fbm;
+    const micro = makeNoise(MAP_SEED + 303).fbm;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; t.h[k] += micro(i / 11 + 5, j / 11 + 9, 2) * 0.3 * (1 - dryMap[k]); }
   }
   for (const [, px, pz] of flats) {
@@ -151,9 +152,9 @@ const polyDist = (r: [number, number][], x: number, z: number) => { let d = 1e9;
 export const riverDist = (p: CityPlan, x: number, z: number) => polyDist(p.river, x, z);
 
 const plans = new Map<string, CityPlan>();
-export function cityPlan(def: MapDef, seed: number, nPlayers: number): CityPlan {
-  const key = `${def.id}:${seed}:${nPlayers}`, hit = plans.get(key); if (hit) return hit;
-  const S = def.size, f = S / 320, C = S / 2, r1 = def.slots[0][0], r2 = Math.round(S * 0.3), rng = new Rng(seed * 4513 + 77);
+export function cityPlan(def: MapDef): CityPlan {
+  const hit = plans.get(def.id); if (hit) return hit;
+  const S = def.size, f = S / 320, C = S / 2, r1 = def.slots[0][0], r2 = Math.round(S * 0.3), rng = new Rng(MAP_SEED * 4513 + 77);
   const flats: [number, number][] = [...def.points.map(([, x, z]) => [x, z] as [number, number]), ...def.slots.map((_, i) => baseSupply(def, i))];
   const base: [number, number][] = [[112, -8], [118, 36], [128, 80], [124, 128], [160, 124], [196, 128], [200, 180], [194, 232], [204, 280], [210, 328]].map(([x, z]) => [x * f, z * f]);
   const clear = (r: [number, number][]) => flats.every(([x, z]) => polyDist(r, x, z) > 28 * f) && def.slots.every(([x, z]) => polyDist(r, x, z) > 62 * f);
@@ -213,7 +214,7 @@ export function cityPlan(def: MapDef, seed: number, nPlayers: number): CityPlan 
   }
   if (ml) ml.use = 2;
   const plan: CityPlan = { roads, lots, river, flats, monument, r1 };
-  plans.set(key, plan); return plan;
+  plans.set(def.id, plan); return plan;
 }
 
 function carveRivers(t: Terrain, def: MapDef) {
@@ -279,8 +280,8 @@ function paintCity(t: Terrain, p: CityPlan) {
   }
 }
 
-function placer(w: World, def: MapDef, nPlayers: number) {
-  const t = w.terrain, NC = def.size / B, occ = new Uint8Array(NC * NC), slots = def.slots.slice(0, nPlayers);
+function placer(w: World, def: MapDef) {
+  const t = w.terrain, NC = def.size / B, occ = new Uint8Array(NC * NC), slots = def.slots;
   const mark = (gx: number, gz: number, bw: number, bd: number) => { for (let j = Math.max(0, gz); j < Math.min(NC, gz + bd); j++) for (let i = Math.max(0, gx); i < Math.min(NC, gx + bw); i++) occ[j * NC + i] = 1; };
   for (const b of w.buildings) mark(b.gx / B - 2, b.gz / B - 2, b.w + 4, b.d + 4);
   const rectD = (x0: number, z0: number, x1: number, z1: number, x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
@@ -307,8 +308,8 @@ function placer(w: World, def: MapDef, nPlayers: number) {
   return { fits, place, free, NC };
 }
 
-function placeProps(w: World, def: MapDef, nPlayers: number) {
-  const { place, free } = placer(w, def, nPlayers);
+function placeProps(w: World, def: MapDef) {
+  const { place, free } = placer(w, def);
   for (const [type, x, z, fl, rot] of def.props!) {
     const d = w.cfg.buildings[type], bw = rot ? d.d : d.w, bd = rot ? d.w : d.d, gx = Math.round(x / B - bw / 2), gz = Math.round(z / B - bd / 2);
     if (free(gx, gz, bw, bd)) place(type, gx, gz, bw, bd, fl ?? d.floors);
@@ -330,8 +331,8 @@ const POOLS: [BuildingType, number][][] = [
 
 // Per-quadrant budgets: lots are generated quadrant by quadrant, so a global cap starved the last base's quarter.
 const CITY_MAX = 90, CITY_VOL = 3250;
-function populateCity(w: World, def: MapDef, nPlayers: number) {
-  const p = cityPlan(def, w.seed, nPlayers), rng = w.rng, S = def.size, f = S / 320, { fits, place } = placer(w, def, nPlayers), N = w.terrain.n;
+function populateCity(w: World, def: MapDef, rng: Rng) {
+  const p = cityPlan(def), S = def.size, f = S / 320, { fits, place } = placer(w, def), N = w.terrain.n;
   const dims = (type: BuildingType, zone: number, dc: number): [number, number, number] => {
     switch (type) {
       case 'tower': return [rng.int(3, 4), rng.int(3, 4), clamp(Math.round(11 - dc / 10 + rng.range(-1.5, 1.5)), 4, 10)];
@@ -372,9 +373,9 @@ function populateCity(w: World, def: MapDef, nPlayers: number) {
   }
 }
 
-function populateRural(w: World, def: MapDef, nPlayers: number) {
-  const S = def.size, rng = w.rng, t = w.terrain, N = t.n, desert = def.biome === 'desert', { fits, place } = placer(w, def, nPlayers);
-  const bases = def.slots.slice(0, nPlayers), near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < BASE_CLEAR) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
+function populateRural(w: World, def: MapDef, rng: Rng) {
+  const S = def.size, t = w.terrain, N = t.n, desert = def.biome === 'desert', { fits, place } = placer(w, def);
+  const bases = def.slots, near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < BASE_CLEAR) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
   const want = Math.round((desert ? 9 : 12) * (S * S) / (256 * 256) * (def.fill ?? 1)), taken: [number, number][] = [];
   const lane = (x: number, z: number, hz: boolean, len: number, ph: number, hw: number) => {
     for (let a = -len; a <= len; a++) {
@@ -407,7 +408,8 @@ function populateRural(w: World, def: MapDef, nPlayers: number) {
   }
 }
 
-export function populate(w: World, def: MapDef, nPlayers: number) {
-  if (def.props) placeProps(w, def, nPlayers);
-  if (def.biome === 'urban') populateCity(w, def, nPlayers); else populateRural(w, def, nPlayers);
+export function populate(w: World, def: MapDef) {
+  const rng = new Rng(MAP_SEED * 7919 + 13);
+  if (def.props) placeProps(w, def);
+  if (def.biome === 'urban') populateCity(w, def, rng); else populateRural(w, def, rng);
 }

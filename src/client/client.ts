@@ -21,7 +21,7 @@ const lerpAng = (a: number, b: number, t: number) => { let d = (b - a) % (Math.P
 
 export class SimClient {
   worker = new Worker(new URL('../host/worker.ts', import.meta.url), { type: 'module' });
-  terrain = new Terrain(64); terrainTex!: Float32Array; terrainVersion = 0; size = 256; nc = 128; biome = 'temperate'; mapName = ''; seed = 0; matchId = '';
+  terrain = new Terrain(64); terrainTex!: Float32Array; terrainVersion = 0; size = 256; nc = 128; biome = 'temperate'; mapName = ''; matchId = '';
   units: ViewUnit[] = []; unitById = new Map<number, ViewUnit>(); wrecks: ViewWreck[] = [];
   setup: PlayerSetup[] = [];
   fog: Uint8Array = new Uint8Array(0); fogN = 0; fogVersion = 0;
@@ -56,7 +56,7 @@ export class SimClient {
   }
 
   private onInit(r: InitReply) {
-    this.setup = r.setup; this.size = r.size; this.nc = r.size / CELL; this.biome = r.biome; this.mapName = r.mapName; this.seed = r.seed; this.matchId = r.match;
+    this.setup = r.setup; this.size = r.size; this.nc = r.size / CELL; this.biome = r.biome; this.mapName = r.mapName; this.matchId = r.match;
     this.terrain = new Terrain(r.size); this.bTop = new Float32Array(this.nc * this.nc).fill(-1e9); this.bId = new Int32Array(this.nc * this.nc).fill(-1);
     this.unpackTerrain(r.terrain);
     this.buildings = []; this.bById = new Map();

@@ -7,10 +7,10 @@ const K = 4, LK = 2;
 const axisH = (r: Road) => r.z0 === r.z1 && r.x0 !== r.x1;
 const axisV = (r: Road) => r.x0 === r.x1 && r.z0 !== r.z1;
 
-export function bakeCity(mapName: string, seed: number, nPlayers: number, size: number): CityBake | null {
+export function bakeCity(mapName: string, size: number): CityBake | null {
   const def = MAPS.find((m) => m.name === mapName || m.id === mapName);
   if (!def || def.biome !== 'urban') return null;
-  const p = cityPlan(def, seed, nPlayers), R = size * K, D = new Uint8Array(R * R * 4), N = size + 1, rd = new Float32Array(N * N);
+  const p = cityPlan(def), R = size * K, D = new Uint8Array(R * R * 4), N = size + 1, rd = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) rd[j * N + i] = riverDist(p, i, j);
   const rdAt = (x: number, z: number) => rd[Math.min(size, Math.round(z)) * N + Math.min(size, Math.round(x))];
   const cov = (half: number, d: number) => Math.min(1, Math.max(0, (half - d) * K + 0.5));

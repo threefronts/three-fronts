@@ -36,7 +36,7 @@ export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash:
 export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0x22d3ee, 0xf97316, 0xec4899];
 
 export class World {
-  cfg: Balance; rng: Rng; time = 0; tickN = 0; seed: number; map: MapDef; size: number;
+  cfg: Balance; rng: Rng; time = 0; tickN = 0; map: MapDef; size: number;
   terrain: Terrain; nav: NavGrid; hash: Hash;
   players: Player[] = []; units: Unit[] = []; buildings: Building[] = []; points: CapturePoint[] = [];
   projectiles: Projectile[] = []; markers: Marker[] = []; wrecks: Unit[] = [];
@@ -51,11 +51,11 @@ export class World {
   gatherT = 0; pointT = 0; victT = 0; markerId = 1;
   vcell = 4; vn = 0; visN = 0; visionK = 1; vis: Uint8Array[] = []; expl: Uint8Array[] = []; visT = 99;
 
-  constructor(specs: PlayerSpec[], seed = 1, cfg: Balance = cloneBalance(), mapId = 'valley') {
-    this.cfg = cfg; this.seed = seed; this.rng = new Rng(seed * 7919 + 13);
+  constructor(specs: PlayerSpec[], diceSeed = 1, cfg: Balance = cloneBalance(), mapId = 'valley') {
+    this.cfg = cfg; this.rng = new Rng(diceSeed * 7919 + 13);
     const def = this.map = getMap(mapId); this.size = def.size;
     const n = Math.min(specs.length, def.maxPlayers);
-    this.terrain = buildTerrain(def, seed, n, cfg.terrain.waterLevel);
+    this.terrain = buildTerrain(def, cfg.terrain.waterLevel);
     this.nav = new NavGrid(this.terrain, [0.55, 0.9]); this.hash = new Hash(def.size);
     specs.slice(0, n).forEach((s, i) => {
       const [bx, bz] = def.slots[s.slot ?? i], eff = effectiveFor(s.faction ?? 'aegis', s.sub ?? '');
@@ -65,7 +65,7 @@ export class World {
     });
     for (const [k, x, z] of def.points) addPoint(this, k, x, z, cfg.supply.stock);
     this.players.forEach((p) => { const [x, z] = baseSupply(def, p.slot); addPoint(this, 'supply', x, z, cfg.supply.baseStock); });
-    populate(this, def, n);
+    populate(this, def);
     if (this.cfg.mutators?.nightRaid) {
       this.cfg.cycle = { enabled: true, dayLength: 1e9, start: 0.75, nightVision: 0.5 };
       this.cfg.powers.flare.cooldown = 16;

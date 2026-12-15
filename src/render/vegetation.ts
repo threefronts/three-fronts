@@ -42,7 +42,7 @@ export class Vegetation {
   }
 
   private generate() {
-    const c = this.client, t = c.terrain, S = c.size, rng = new Rng(c.seed * 31 + 7), f = makeNoise(c.seed + 901).fbm, biome = c.biome;
+    const c = this.client, t = c.terrain, S = c.size, rng = new Rng(38), f = makeNoise(902).fbm, biome = c.biome;
     const area = (S * S) / (256 * 256), blocked = openSite(c);
     const hqs = c.buildings.filter((b) => b.type === 'hq');
     const add = (m: number, x: number, z: number, s: number) => this.plants.push({ m, x, z, y: t.heightAt(x, z), s, yaw: rng.next() * 6.28, alive: true });

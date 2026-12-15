@@ -11,7 +11,7 @@ export const U_FLAGS_SLOT = 16, U_AUX_SLOT = 17;
 export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024 } as const;
 
 export type Cmd =
-  | { c: 'init'; specs: PlayerSpec[]; seed: number; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string }
+  | { c: 'init'; specs: PlayerSpec[]; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string }
   | { c: 'save' }
   | { c: 'load'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
@@ -53,7 +53,7 @@ export type Cmd =
 export interface StaticBuilding { id: number; type: string; owner: number; team: number; gx: number; gz: number; cx: number; cz: number; w: number; d: number; floors: number; baseY: number; capacity: number; yaw: number }
 export interface PlayerInfo { id: number; team: number; name: string; human: boolean; color: number; money: number; income: number; defeated: boolean; cdB: number; cdC: number; cd: Record<PowerKind, number>; ups: string[]; heroCd: number; heroLost: number; kills: number; lost: number; spent: number; made: number; earned: number; pop: number; tally: Tally; reqT: number; reqLost: number; morale: number; surgeT: number; scrap: number; cp: number; gen: number; picks: string[] }
 export interface PlayerSetup { faction: string; sub: string; slot: number; eff: Effective }
-export interface InitReply { m: 'init'; match: string; setup: PlayerSetup[]; size: number; biome: string; mapName: string; seed: number; buildings: StaticBuilding[]; points: { id: number; kind: string; x: number; z: number; baseY: number }[]; players: PlayerInfo[]; terrain: Float32Array }
+export interface InitReply { m: 'init'; match: string; setup: PlayerSetup[]; size: number; biome: string; mapName: string; buildings: StaticBuilding[]; points: { id: number; kind: string; x: number; z: number; baseY: number }[]; players: PlayerInfo[]; terrain: Float32Array }
 export interface BDirty { id: number; alive: Uint8Array; dmg: Uint8Array }
 export interface AiInfo { pid: number; diff: string; phase: string; target: string; tasks: number }
 export interface Snap {

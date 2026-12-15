@@ -64,7 +64,7 @@ async function run(name: string) {
   for (const k in B) delete B[k];
   fake = 0; posts = 0; postBytes = 0; hookMs = 0; snapHash = createHash("sha1");
   const specs = Array.from({ length: s.n }, (_, i) => ({ name: `P${i}`, human: s.human && i === 0, team: s.teams?.[i] ?? i, faction: FAC[i % 3] }));
-  send({ c: 'init', specs, seed: 7, cfg: cloneBalance(), ai: specs.map((_, pid) => ({ pid, diff: s.diff ?? 'hard' })), map: s.map });
+  send({ c: 'init', specs, cfg: cloneBalance(), ai: specs.map((_, pid) => ({ pid, diff: s.diff ?? 'hard' })), map: s.map });
   send({ c: 'speed', v: 1 });
   const prof = process.argv.includes('--prof') ? new Session() : null;
   if (prof) { prof.connect(); await prof.post('Profiler.enable'); await prof.post('Profiler.setSamplingInterval', { interval: 200 }); await prof.post('Profiler.start'); }

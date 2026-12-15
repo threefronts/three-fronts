@@ -22,3 +22,14 @@ describe('skirmish maps 3', () => {
     for (const s of m.slots) expect(near(sig(s), s0), `slot ${s}`).toBe(true);
   }, 30000);
 });
+
+describe('fixed maps', () => {
+  for (const id of ['valley', 'city', 'dunes']) it(`${id} is identical for any player count and dice seed`, () => {
+    const props = (w: World) => w.buildings.filter((b) => b.owner < 0).map((b) => `${b.type}@${b.gx},${b.gz}`).sort();
+    const two = new World([{ name: 'a', human: false, team: 0 }, { name: 'b', human: false, team: 1 }], 2, undefined, id);
+    const full = mk(id);
+    expect(props(two)).toEqual(props(full));
+    const N = full.terrain.n, offBase = (k: number) => getMap(id).slots.every(([x, z]) => Math.hypot(x - k % N, z - ((k / N) | 0)) > 40);
+    expect(two.terrain.h.every((v, k) => v === full.terrain.h[k] || !offBase(k))).toBe(true);
+  });
+});

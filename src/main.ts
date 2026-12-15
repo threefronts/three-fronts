@@ -31,7 +31,7 @@ const ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236, S
 function matchFromUrl(q: URLSearchParams): LobbyResult {
   const map = q.get('map') ?? 'valley', def = getMap(map);
   return {
-    map, seed: +(q.get('seed') ?? 3), seats: seatsFromParams(q, def.maxPlayers), quality: (q.get('q') as LobbyResult['quality']) ?? storedQuality() ?? 'high',
+    map, seats: seatsFromParams(q, def.maxPlayers), quality: (q.get('q') as LobbyResult['quality']) ?? storedQuality() ?? 'high',
     ...gameSettings(q), ...(!q.has('daynight') && def.daynight ? { daynight: def.daynight } : {}), spectate: q.has('spec'),
   };
 }
@@ -64,7 +64,7 @@ async function startSim(menu: LobbyResult, load: Loading): Promise<{ client: Sim
   cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient(), firstSnap = new Promise<void>((r) => (client.onSnap = r));
   const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null;
-  if (saved) client.load(saved); else client.send({ c: 'init', specs, seed: menu.seed, cfg, ai, map: menu.map });
+  if (saved) client.load(saved); else client.send({ c: 'init', specs, cfg, ai, map: menu.map });
   client.send({ c: 'speed', v: menu.speed });
   try { await client.ready; } catch (e) { alert((e as Error).message); backToMenu(); return null; }
   await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;

@@ -188,7 +188,7 @@ export class WorldView {
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     SHARED.terrain = this.tex;
 
-    this.city = bakeCity(client.mapName, client.seed, client.players.length, SIZE); const blank = blankTex();
+    this.city = bakeCity(client.mapName, SIZE); const blank = blankTex();
     const tm = withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, bakeDetailTexture(stage.renderer))), dm = terrainDepthMaterial(this.tex, SIZE);
     this.terrain = new THREE.Group();
     const T = 48;

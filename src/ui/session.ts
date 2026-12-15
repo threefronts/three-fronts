@@ -19,7 +19,7 @@ const ATTRACT_FACTIONS = ['aegis', 'dominion', 'militia', 'dominion'];
 export function attractSetup(): LobbyResult {
   const map = getMap('valley');
   return {
-    map: map.id, seed: 7, quality: 'medium', speed: 1, daynight: 'cycle', money: 2500, spectate: true,
+    map: map.id, quality: 'medium', speed: 1, daynight: 'cycle', money: 2500, spectate: true,
     seats: Array.from({ length: map.maxPlayers }, (_, i) => { const f = getFaction(ATTRACT_FACTIONS[i % ATTRACT_FACTIONS.length]); return { slot: i, kind: 'hard' as Difficulty, team: i % 2, faction: f.id, sub: f.subs[0].id }; }),
   };
 }

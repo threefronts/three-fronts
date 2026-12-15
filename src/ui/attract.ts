@@ -33,7 +33,7 @@ export function startAttract(canvas: HTMLCanvasElement, prog: Progress = () => {
     busy = true; const menu = attractSetup(), l = layout(menu);
     report(0.05, 'Generating terrain and cities…');
     cl = new SimClient(); const first = new Promise<void>((r) => (cl.onSnap = r));
-    cl.send({ c: 'init', specs: l.specs, seed: menu.seed, cfg: loadBalance(), ai: l.ai, map: menu.map });
+    cl.send({ c: 'init', specs: l.specs, cfg: loadBalance(), ai: l.ai, map: menu.map });
     if (held) cl.send({ c: 'pause', v: true });
     await cl.ready; report(0.35, 'Deploying forces…'); await first; cl.onSnap = null;
     endAt = 0;

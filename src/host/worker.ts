@@ -27,7 +27,7 @@ function packTerrain(world: World, full = true) {
 }
 
 function init(c: Extract<Cmd, { c: 'init' }>) {
-  const nw = new World(c.specs, c.seed, c.cfg, c.map);
+  const nw = new World(c.specs, 1, c.cfg, c.map);
   installAI(nw, c.ai);
   begin(nw, true);
 }
@@ -49,7 +49,7 @@ function begin(nw: World, fresh: boolean) {
   if (viewer >= 0 && fresh) w.stepVision(1);
   primeSave(w);
   const r: InitReply = {
-    m: 'init', match: w.id, setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, seed: w.seed, terrain: packTerrain(w).data,
+    m: 'init', match: w.id, setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, terrain: packTerrain(w).data,
     buildings: w.buildings.filter(shown).map(staticB),
     points: w.points.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, baseY: p.baseY })), players: playerInfo(w),
   };

@@ -5,10 +5,10 @@ import { getMap, buildTerrain } from '../sim/maps';
 import { CELL, type Field, type NavClass, type NavGrid } from '../sim/nav';
 import { World, type PlayerSpec } from '../sim/world';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 type J = any;
 export interface SaveData {
-  v: number; map: string; seed: number; specs: PlayerSpec[]; uid: number; rng: number; time: number; cfg: Balance;
+  v: number; map: string; specs: PlayerSpec[]; uid: number; rng: number; time: number; cfg: Balance;
   world: J; units: J[]; wrecks: J[]; buildings: J[]; points: J[]; terrain: J; nav: J; fields: { cls: NavClass; tx: number; tz: number }[];
   ais: J[]; shared: J[];
 }
@@ -74,7 +74,7 @@ const FIELD_REFRESH_BUDGET_MS = 120;
 const bases = new WeakMap<World, { wl: number; h: Float32Array; paved: Float32Array }>();
 function baseTerrain(w: World, wl: number) {
   let b = bases.get(w); if (b?.wl === wl) return b;
-  const t = buildTerrain(getMap(w.map.id), w.seed, w.players.length, wl); bases.set(w, (b = { wl, h: t.h, paved: t.paved })); return b;
+  const t = buildTerrain(getMap(w.map.id), wl); bases.set(w, (b = { wl, h: t.h, paved: t.paved })); return b;
 }
 
 export const primeSave = (w: World) => void baseTerrain(w, w.terrain.waterLevel);
@@ -98,7 +98,7 @@ export function saveWorld(w: World): SaveData {
     return [k, enc(x, c)];
   })));
   const d: SaveData = {
-    v: SAVE_VERSION, map: w.map.id, seed: w.seed, uid: nextUid(), rng: w.rng.state, time: w.time, cfg: structuredClone(w.cfg),
+    v: SAVE_VERSION, map: w.map.id, uid: nextUid(), rng: w.rng.state, time: w.time, cfg: structuredClone(w.cfg),
     specs: w.players.map((p) => ({ name: p.name, human: p.human, team: p.team, faction: p.faction, sub: p.sub, slot: p.slot })),
     world: body(w, c, WORLD_SKIP), units: w.units.map((u) => body(u, c)), wrecks: w.wrecks.map((u) => body(u, c)), buildings: w.buildings.map((b) => body(b, c)), points: w.points.map((p) => body(p, c)),
     terrain: { wl, version: t.version, h: enc(xor(t.h, base.h), c), scorch: enc(t.scorch, c), rubble: enc(t.rubble, c), craters: enc(t.craters, c), paved: enc(xor(t.paved, base.paved), c) },
@@ -113,7 +113,7 @@ export function saveWorld(w: World): SaveData {
 
 export function loadWorld(d: SaveData): { w: World } {
   if (d.v !== SAVE_VERSION) throw new Error(`Unsupported save version ${d.v}`);
-  const w = new World(d.specs, d.seed, backfillDefaults(structuredClone(d.cfg), cloneBalance()), d.map);
+  const w = new World(d.specs, 1, backfillDefaults(structuredClone(d.cfg), cloneBalance()), d.map);
   installAI(w, d.ais.map((a) => ({ pid: a.pid as number, diff: a.diff as Difficulty })));
   const r: Refs = { u: new Map(), b: new Map(), p: new Map(), f: [] };
   const shells = <T extends { id: number }>(list: J[], proto: object, m: Map<number, T>) => list.map((o) => { const e = Object.create(proto) as T; m.set(o.id, e); return e; });
