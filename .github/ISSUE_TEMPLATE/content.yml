@@ -1,0 +1,41 @@
+name: New unit or building
+description: Propose a unit, building or command power
+labels: [content]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Unit, Building, Command power]
+    validations:
+      required: true
+  - type: dropdown
+    id: faction
+    attributes:
+      label: Faction
+      options: [United States, China, Middle East Coalition, All / neutral]
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Name
+    validations:
+      required: true
+  - type: textarea
+    id: role
+    attributes:
+      label: Role
+      description: What gap does it fill, and what does it counter / get countered by?
+    validations:
+      required: true
+  - type: textarea
+    id: stats
+    attributes:
+      label: Rough stats
+      description: Cost, build time, health, damage, range, speed, prerequisites. Ballpark is fine.
+  - type: textarea
+    id: look
+    attributes:
+      label: Look and feel
+      description: Silhouette, references, sounds.

@@ -1,0 +1,40 @@
+name: Bug report
+description: Something broke or behaves wrong
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown top right on the title screen, e.g. v0.8.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Skirmish on Valley, hard AI
+        2. Garrison a squad in a building
+        3. ...
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Campaign, Skirmish, Spectator, Menus, Other]
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 140, macOS
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots, video or console log
