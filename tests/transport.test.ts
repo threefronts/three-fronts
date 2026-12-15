@@ -28,14 +28,21 @@ describe('transports and medics', () => {
     const w = mk(), x = mid(w), z = mid(w), v = w.spawnUnit('apc', 0, x, z);
     const sq = Array.from({ length: 6 }, (_, i) => w.spawnUnit('squad', 0, x + 3 + i, z + 3));
     for (const u of sq) w.board(u, v);
-    expect(v.riders.length).toBe(5); expect(sq[5].ride).toBe(null);
+    expect(v.riders.length).toBe(4); expect(sq[4].ride).toBe(null);
     sq[2].hp = 20; w.orderBoard([sq[5]], v, true);
-    expect(sq[2].ride).toBe(null); expect(v.riders.length).toBe(4);
+    expect(sq[2].ride).toBe(null); expect(v.riders.length).toBe(3);
     run(w, 3); expect(sq[5].ride).toBe(v);
-    w.unloadOne(0, v.id, sq[0].id); expect(sq[0].ride).toBe(null); expect(v.riders.length).toBe(4);
+    w.unloadOne(0, v.id, sq[0].id); expect(sq[0].ride).toBe(null); expect(v.riders.length).toBe(3);
     w.damageUnit(v, 1e6, 1);
     expect(v.alive).toBe(false); expect(sq.filter((u) => u.ride).length).toBe(0);
     expect(sq[1].hp).toBeLessThan(sq[1].maxHp * 0.6);
+  }, 60000);
+
+  it('APC passengers fire their own weapons from inside', () => {
+    const w = mk(), x = mid(w), z = mid(w), v = w.spawnUnit('apc', 0, x, z), r = w.spawnUnit('rpg', 0, x + 2, z);
+    w.board(r, v); const foe = w.spawnUnit('tank', 1, x + 20, z); w.visT = 1;
+    run(w, 6);
+    expect(r.ride).toBe(v); expect(r.firedT).toBeGreaterThan(0); expect(foe.hp).toBeLessThan(foe.maxHp);
   }, 60000);
 
   it('medics heal nearby infantry, Advanced Triage speeds it up, vehicles are ignored', () => {

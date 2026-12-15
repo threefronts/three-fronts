@@ -8,7 +8,7 @@ import { dismount, ejectUnit, evictWeakest, release, tunnelUnits } from './garri
 import { orderMove } from './orders';
 
 export const carryCap = (w: World, v: Unit) => carrySeats(w.cfg, v.kind, w.players[v.owner]?.faction ?? '');
-export const firePort = (w: World, v: Unit) => v.kind === 'jeep' && w.players[v.owner]?.faction === 'aegis';
+export const firePort = (w: World, v: Unit) => v.kind === 'apc' || v.kind === 'jeep' && w.players[v.owner]?.faction === 'aegis';
 export const landed = (w: World, v: Unit) => v.kind !== 'chinook' || deployed(w, v);
 
 export function land(w: World, v: Unit) {

@@ -380,7 +380,7 @@ export class AIPlayer implements Ticker {
     if (!defenders.length) return;
     for (const u of defenders) this.tasks.set(u.id, { type: 'defend', until: this.defendUntil, x: threat.x, z: threat.z });
     this.go(defenders.filter((u) => u.kind !== 'howitzer' || dist(u, threat!) > w.def(this.pid, 'howitzer').range), threat.x, threat.z);
-    w.orderUnload(defenders.filter((u) => carryCap(w, u) > 0 && !firePort(w, u)));
+    w.orderUnload(defenders.filter((u) => carryCap(w, u) > 0 && (u.kind === 'apc' || !firePort(w, u))));
     if (threat.home) {
       this.mode = 'gather';
       if (w.tunnelUnits(this.pid).length) {
@@ -585,7 +585,7 @@ export class AIPlayer implements Ticker {
 
   private ferry(S: Unit[], target: { x: number; z: number }) {
     const w = this.w; let any = false;
-    for (const v of S.filter((u) => u.riders.length && !firePort(w, u))) {
+    for (const v of S.filter((u) => u.riders.length && (u.kind === 'apc' || !firePort(w, u)))) {
       const d = dist(v, target) || 1, k = Math.max(0, (d - (v.kind === 'chinook' ? 60 : 24)) / d);
       this.tasks.set(v.id, { type: 'ferry', x: v.x + (target.x - v.x) * k, z: v.z + (target.z - v.z) * k, until: w.time }); any = true;
       for (const [id, t] of this.tasks) if (t.type === 'board' && t.apc === v) this.tasks.delete(id);

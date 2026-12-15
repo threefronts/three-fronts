@@ -184,7 +184,7 @@ export const DEFAULT_BALANCE = {
     triage: { name: 'Advanced Triage', desc: 'Medics heal 60% faster.', cost: 500, time: 25, building: 'barracks', icon: 'medic', faction: 'aegis', mods: { heal: 1.6 } },
   } as Record<string, UpgradeDef>,
   abilities: { horde: { radius: 20, min: 5, rof: 0.15, faction: 'dominion' }, deploy: { setup: 2, range: 0.25 }, aura: { radius: 16, heal: 0.03 }, warcry: { radius: 20 }, stealth: { calm: 3 }, medic: { radius: 10, heal: 0.035, n: 3, seek: 28, xp: 0.5 } },
-  transport: { capacity: 5, port: 0.15, ejectDmg: 0.5, chinook: 8, jeep: 1 },
+  transport: { capacity: 4, ejectDmg: 0.5, chinook: 8, jeep: 1 },
   hero: { respawn: 60, rebuildCost: 0.75, xp: 2 },
   points: {
     rig: { income: 5, radius: 9, captureTime: 20, bonus: 300 },
