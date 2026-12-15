@@ -189,7 +189,7 @@ export class WorldView {
     SHARED.terrain = this.tex;
 
     this.city = bakeCity(client.mapName, SIZE); const blank = blankTex();
-    const tm = withFog(terrainMaterial(this.noise, this.tex, 2.4, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, bakeDetailTexture(stage.renderer))), dm = terrainDepthMaterial(this.tex, SIZE);
+    const tm = withFog(terrainMaterial(this.noise, this.tex, SHARED.water, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, bakeDetailTexture(stage.renderer))), dm = terrainDepthMaterial(this.tex, SIZE);
     this.terrain = new THREE.Group();
     const T = 48;
     for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {

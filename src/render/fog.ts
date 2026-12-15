@@ -71,7 +71,7 @@ vec3 applyFogOfWar(vec3 c, float v){
 }`;
 
 export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
-  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uFlP = FLASH.uP; s.uniforms.uFlC = FLASH.uC;
+  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uFlP = FLASH.uP; s.uniforms.uFlC = FLASH.uC; s.uniforms.uCloud = CLOUD.uCloud;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFogWP;')
     .replace('#include <project_vertex>', `#include <project_vertex>
       #ifdef USE_INSTANCING
@@ -79,7 +79,8 @@ export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
       #else
         vFogWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}`)
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}\n${CLOUD_GLSL}`)
+    .replace('#include <lights_fragment_maps>', '{ float cs = cloudShade(vFogWP); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }\n#include <lights_fragment_maps>')
     .replace('#include <tonemapping_fragment>', '{ vec3 fl = flashAt(vFogWP); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
 }
 
@@ -92,13 +93,25 @@ export function withFog<T extends THREE.Material>(m: T): T {
 (globalThis as { __fog?: typeof FOG }).__fog = FOG;
 
 // fixed-size arrays: a varying light count would recompile the shader
-const FLASH_SLOTS = 8;
+// slots [0, PULSE) are decaying flashes; the rest are held each frame (fires)
+const FLASH_SLOTS = 16, PULSE = 8;
 export const FLASH = {
   uP: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4()) }, i: 0,
   push(x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
-    const i = FLASH.i = (FLASH.i + 1) % FLASH_SLOTS; FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
+    const i = FLASH.i = (FLASH.i + 1) % PULSE; FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
   },
-  decay(dt: number) { const f = Math.exp(-dt * 9); for (const c of FLASH.uC.value) if (c.w > 0.01) c.multiplyScalar(f); },
+  decay(dt: number) { const f = Math.exp(-dt * 9); for (let i = 0; i < PULSE; i++) { const c = FLASH.uC.value[i]; if (c.w > 0.01) c.multiplyScalar(f); } },
+  hold(j: number, x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
+    if (j >= FLASH_SLOTS - PULSE) return;
+    FLASH.uP.value[PULSE + j].set(x, y, z, r); FLASH.uC.value[PULSE + j].set(col[0] * k, col[1] * k, col[2] * k, 1);
+  },
+  release(from: number) { for (let i = PULSE + from; i < FLASH_SLOTS; i++) FLASH.uC.value[i].set(0, 0, 0, 0); },
 };
-const FLASH_GLSL = `uniform vec4 uFlP[${FLASH_SLOTS}]; uniform vec4 uFlC[${FLASH_SLOTS}];
+export const CLOUD = { uCloud: { value: new THREE.Vector4(0, 0, 0.45, 0.47) } };
+const CLOUD_GLSL = `uniform vec4 uCloud;
+float cH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
+float cloudShade(vec3 p){ vec2 q = (p.xz + uCloud.xy) * 0.016; float n = 0.55*cN(q) + 0.3*cN(q*2.1 + 5.2) + 0.15*cN(q*4.3 + 1.7);
+  return 1.0 - uCloud.z * smoothstep(uCloud.w - 0.06, uCloud.w + 0.06, n); }`;
+export const FLASH_GLSL = `uniform vec4 uFlP[${FLASH_SLOTS}]; uniform vec4 uFlC[${FLASH_SLOTS}];
 vec3 flashAt(vec3 p){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { vec4 l = uFlP[i]; float d = length(p - l.xyz) / l.w; s += uFlC[i].rgb * max(0.0, 1.0 - d) * max(0.0, 1.0 - d); } return s; }`;
