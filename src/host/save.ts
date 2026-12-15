@@ -101,7 +101,7 @@ export function saveWorld(w: World): SaveData {
     v: SAVE_VERSION, map: w.map.id, seed: w.seed, uid: nextUid(), rng: w.rng.state, time: w.time, cfg: structuredClone(w.cfg),
     specs: w.players.map((p) => ({ name: p.name, human: p.human, team: p.team, faction: p.faction, sub: p.sub, slot: p.slot })),
     world: body(w, c, WORLD_SKIP), units: w.units.map((u) => body(u, c)), wrecks: w.wrecks.map((u) => body(u, c)), buildings: w.buildings.map((b) => body(b, c)), points: w.points.map((p) => body(p, c)),
-    terrain: { wl, version: t.version, h: enc(xor(t.h, base.h), c), scorch: enc(t.scorch, c), rubble: enc(t.rubble, c), paved: enc(xor(t.paved, base.paved), c) },
+    terrain: { wl, version: t.version, h: enc(xor(t.h, base.h), c), scorch: enc(t.scorch, c), rubble: enc(t.rubble, c), craters: enc(t.craters, c), paved: enc(xor(t.paved, base.paved), c) },
     nav: { version: nav.version, blocked: enc(nav.blocked, c), slope: enc(nav.slope, c), bld: enc(nav.bld, c), top: enc(nav.top, c), cache: [] as [string, number][] },
     fields: [], ais, shared: [],
   };
@@ -119,7 +119,7 @@ export function loadWorld(d: SaveData): { w: World } {
   const shells = <T extends { id: number }>(list: J[], proto: object, m: Map<number, T>) => list.map((o) => { const e = Object.create(proto) as T; m.set(o.id, e); return e; });
   const units = shells(d.units, Unit.prototype, r.u), wrecks = shells(d.wrecks, Unit.prototype, r.u), buildings = shells(d.buildings, Building.prototype, r.b), points = shells(d.points, CapturePoint.prototype, r.p);
   const t = w.terrain, base = baseTerrain(w, d.terrain.wl), h = base.h.slice(), paved = base.paved.slice(), nav = w.nav, T = d.terrain, N = d.nav;
-  t.h = unxor(h, dec(T.h, r)); t.paved = unxor(paved, dec(T.paved, r)); t.scorch = dec(T.scorch, r); t.rubble = dec(T.rubble, r);
+  t.h = unxor(h, dec(T.h, r)); t.paved = unxor(paved, dec(T.paved, r)); t.scorch = dec(T.scorch, r); t.rubble = dec(T.rubble, r); if (T.craters) t.craters = dec(T.craters, r);
   t.waterLevel = T.wl; t.markDirty(); t.version = T.version;
   nav.blocked = dec(N.blocked, r); nav.slope = dec(N.slope, r); nav.bld = dec(N.bld, r); nav.top = dec(N.top, r); nav.version = N.version;
   r.f = d.fields.map((f) => recomputeField(nav, f.cls, f.tx, f.tz));

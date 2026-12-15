@@ -111,3 +111,35 @@ export const SCULPTED_MAPS: MapDef[] = [
     },
     props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20, 256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
 ];
+
+const road = (t: Terrain, a: P, b: P, w = 2.2, v = 0.42) => over(t, L(a, b, w), 0.01, (k) => { if (t.h[k] > t.waterLevel + 0.5 && t.paved[k] < v) t.paved[k] = v; });
+const causeway = (t: Terrain, a: P, b: P, span: number) => {
+  const hi = (t.heightAt(...a) + t.heightAt(...b)) / 2, lo = t.waterLevel + 0.9, m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+  to(t, L(a, b, 4), (x, z) => lo + (hi - lo) * smooth(span, half, Math.hypot(x - m[0], z - m[1])), 7); road(t, a, b, 2.6);
+};
+
+// Signature features for the generated maps; each respects the map's mirror symmetry so no slot gains from it.
+export const LANDMARKS: Record<string, Pick<MapDef, 'landmark' | 'props'>> = {
+  ridge: { landmark(t) {
+    for (const [a, b] of [[24, 100], [284, 360]]) { add(t, L([a, 384 - a], [b, 384 - b]), 6.5, 16); }
+    for (const [a, b] of [[104, 118], [146, 160], [224, 238], [266, 280]]) ridge(t, [a, 384 - a], [b, 384 - b], 2.4);
+  } },
+  valley: { landmark(t) {
+    const c: P = [216, 216];
+    for (const s of [[68, 68], [364, 364], [68, 364], [364, 68]] as P[]) road(t, s, c, 1.6, 0.3);
+    over(t, O(c, 30), 3, (k, e) => { if (e > -3 && t.paved[k] < 0.3) t.paved[k] = 0.3; });
+  }, props: ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[]).map(([a, b]) => ['hall', 216 + a * 44 + b * 14, 216 + b * 44 - a * 14, 2] as Prop) },
+  highlands: { landmark(t) {
+    pave(t, O([216, 216], 20), 0.42); rubble(t, O([216, 216], 70), 0.25);
+  }, props: ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[]).map(([a, b]) => ['tower', 216 + a * 64, 216 + b * 64, 4] as Prop) },
+  fordland: { landmark(t) {
+    causeway(t, [140, 192], [262, 192], 24); road(t, [126, 192], [276, 192], 2.2);
+  }, props: [['house', 160, 172], ['shop', 160, 212, 1], ['house', 242, 212], ['shop', 242, 172, 1], ['hall', 140, 160, 2], ['hall', 244, 224, 2]] },
+  steppe: { landmark(t) {
+    road(t, [24, 340], [656, 340], 2.8); causeway(t, [290, 340], [424, 340], 26);
+    for (const x of [140, 540]) for (const z of [300, 380]) boulders(t, [x, z], 5, 7);
+  } },
+  dunes: { landmark(t) {
+    for (const c of [[240, 240], [416, 240], [240, 416], [416, 416]] as P[]) { to(t, O(c, 16), t.waterLevel + 1.4, 26); pond(t, c, 8); }
+  } },
+};

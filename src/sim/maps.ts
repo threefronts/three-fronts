@@ -5,7 +5,7 @@ import { Building } from './entities';
 import { registerBuilding } from './buildings';
 import { Terrain } from './terrain';
 import type { World } from './world';
-import { SCULPTED_MAPS } from './sculpted';
+import { LANDMARKS, SCULPTED_MAPS } from './sculpted';
 
 export type Biome = 'temperate' | 'desert' | 'urban';
 export type Prop = [type: BuildingType, x: number, z: number, floors?: number, rotated?: boolean];
@@ -14,7 +14,7 @@ export interface MapDef {
   slots: [number, number][]; points: [PointKind, number, number][];
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
-  sculpt?: (t: Terrain) => void;
+  sculpt?: (t: Terrain) => void; landmark?: (t: Terrain) => void;
   props?: Prop[]; fill?: number; hills?: number; lakes?: number;
 }
 
@@ -53,7 +53,7 @@ const rescale = (m: MapDef): MapDef => {
   return { ...m, size: m.size * k, slots: m.slots.map(sc2), points: m.points.map(([p, x, z]) => [p, x * k, z * k] as [PointKind, number, number]),
     rivers: m.rivers?.map((r) => r.map(sc2)), fords: m.fords?.map(sc2), plateaus: m.plateaus?.map(([x, z, r, h]) => [x * k, z * k, r * k, h] as [number, number, number, number]) };
 };
-export const MAPS: MapDef[] = [...RAW.map(rescale), ...SCULPTED_MAPS];
+export const MAPS: MapDef[] = [...RAW.map((m) => ({ ...rescale(m), ...LANDMARKS[m.id] })), ...SCULPTED_MAPS];
 export function baseSupply(def: MapDef, i: number): [number, number] {
   const [bx, bz] = def.slots[i], m = def.size / 2, dx = m - bx, dz = m - bz, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 1 : -1;
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
@@ -134,7 +134,7 @@ export function buildTerrain(def: MapDef, seed: number, nPlayers: number, water 
   if (plan) paintCity(t, plan);
   if (def.biome !== 'desert') for (const [bx, bz] of bases) for (let j = Math.floor(bz - 24); j <= bz + 24; j++) for (let i = Math.floor(bx - 24); i <= bx + 24; i++)
     if (i >= 0 && j >= 0 && i < N && j < N && Math.hypot(i - bx, j - bz) < 22) t.paved[j * N + i] = 0.4;
-  def.sculpt?.(t);
+  def.sculpt?.(t); def.landmark?.(t);
   t.dirty = true;
   return t;
 }
