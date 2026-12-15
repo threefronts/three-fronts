@@ -51,7 +51,8 @@ export class Flames {
           vec3 rd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), S = vec3(vA.w, vB.x, vA.w), ro = (vW - vA.xyz)/S, d = rd/S;
           vec3 t0 = (-1.0 - ro)/d, t1 = (1.0 - ro)/d, lo = min(t0,t1), hi = max(t0,t1);
           float ta = max(max(lo.x,lo.y),lo.z), tb = min(min(hi.x,hi.y),hi.z);
-          tb = min(tb, (texture2D(tDepth, gl_FragCoord.xy/uSoftRes).r - gl_FragCoord.z)*uDepthR);
+          float tz = (texture2D(tDepth, gl_FragCoord.xy/uSoftRes).r - gl_FragCoord.z)*uDepthR, soft = smoothstep(0.0, 0.7, tz - ta);
+          tb = min(tb, tz);
           if (tb <= ta) discard;
           float mode = vB.w, sd = vB.z*13.0, ph = hg(dot(rd, uSun), 0.5);
           vec3 sL = normalize(uSun/S);
@@ -83,7 +84,7 @@ export class Flames {
             T *= 1.0 - a*mix(1.0, 0.35, hot);
             if (T < 0.03) break;
           }
-          float A = (1.0 - T)*0.35 + ex*0.65;
+          float A = ((1.0 - T)*0.35 + ex*0.65)*soft; col *= soft;
           if (A < 0.004 && dot(col, col) < 1e-4) discard;
           gl_FragColor = vec4(col, min(A, 1.0)); }`,
     });
