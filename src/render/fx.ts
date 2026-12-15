@@ -277,12 +277,19 @@ export class Fx {
         const w = ev.w, ch = Math.cos(ev.h), sh = Math.sin(ev.h), L = w === 'shell' ? 4.6 : w === 'cannon' ? 4.2 : w === 'rocket' ? 1.4 : 0.9;
         const x = ev.x + ch * L, z = ev.z + sh * L, y = ev.y;
         if (w === 'rifle') { this.rifleFlash(ev.x, ev.y, ev.z, x, y, z, ch, sh); break; }
+        if (w === 'rocket' && ev.k === 'rpg') { this.launch(ev.x, ev.z, x, y, z, ch, sh, this.client.setup[ev.owner]?.faction === 'aegis'); break; }
         const k = w === 'shell' ? 1.5 : w === 'cannon' ? 1 : 0.6;
         this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 2.8 * k, 1.2 * k, [1, 0.95, 0.75, 1], [1, 0.5, 0.15, 0]);
         for (let i = 1; i <= 3; i++) this.glow.spawn(x + ch * i * 0.5 * k, y, z + sh * i * 0.5 * k, ch * 6 * k, 0, sh * 6 * k, 0.1, (1.6 - i * 0.3) * k, 0.3, [1, 0.7, 0.3, 0.9], [1, 0.3, 0.05, 0]);
         if (w !== 'rocket') for (const sd of [1, -1]) this.smoke.spawn(x, y, z, (ch * 2 - sh * sd * 4) * k, 0.6, (sh * 2 + ch * sd * 4) * k, 1.4 + Math.random(), 0.7 * k, 2.6 * k, [0.55, 0.53, 0.5, 0.45], [0.6, 0.58, 0.55, 0], 0.93);
         this.puffs(this.smoke, w === 'rocket' ? 3 : 2, x, y, z, { sp: 1.5, up: 0.8, life: [1.2, 2.4], s0: 0.8 * k, s1: 2.6 * k, c0: [0.5, 0.49, 0.47, 0.4], c1: [0.55, 0.53, 0.5, 0] });
-        if (w !== 'rocket') { const gy = this.client.terrain.heightAt(ev.x + ch * 2, ev.z + sh * 2), dc = this.dustC; this.puffs(this.smoke, Math.round(4 * k), ev.x + ch * 2, gy + 0.3, ev.z + sh * 2, { sp: 4 * k, up: 0, life: [0.8, 1.6], s0: 1, s1: 3 * k, c0: [dc[0], dc[1], dc[2], 0.35], c1: [dc[0], dc[1], dc[2], 0], drag: 0.9, flat: true, jit: 1 }); }
+        if (w !== 'rocket') {
+          const gy = this.client.terrain.heightAt(x, z), dc = this.dustC;
+          if (y - gy < 4) {
+            for (let i = 0, n = Math.round(10 * k), a0 = Math.random(); i < n; i++) { const a = (i + a0) / n * 6.283, sp = (5 + Math.random() * 2) * k; this.smoke.spawn(x, gy + 0.3, z, Math.cos(a) * sp, 0.3, Math.sin(a) * sp, 0.8 + Math.random() * 0.8, 1, 3 * k, [dc[0], dc[1], dc[2], 0.4], [dc[0], dc[1], dc[2], 0], 0.9); }
+            this.addRing(x, gy, z, 2 * k, 0xffe2b0, 0.35, 0.16);
+          }
+        }
         break;
       }
       case 'death': this.glow.spawn(ev.x, ev.y + 1, ev.z, 0, 1, 0, 0.5, 3, 7, [1, 0.6, 0.2, 0.9], [0.3, 0.05, 0, 0]); this.puffs(this.smoke, 8, ev.x, ev.y + 1, ev.z, { sp: 3, up: 4, life: [2, 5], s0: 1.4, s1: 4, c0: [0.05, 0.05, 0.05, 0.7], c1: [0.2, 0.2, 0.2, 0] }); break;
@@ -380,6 +387,7 @@ export class Fx {
     const c = this.client;
     FLASH.decay(dt);
     for (const e of c.events) this.handle(e); c.events.length = 0;
+    for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].t -= dt) <= 0) { this.later[i].f(); this.later.splice(i, 1); }
     this.projT += dt;
     const now = performance.now();
     for (const z of c.zones) {
@@ -406,7 +414,7 @@ export class Fx {
       const x = pr[i] + pr[i + 3] * tn, y = pr[i + 1] + pr[i + 4] * tn, z = pr[i + 2] + pr[i + 5] * tn, w = pr[i + 6];
       if (w === 4) { this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 0.8, 0.5, [1, 0.8, 0.5, 0.6], [1, 0.4, 0.1, 0]); continue; }
       this.glow.spawn(x, y, z, 0, 0, 0, 0.06, w === 3 ? 1.3 : 0.8, 0.5, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
-      if (w !== 0) { const vx = pr[i + 3], vy = pr[i + 4], vz = pr[i + 5], n = Math.min(10, Math.ceil(Math.hypot(vx, vy, vz) * dt / 0.3)); for (let k = 0; k < n; k++) { const f = ((k + Math.random()) / n) * dt; this.smoke.spawn(x - vx * f, y - vy * f, z - vz * f, 0, 0.2, 0, 1.2 + Math.random() * 0.3, 0.45, 1.4, [0.62, 0.62, 0.62, 0.2], [0.62, 0.62, 0.62, 0], 0.98); } }
+      if (w !== 0) { const vx = pr[i + 3], vy = pr[i + 4], vz = pr[i + 5], rk = w === 2, n = Math.min(10, Math.ceil(Math.hypot(vx, vy, vz) * dt / (rk ? 0.45 : 0.3))); for (let k = 0; k < n; k++) { const f = ((k + Math.random()) / n) * dt; this.smoke.spawn(x - vx * f, y - vy * f, z - vz * f, 0, rk ? 0.35 : 0.2, 0, rk ? 2.2 + Math.random() * 0.8 : 1.2 + Math.random() * 0.3, rk ? 0.6 : 0.45, rk ? 2.4 : 1.4, rk ? [0.78, 0.77, 0.75, 0.42] : [0.62, 0.62, 0.62, 0.2], rk ? [0.7, 0.7, 0.7, 0] : [0.62, 0.62, 0.62, 0], 0.98); } }
     }
     for (const wr of c.wrecks) {
       if (wr.t > 70) continue;
@@ -549,6 +557,24 @@ export class Fx {
     if (this.heat.size > 400) for (const [k, v] of this.heat) if (now - v.t > 6) this.heat.delete(k);
     if (e.n > 3 && Math.random() < 0.4 + e.n * 0.04) this.smoke.spawn(x, y + 0.1, z, ch * 0.4 + (Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.4, sh * 0.4 + (Math.random() - 0.5) * 0.4, 1.6 + e.n * 0.15, 0.35, 1.1 + e.n * 0.08, [0.62, 0.6, 0.57, 0.38], [0.65, 0.63, 0.6, 0], 0.95);
   }
+  // Soft-launch ATGM: cold eject puff, motor lights ~3 m out (the sim projectile is already flying, so the beat can't be longer).
+  private launch(ox: number, oz: number, x: number, y: number, z: number, ch: number, sh: number, soft: boolean) {
+    const fire = () => {
+      const px = x + ch * (soft ? 3 : 0), pz = z + sh * (soft ? 3 : 0), dc = this.dustC, gy = this.client.terrain.heightAt(ox - ch * 1.5, oz - sh * 1.5);
+      this.glow.spawn(px, y, pz, 0, 0, 0, 0.09, 2.2, 0.8, [1, 0.97, 0.85, 1], [1, 0.55, 0.15, 0]);
+      FLASH.push(px, y, pz, 5, [1, 0.75, 0.4], 0.9);
+      this.glow.spawn(ox - ch * 0.8, y, oz - sh * 0.8, -ch * 6, 0, -sh * 6, 0.1, 1.6, 0.4, [1, 0.8, 0.45, 0.9], [1, 0.35, 0.05, 0]);
+      for (let i = 0; i < 14; i++) {
+        const a = (Math.random() - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a), bx = -(ch * c - sh * s), bz = -(sh * c + ch * s), sp = 5 + Math.random() * 7;
+        this.smoke.spawn(ox + bx, gy + 0.4, oz + bz, bx * sp, 0.6 + Math.random(), bz * sp, 1 + Math.random(), 0.6, 2.4, [dc[0] * 0.9, dc[1] * 0.9, dc[2] * 0.9, 0.5], [dc[0], dc[1], dc[2], 0], 0.9);
+        if (i < 6) this.glow.spawn(ox + bx, y - 0.2, oz + bz, bx * sp * 0.8, 1 + Math.random() * 2, bz * sp * 0.8, 0.3 + Math.random() * 0.3, 0.22, 0.06, [1, 0.8, 0.4, 1], [1, 0.3, 0.05, 0], 0.97, 14);
+      }
+    };
+    if (!soft) { fire(); return; }
+    this.puffs(this.smoke, 4, x, y, z, { sp: 1.2, up: 0.4, life: [0.8, 1.4], s0: 0.5, s1: 1.8, c0: [0.8, 0.8, 0.78, 0.5], c1: [0.85, 0.85, 0.83, 0] });
+    this.later.push({ t: 0.08, f: fire });
+  }
+  private later: { t: number; f: () => void }[] = [];
   private bulletImpact(x: number, y: number, z: number) {
     this.glow.spawn(x, y, z, 0, 0, 0, 0.09, 0.9, 0.2, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
     if (Math.random() < 0.5) { const dc = this.dustC; this.puffs(this.smoke, 1, x, y + 0.1, z, { sp: 1, up: 0.8, life: [0.4, 0.8], s0: 0.3, s1: 1.0, c0: [dc[0], dc[1], dc[2], 0.4], c1: [dc[0], dc[1], dc[2], 0] }); }

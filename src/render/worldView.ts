@@ -498,16 +498,16 @@ export class WorldView {
         }
         case 'tank': default: {
           const hk = fk === 'aegis' ? 'tankHull' : `tankHull_${fk}`, tk = fk === 'aegis' ? 'tankTurret' : `tankTurret_${fk}`;
-          const [pi, ro] = slope(u.x, u.z, u.heading), col = uc, i = cnt[hk]++;
+          const [pi, ro] = slope(u.x, u.z, u.heading), col = uc, i = cnt[hk]++, kick = 0.06 * st.rec * st.rec, dh = Math.cos(u.turret - u.heading);
           const k = this.vs(u.owner, 'tank');
-          this.put(this.I[hk], i, u.x, u.y, u.z, yaw, pi, ro, col, k); this.anim(this.I[hk], i, st.d, st.mv, fac, 0);
-          this.put(this.I[tk], i, u.x, u.y + 1.45 * k, u.z, -u.turret, pi * Math.cos(u.turret - u.heading), ro * 0.5, col, k); this.anim(this.I[tk], i, 0, 0, fac, rec); cnt[tk]++;
+          this.put(this.I[hk], i, u.x, u.y, u.z, yaw, pi + kick * dh, ro, col, k); this.anim(this.I[hk], i, st.d, st.mv, fac, 0);
+          this.put(this.I[tk], i, u.x, u.y + 1.45 * k, u.z, -u.turret, pi * dh + kick, ro * 0.5, col, k); this.anim(this.I[tk], i, 0, 0, fac, rec); cnt[tk]++;
           break;
         }
         case 'ironside': {
-          const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt.ironsideHull++, k = this.vs(u.owner, 'tank'); cnt.ironsideTurret++;
-          this.put(this.I.ironsideHull, i, u.x, u.y, u.z, yaw, pi, ro, uc, k); this.anim(this.I.ironsideHull, i, st.d, st.mv, fac, 0);
-          this.put(this.I.ironsideTurret, i, u.x, u.y + 1.56 * k, u.z, -u.turret, pi * Math.cos(u.turret - u.heading), ro * 0.5, uc, k); this.anim(this.I.ironsideTurret, i, 0, 0, fac, rec);
+          const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt.ironsideHull++, k = this.vs(u.owner, 'tank'), kick = 0.06 * st.rec * st.rec, dh = Math.cos(u.turret - u.heading); cnt.ironsideTurret++;
+          this.put(this.I.ironsideHull, i, u.x, u.y, u.z, yaw, pi + kick * dh, ro, uc, k); this.anim(this.I.ironsideHull, i, st.d, st.mv, fac, 0);
+          this.put(this.I.ironsideTurret, i, u.x, u.y + 1.56 * k, u.z, -u.turret, pi * dh + kick, ro * 0.5, uc, k); this.anim(this.I.ironsideTurret, i, 0, 0, fac, rec);
           break;
         }
         case 'hunter': {

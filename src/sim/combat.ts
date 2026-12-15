@@ -150,7 +150,7 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
     x, y: ay, z, tx: sx, tz: sz, weapon: d.weapon, owner, team, dmg: d.dmg, splash: d.splash, src,
     vx: (sx - x) / flight, vz: (sz - z) / flight, vy: (sy - ay + 0.5 * GRAV * flight * flight) / flight, ty: sy, life: flight + 1.5,
   });
-  if (w.emitFx) w.emit({ t: 'muzzle', x, y: ay, z, h: heading, w: d.weapon });
+  if (w.emitFx) w.emit({ t: 'muzzle', x, y: ay, z, h: heading, w: d.weapon, k: src?.kind, owner });
 }
 
 export function fireGround(w: World, u: Unit, gx: number, gz: number) {
@@ -167,7 +167,7 @@ export function fireGround(w: World, u: Unit, gx: number, gz: number) {
   const spd = d.weapon === 'shell' ? 42 : d.weapon === 'rocket' ? 38 : 65;
   const flight = dist / spd, vy = (ty - fy) / flight + 0.5 * (d.weapon === 'shell' ? 22 : 6) * flight;
   w.spawnProj({ x: u.x, y: fy, z: u.z, tx: gx, ty, tz: gz, vx: dx / flight, vz: dz / flight, vy, weapon: d.weapon, owner: u.owner, team: u.team, dmg, splash: Math.max(1.5, d.splash), life: flight + 1.5, src: u });
-  if (w.emitFx) w.emit({ t: 'muzzle', x: u.x, y: fy, z: u.z, a: u.turret, w: d.weapon });
+  if (w.emitFx) w.emit({ t: 'muzzle', x: u.x, y: fy, z: u.z, h: u.turret, w: d.weapon, k: u.kind, owner: u.owner });
 }
 
 export function stepGun(w: World, b: Building, g: Gun, dt: number) {
