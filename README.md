@@ -45,6 +45,7 @@ npm run dev:website   # website at http://localhost:5174
 npm test        # vitest: sim rules, destruction, garrisons, AI
 npm run build   # client/dist and website/dist; CI publishes both to GitHub Pages (game under /play/)
 npm run sim -- --ai hard,easy --games 10   # headless AI-vs-AI balance runs
+node client/scripts/tester/trailer.mjs /tmp/trailer   # re-record website trailer and stills (needs the game served on port 5180)
 ```
 
 Skip the menu with URL parameters, e.g. `?auto=1&map=city&allies=1&enemies=2&ai=hard&seed=7&q=high` (add `&ffa=1` for free-for-all, `&spec=1` to spectate). Press **F2** in-game for the debug panel: live balance editing, time scale, spawning and AI overlays.

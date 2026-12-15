@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Three Fronts</title>
 <meta name="description" content="A slow-paced isometric real-time strategy game that runs in the browser." />
-<link rel="icon" href="../client/public/icons/icon.svg" type="image/svg+xml" />
+<meta property="og:title" content="Three Fronts" />
+<meta property="og:description" content="Isometric, hand-inked real-time strategy in the browser." />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <style>
   :root {
     color-scheme: dark;
@@ -14,93 +16,119 @@
     --ink: #e8e2d4;
     --muted: #9a9384;
     --accent: #d9a441;
-    --line: rgba(232, 226, 212, 0.14);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
   a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  main, header, footer { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+  h1, h2, h3 { font-family: Impact, 'Arial Narrow', 'Arial Black', sans-serif; font-weight: 400; line-height: 1; margin: 0; text-transform: uppercase; }
 
-  .mark { display: block; width: 56px; height: 56px; margin-top: 48px; }
-  .kicker { font: 0.85rem/1.4 ui-monospace, Menlo, monospace; color: var(--muted); letter-spacing: 0.04em; margin: 16px 0 0; }
-  h1, h2, h3 { font-family: Impact, 'Arial Narrow', 'Arial Black', sans-serif; font-weight: 400; line-height: 1.05; margin: 0; }
-  h1 { font-size: clamp(3.5rem, 11vw, 7.5rem); text-transform: uppercase; letter-spacing: 0.01em; margin-top: 8px; }
-  .lead { max-width: 46ch; color: var(--muted); margin: 20px 0 0; }
+  .hero { position: relative; min-height: 100svh; display: grid; align-items: end; overflow: hidden; border-bottom: 3px solid var(--ink); }
+  .hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--bg) 4%, rgba(5, 7, 10, 0.55) 38%, transparent 70%); }
+  .hero-text { position: relative; z-index: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px 64px; }
+  .mark { width: 48px; height: 48px; display: block; margin-bottom: 12px; }
+  h1 { font-size: clamp(3.5rem, 12vw, 8.5rem); text-shadow: 0 3px 0 #000; animation: rise 0.9s ease-out both; }
+  .tag { font: 0.95rem/1.4 ui-monospace, Menlo, monospace; color: var(--ink); margin: 12px 0 0; animation: rise 0.9s 0.15s ease-out both; }
+  .play { display: inline-block; margin-top: 28px; padding: 14px 32px; background: var(--accent); color: var(--bg); font-weight: 700; text-decoration: none; border: 2px solid #000; box-shadow: 4px 4px 0 #000; animation: rise 0.9s 0.3s ease-out both; transition: transform 0.12s, box-shadow 0.12s; }
+  .play:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #000; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
 
-  .play { display: inline-block; margin-top: 28px; padding: 14px 28px; background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none; border: 2px solid var(--accent); }
-  .play:hover { background: #e8b65a; border-color: #e8b65a; }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  section { margin-top: 88px; }
+  h2 { font-size: clamp(2rem, 5vw, 3rem); margin-bottom: 24px; border-bottom: 3px solid var(--ink); padding-bottom: 12px; }
 
-  .panel { margin: 48px 0 0; border: 2px solid var(--ink); padding: 8px; background: var(--panel); }
-  .panel img { display: block; width: 100%; height: auto; }
+  figure { margin: 0; position: relative; border: 2px solid var(--ink); background: var(--panel); overflow: hidden; }
+  figure img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s ease-out; }
+  figure:hover img { transform: scale(1.04); }
+  figcaption { position: absolute; left: 0; bottom: 0; padding: 6px 12px; background: var(--ink); color: var(--bg); font: 700 0.8rem/1.3 ui-monospace, Menlo, monospace; text-transform: uppercase; }
 
-  section { margin-top: 72px; border-top: 3px solid var(--ink); padding-top: 20px; }
-  .num { font: 0.85rem/1 ui-monospace, Menlo, monospace; color: var(--accent); }
-  h2 { font-size: clamp(2rem, 5vw, 2.8rem); text-transform: uppercase; margin-top: 8px; }
+  .factions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .factions figure { aspect-ratio: 4 / 3; }
+  .factions p { margin: 12px 0 0; color: var(--muted); }
+  .factions h3 { font-size: 1.6rem; margin-top: 14px; }
 
-  .factions { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .factions li { border: 1px solid var(--line); background: var(--panel); padding: 20px; }
-  .factions h3 { font-size: 1.6rem; text-transform: uppercase; margin-bottom: 12px; }
-  .factions p { margin: 0; color: var(--muted); }
+  .gallery { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .gallery figure { grid-column: span 2; aspect-ratio: 16 / 9; }
+  .gallery figure.big { grid-column: span 3; }
+  .gallery figure.wide { grid-column: span 6; aspect-ratio: 21 / 9; }
 
-  .features { list-style: none; padding: 0; margin: 28px 0 0; }
-  .features li { padding: 16px 0; border-bottom: 1px solid var(--line); }
-  .features li:first-child { border-top: 1px solid var(--line); }
-  .features strong { font-weight: 500; }
-  .features span { color: var(--muted); }
+  .chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+  .chips li { border: 2px solid var(--ink); padding: 8px 14px; font: 0.9rem/1.2 ui-monospace, Menlo, monospace; }
 
-  footer { margin-top: 72px; padding-top: 20px; padding-bottom: 64px; border-top: 3px solid var(--ink); color: var(--muted); font-size: 0.9rem; }
+  .cta { text-align: center; padding: 72px 0 8px; }
+  footer { max-width: 1200px; margin: 72px auto 0; padding: 20px 24px 48px; border-top: 3px solid var(--ink); color: var(--muted); font-size: 0.85rem; }
 
+  @supports (animation-timeline: view()) {
+    figure, .chips li { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .hero video { display: none; }
+    .hero { background: url(/media/poster.webp) center / cover; }
+  }
   @media (max-width: 760px) {
     .factions { grid-template-columns: 1fr; }
-    .mark { margin-top: 32px; }
+    .gallery { grid-template-columns: 1fr; }
+    .gallery figure, .gallery figure.big, .gallery figure.wide { grid-column: auto; aspect-ratio: 16 / 9; }
   }
 </style>
 </head>
 <body>
-<header>
-  <img class="mark" src="../client/public/icons/icon.svg" width="56" height="56" alt="" />
-  <p class="kicker">Browser RTS. Isometric. Hand-inked.</p>
+<header class="hero">
+  <video src="/media/trailer.mp4" poster="/media/poster.webp" autoplay muted loop playsinline aria-label="Gameplay trailer: bases and battles across desert, city and night maps"></video>
+  <div class="hero-text">
+    <img class="mark" src="/icon.svg" width="48" height="48" alt="" />
+    <h1>Three Fronts</h1>
+    <p class="tag">Isometric RTS. Hand-inked. Free in your browser.</p>
+    <a class="play" href="./play/">Play now</a>
+  </div>
 </header>
 <main>
-  <h1>Three Fronts</h1>
-  <p class="lead">Build a base, hold the oil rigs and wear the enemy down with infantry, armour, artillery and helicopters.</p>
-  <a class="play" href="./play/">Play in your browser</a>
-
-  <figure class="panel">
-    <img src="../client/assets/screenshot.webp" alt="US armour and helicopters storm a Coalition base on the Dune Sea at sunset" width="1200" height="675" />
-  </figure>
-
   <section aria-labelledby="factions-title">
-    <p class="num">01</p>
-    <h2 id="factions-title">Three factions, nine doctrines</h2>
-    <ul class="factions">
-      <li>
+    <h2 id="factions-title">Pick a side</h2>
+    <div class="factions">
+      <div>
+        <figure><img src="/media/dunes.webp" alt="US tanks and helicopters assault a base on the desert map" loading="lazy" width="1600" height="900" /></figure>
         <h3>United States</h3>
-        <p>Few, tough, expensive units. Losses cut your requisition, and builders recover wrecked vehicles.</p>
-      </li>
-      <li>
+        <p>Few, tough, expensive units.</p>
+      </div>
+      <div>
+        <figure><img src="/media/city.webp" alt="Chinese infantry and tanks swarm a city base" loading="lazy" width="1600" height="900" /></figure>
         <h3>China</h3>
-        <p>Cheap masses and heavy artillery. Morale grows with kills and unlocks production surges. Builders turn rubble into forts.</p>
-      </li>
-      <li>
+        <p>Cheap masses and heavy artillery.</p>
+      </div>
+      <div>
+        <figure><img src="/media/night.webp" alt="Coalition irregulars raid a base at night" loading="lazy" width="1600" height="900" /></figure>
         <h3>Middle East Coalition</h3>
-        <p>Fast irregulars with a strong economy. They use tunnel networks, hidden caches, scrap bolt-ons and sandstorms.</p>
-      </li>
-    </ul>
+        <p>Fast irregulars, tunnels and sandstorms.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="field-title">
+    <h2 id="field-title">From the front</h2>
+    <div class="gallery">
+      <figure class="big"><img src="/media/valley.webp" alt="Helicopters and tanks break into an enemy base" loading="lazy" width="1600" height="900" /><figcaption>Air and armour</figcaption></figure>
+      <figure class="big"><img src="/media/steppe.webp" alt="A tank column under artillery fire on the steppe" loading="lazy" width="1600" height="900" /><figcaption>Everything burns</figcaption></figure>
+      <figure class="wide"><img src="/media/wide.webp" alt="A US base on the river map" loading="lazy" width="1600" height="900" /><figcaption>Build. Hold. Push.</figcaption></figure>
+    </div>
   </section>
 
   <section aria-labelledby="features-title">
-    <p class="num">02</p>
-    <h2 id="features-title">The battlefield</h2>
-    <ul class="features">
-      <li><strong>Destructible world.</strong> <span>Buildings come down block by block and collapse onto their garrisons. Craters, scorch marks, rubble and wrecks stay for the whole match.</span></li>
-      <li><strong>Terrain matters.</strong> <span>Height adds range, direct fire needs line of sight, and the day/night cycle halves vision.</span></li>
-      <li><strong>Campaign.</strong> <span>US Army operations at Ashford Crossing.</span></li>
-      <li><strong>Skirmish.</strong> <span>Up to 6 players on 9 maps, with AI opponents and allies on easy, medium or hard, in teams or free-for-all.</span></li>
-      <li><strong>Spectator mode.</strong> <span>Watch an AI battle with full vision and an automatic director camera.</span></li>
-      <li><strong>Veterancy, command powers, heroes, quicksave</strong> <span>and a career record with medals.</span></li>
+    <h2 id="features-title">In the box</h2>
+    <ul class="chips">
+      <li>9 doctrines</li>
+      <li>9 maps</li>
+      <li>Up to 6 players vs AI</li>
+      <li>Destructible buildings</li>
+      <li>Day and night</li>
+      <li>Campaign</li>
+      <li>Spectator mode</li>
+      <li>Heroes and veterancy</li>
     </ul>
   </section>
+
+  <div class="cta"><a class="play" href="./play/">Play now</a></div>
 </main>
 <footer>
   <p>Music by Kevin MacLeod (CC BY 4.0). Icons from game-icons.net (CC BY 3.0). Sound effects CC0 from OpenGameArt and Kenney.</p>
