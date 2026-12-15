@@ -21,4 +21,4 @@ const offlineServiceWorker = (): Plugin => {
   };
 };
 
-export default defineConfig({ server: { port: 5173 }, build: { target: 'es2022' }, plugins: [offlineServiceWorker()] });
+export default defineConfig({ base: './', server: { port: 5173 }, build: { target: 'es2022' }, plugins: [offlineServiceWorker()] });

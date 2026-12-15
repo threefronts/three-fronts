@@ -1,0 +1,9 @@
+{
+  "name": "three-fronts-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build --base ./"
+  }
+}

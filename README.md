@@ -2,7 +2,7 @@
 
 A slow-paced isometric real-time strategy game that runs in the browser. Build a base, hold the oil rigs and grind the enemy down with infantry, armour, artillery and helicopters, in a hand-inked graphic-novel style.
 
-![US armour and helicopters storm a Coalition base on the Dune Sea at sunset](assets/screenshot.webp)
+![US armour and helicopters storm a Coalition base on the Dune Sea at sunset](client/assets/screenshot.webp)
 
 ## Features
 
@@ -40,9 +40,10 @@ Requires Node 20+.
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
+npm run dev     # game at http://localhost:5173
+npm run dev:website   # website at http://localhost:5174
 npm test        # vitest: sim rules, destruction, garrisons, AI
-npm run build   # static build in dist/
+npm run build   # client/dist and website/dist; CI publishes both to GitHub Pages (game under /play/)
 npm run sim -- --ai hard,easy --games 10   # headless AI-vs-AI balance runs
 ```
 
@@ -50,15 +51,15 @@ Skip the menu with URL parameters, e.g. `?auto=1&map=city&allies=1&enemies=2&ai=
 
 | Layer | Where | Notes |
 |---|---|---|
-| Simulation | `src/sim` | Pure TypeScript with a seeded RNG, stepping at a fixed 30 Hz. It runs in a Web Worker in the browser and in Node for tests and balancing. |
-| AI | `src/ai` | Three difficulties with team coordination, staged attacks, garrisoning and retreat/repair. |
-| Client | `src/client` | Mirrors the worker's snapshots, interpolates between them and sends commands. |
-| Render | `src/render` | Three.js with a cel-shaded, ink-outlined look and procedural art throughout. Terrain deforms on the GPU. |
-| UI | `src/ui` | DOM HUD, minimap, lobby and menus. |
-| Campaign | `src/campaign` | Mission definitions and progress. |
+| Simulation | `client/src/sim` | Pure TypeScript with a seeded RNG, stepping at a fixed 30 Hz. It runs in a Web Worker in the browser and in Node for tests and balancing. |
+| AI | `client/src/ai` | Three difficulties with team coordination, staged attacks, garrisoning and retreat/repair. |
+| Client | `client/src/client` | Mirrors the worker's snapshots, interpolates between them and sends commands. |
+| Render | `client/src/render` | Three.js with a cel-shaded, ink-outlined look and procedural art throughout. Terrain deforms on the GPU. |
+| UI | `client/src/ui` | DOM HUD, minimap, lobby and menus. |
+| Campaign | `client/src/campaign` | Mission definitions and progress. |
 
-To add a map, add a `MapDef` in `src/sim/maps.ts` (size, start slots, capture points, biome).
+To add a map, add a `MapDef` in `client/src/sim/maps.ts` (size, start slots, capture points, biome).
 
 ## Credits
 
-Music by Kevin MacLeod (CC BY 4.0). Icons from [game-icons.net](https://game-icons.net) by Lorc, Delapouite and contributors (CC BY 3.0). Sound effects are CC0, from OpenGameArt and Kenney. Full list: [`public/CREDITS.md`](public/CREDITS.md).
+Music by Kevin MacLeod (CC BY 4.0). Icons from [game-icons.net](https://game-icons.net) by Lorc, Delapouite and contributors (CC BY 3.0). Sound effects are CC0, from OpenGameArt and Kenney. Full list: [`client/public/CREDITS.md`](client/public/CREDITS.md).
