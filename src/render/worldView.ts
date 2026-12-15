@@ -157,7 +157,7 @@ const EXTRAS = ['barrels', 'crates', 'ac', 'vent'];
 export interface Ghost { type: string; gx: number; gz: number; cx?: number; cz?: number; w: number; d: number; yaw?: number; ok: boolean }
 type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan: PanelTiles; roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }>; n: number };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number };
+type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number; m?: number[][] };
 const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), AIR = new Set(['heli', 'chinook']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
 
 export class WorldView {
@@ -466,14 +466,24 @@ export class WorldView {
         case 'squad': case 'rpg': case 'sniper': {
           const rpg = u.kind === 'rpg', snp = u.kind === 'sniper', n = snp ? 1 : Math.max(1, Math.ceil((u.hp / u.maxHp) * (rpg ? 3 : 4))), cs = Math.cos(u.heading), sn = Math.sin(u.heading), sy = st.mv > 0.3 ? yaw : -u.turret;
           const mk = `${snp ? 'sniper' : rpg ? 'rpg' : 'soldier'}_${fk}`, sm = this.I[mk], cap = sm.instanceMatrix.count;
-          const sp = (s: number) => { const h1 = hash(u.id * 7.1 + s * 3.3), h2 = hash(u.id * 3.7 + s * 9.1), ox = (s & 1 ? 0.9 : -0.2) + (h1 - 0.5) * 0.55 + Math.sin(now / 1400 + h2 * 6.3) * 0.1 * (1 - st.mv), oz = (s < 2 ? -0.7 : 0.7) + (h2 - 0.5) * 0.5; return [u.x + cs * ox - sn * oz, u.z + sn * ox + cs * oz]; };
+          const off = (s: number) => { const h1 = hash(u.id * 7.1 + s * 3.3), h2 = hash(u.id * 3.7 + s * 9.1), ox = (s & 1 ? 0.9 : -0.2) + (h1 - 0.5) * 0.55 + Math.sin(now / 1400 + h2 * 6.3) * 0.1 * (1 - st.mv) + st.mv * ((h2 - 0.5) * 0.7 + 0.3 * Math.sin(now / 1700 + h1 * 9)), oz = (s < 2 ? -0.7 : 0.7) + (h2 - 0.5) * 0.5 + st.mv * 0.15 * Math.sin(st.d * 0.3 + h1 * 6.3); return [cs * ox - sn * oz, sn * ox + cs * oz]; };
+          const mem = (st.m ??= []);
+          for (let s = 0; s < 4; s++) {
+            const [tx, tz] = off(s), h = hash(u.id * 2.9 + s * 5.1), q = (mem[s] ??= [tx, tz, u.x + tx, u.z + tz, st.d * 2.4 + s * 1.9 + h * 2, 0, sy]), k = Math.min(1, dt * (2 + 2.5 * h));
+            q[0] += (tx - q[0]) * k; q[1] += (tz - q[1]) * k;
+            const nx = u.x + q[0], nz = u.z + q[1], dx = nx - q[2], dz = nz - q[3], dd = Math.hypot(dx, dz); q[2] = nx; q[3] = nz;
+            if (dd < 5) q[4] += dd * 2.4 * (0.92 + 0.16 * h);
+            q[5] += (Math.min(1, dt > 0 ? dd / dt / 3 : 0) - q[5]) * Math.min(1, dt * 6);
+            const ty = sy + (h - 0.5) * (q[5] > 0.3 ? 0.1 : 0.8); q[6] += Math.atan2(Math.sin(ty - q[6]), Math.cos(ty - q[6])) * Math.min(1, dt * 4);
+          }
+          const sp = (s: number): [number, number] => [mem[s][2], mem[s][3]];
           for (let s = n; s < st.n && this.falls.length < 200; s++) { const [x, z] = sp(s); this.falls.push({ x, y: t.heightAt(x, z), z, yaw: sy, t: now, col: tc(u.owner), fac, s: 1.12 * this.vs(u.owner, 'squad'), mesh: mk }); }
           st.n = n; { const pts: [number, number][] = []; for (let s = 0; s < n; s++) { const [px, pz] = sp(s); pts.push([px, pz]); } this.footsteps(u, st, pts, now); }
           const eg0 = u.target && st.mv < 0.25 && !u.garrison ? 1 : 0; st.eg += (eg0 - st.eg) * Math.min(1, dt * (eg0 > st.eg ? 4 : 1.2));
           for (let s = 0; s < n && cnt[mk] < cap; s++) {
-            const [x, z] = sp(s), i = cnt[mk]++, hs = hash(u.id * 5.3 + s * 1.7), ys = sy + (hs - 0.5) * (st.mv > 0.3 ? 0.3 : 0.8);
-            this.put(sm, i, x, t.heightAt(x, z), z, ys, 0, 0, uc, 1.12 * this.vs(u.owner, 'squad'));
-            this.anim(sm, i, st.d * 2.4 * (0.9 + 0.2 * hs) + s * 1.9 + hs * 2.0, st.mv, fac + s * 0.01, s === 0 || s === 3 ? rec : rec * 0.5);
+            const [x, z] = sp(s), q = mem[s], i = cnt[mk]++, hs = hash(u.id * 5.3 + s * 1.7);
+            this.put(sm, i, x, t.heightAt(x, z), z, q[6], 0, 0, uc, 1.12 * this.vs(u.owner, 'squad'));
+            this.anim(sm, i, q[4], q[5], fac + s * 0.01, s === 0 || s === 3 ? rec : rec * 0.5);
             const pose = st.eg * (snp ? 2 : rpg ? 1 : hs < 0.4 ? 2 : hs < 0.8 ? 1 : 0);
             const poseAttribute = this.poseAttr.get(sm)!, poses = poseAttribute.array as Float32Array;
             if (poses[i] !== pose) { poses[i] = pose; this.dirtyAttributes.add(poseAttribute); }
@@ -562,9 +572,9 @@ export class WorldView {
           const sy = st.mv > 0.3 ? yaw : -u.turret, gy = t.heightAt(u.x, u.z), i = cnt.worker++, near = (x: number, z: number, r: number) => Math.abs(x - u.x) < r && Math.abs(z - u.z) < r;
           const work = st.mv < 0.2 && (sites.some((b) => near(b.cx, b.cz, Math.max(b.w, b.d) * 2 + 6)) || c.points.some((p) => p.kind === 'supply' && near(p.x, p.z, 7))) ? 1 : 0;
           st.wk += (work - st.wk) * Math.min(1, dt * 3.5);
-          const dig = st.wk * (0.5 + 0.5 * Math.sin(now / 190 + u.id));
+          const dt0 = (now / 1250 + u.id * 0.37) % 1, dig = st.wk * (dt0 < 0.18 ? 1 - (1 - dt0 / 0.18) ** 2 : dt0 < 0.42 ? 1 : dt0 < 0.8 ? 0.5 + 0.5 * Math.cos(Math.PI * (dt0 - 0.42) / 0.38) : 0);
           this.footsteps(u, st, [[u.x, u.z]], now);
-          this.put(this.I.worker, i, u.x, gy, u.z, sy, -0.3 * dig, 0, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(this.I.worker, i, st.d * 2.4, st.mv, fac, dig); this.pose(this.I.worker, i, 0.45 * st.wk);
+          this.put(this.I.worker, i, u.x, gy, u.z, sy, -0.3 * dig, 0, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(this.I.worker, i, st.d * 2.4, st.mv, fac, dig); this.pose(this.I.worker, i, st.wk * (0.3 + 0.25 * dig));
           this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.55);
           break;
         }

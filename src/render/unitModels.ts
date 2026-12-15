@@ -211,7 +211,7 @@ function soldierParts(): P[] {
   o.push(
     { g: B(0.2, 0.11, 0.05, -0.04, 0.9, 0.1), c: 0x3a2a1c, p: 4 }, { g: B(0.5, 0.085, 0.05, 0.3, 0.93, 0.08), c: 0x17181a, p: 4 },
     { g: B(0.34, 0.06, 0.055, 0.66, 0.935, 0.08), c: 0x2a2b2c, p: 4 }, { g: C(0.016, 0.34, 0.9, 0.935, 0.08, 'x', 6), c: 0x0f0f10, p: 4 },
-    { g: B(0.05, 0.17, 0.045, 0.37, 0.82, 0.08, 0, 0, 0.18), c: 0x17181a, p: 4 }, { g: B(0.16, 0.05, 0.04, 0.3, 1.0, 0.08), c: DARK, p: 4 }, { g: B(0.03, 0.03, 0.045, 0.22, 1.03, 0.08), c: GLASS, p: 7 },
+    { g: B(0.05, 0.17, 0.045, 0.37, 0.82, 0.08, 0, 0, 0.18), c: 0x17181a, p: 4 }, { g: B(0.16, 0.05, 0.04, 0.3, 1.0, 0.08), c: DARK, p: 4 }, { g: B(0.03, 0.03, 0.045, 0.22, 1.03, 0.08), c: GLASS, p: 4 },
   );
   return o;
 }
@@ -377,14 +377,42 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
     s.uniforms.uNoise = { value: SHARED.noise }; s.uniforms.uTime = UNIT_TIME; s.uniforms.uDirtY = { value: o.dirtY }; s.uniforms.uNight = SHARED.uNight;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        #if SOLDIER
-        attribute float aPose;
-        #endif
         attribute vec4 aTeam; attribute vec4 aAnim; attribute float aMask; attribute float aPart; attribute vec3 aPiv; uniform float uTime;
         varying vec4 vTeam; varying vec4 vAnim; varying float vMask; varying float vPart; varying vec3 vObj; varying vec3 vPiv;
-        vec2 rot2(vec2 p, vec2 c, float a){ p -= c; float cs = cos(a), sn = sin(a); return c + vec2(p.x*cs - p.y*sn, p.x*sn + p.y*cs); }`)
+        vec2 rot2(vec2 p, vec2 c, float a){ p -= c; float cs = cos(a), sn = sin(a); return c + vec2(p.x*cs - p.y*sn, p.x*sn + p.y*cs); }
+        #if SOLDIER
+        attribute float aPose;
+        vec3 legAngles(float q, float mv) {
+          float s = sin(q), c = cos(q), hip = mv*(0.52*s + 0.06), knee = mv*(0.1 + 1.25*pow(max(0.0, cos(q + 0.45)), 1.6)), st = smoothstep(0.15, -0.35, c);
+          return vec3(hip, knee, -(hip - knee)*mix(0.35, 1.0, st) - mv*0.3*pow(max(0.0, -s), 3.0)*(1.0 - st));
+        }
+        float legLift(vec3 a) { return 0.24*(1.0 - cos(a.x)) + 0.28*(1.0 - cos(a.x - a.y)); }
+        void soldierSkin(inout vec3 p, inout vec3 n) {
+          float ph = aAnim.x, mv = aAnim.y, sd = aAnim.z*7.31, w = aAnim.w, idle = 1.0 - mv, a;
+          vec3 l = legAngles(ph, mv), r = legAngles(ph + 3.14159, mv);
+          if (aPart > 0.5 && aPart < 2.5) {
+            vec3 g = aPart < 1.5 ? l : r;
+            a = g.z*smoothstep(0.15, 0.07, position.y); p.xy = rot2(p.xy, vec2(0.0, 0.09), a); n.xy = rot2(n.xy, vec2(0.0), a);
+            a = -g.y*smoothstep(0.41, 0.33, position.y); p.xy = rot2(p.xy, vec2(0.0, 0.38), a); n.xy = rot2(n.xy, vec2(0.0), a);
+            p.xy = rot2(p.xy, vec2(0.0, 0.62), g.x); n.xy = rot2(n.xy, vec2(0.0), g.x);
+          } else if (aPart > 18.5 && aPart < 20.5) {
+            a = (aPart < 19.5 ? l.x : r.x)*0.35*smoothstep(0.8, 0.45, position.y); p.xy = rot2(p.xy, vec2(0.0, 0.8), a); n.xy = rot2(n.xy, vec2(0.0), a);
+          } else {
+            float tw = mv*0.06*sin(ph)*step(aPart, 2.5), up = smoothstep(0.62, 0.9, position.y);
+            if ((aPart > 2.5 && aPart < 3.5) || aPart > 20.5) { a = mv*(aPart > 20.5 ? 0.55*sin(ph) : 0.05*sin(2.0*ph - 0.8) + 0.12) + idle*0.03*sin(uTime*1.1 + sd); p.xy = rot2(p.xy, vec2(0.02, 1.12), a); n.xy = rot2(n.xy, vec2(0.0), a); }
+            else if (aPart > 3.5 && aPart < 4.5) { float k = w*w; a = 0.05*sin(2.0*ph - 0.8)*mv + 0.12*mv - k*0.28 + (w - k)*0.1; p.xy = rot2(p.xy, vec2(0.0, 1.12), a); n.xy = rot2(n.xy, vec2(0.0), a); p.x -= k*0.09; }
+            else if (aPart < 0.5) { float hm = smoothstep(1.16, 1.2, position.y)*step(abs(position.z), 0.19)*step(abs(position.x), 0.2), gl = sin(uTime*0.23 + sd); a = hm*(idle*0.45*gl*gl*gl - tw); p.xz = rot2(p.xz, vec2(0.0), a); n.xz = rot2(n.xz, vec2(0.0), a); }
+            p.y += up*(0.008 + 0.004*idle)*sin(uTime*1.7 + sd);
+            a = tw*up; p.xz = rot2(p.xz, vec2(0.0), a); n.xz = rot2(n.xz, vec2(0.0), a);
+            a = -mv*(0.17 + 0.05*cos(2.0*ph))*up; p.xy = rot2(p.xy, vec2(0.0, 0.62), a); n.xy = rot2(n.xy, vec2(0.0), a);
+            p.x -= w*w*0.04*up; p.z += idle*0.012*sin(uTime*0.5 + sd)*up;
+          }
+          p.z -= 0.01*mv*cos(ph); p.y -= min(legLift(l), legLift(r));
+        }
+        #endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         #if SOLDIER
+          vec3 sPos = position; soldierSkin(sPos, objectNormal);
           objectNormal.xy = rot2(objectNormal.xy, vec2(0.0), -1.5708*clamp(aPose - 1.0, 0.0, 1.0));
         #endif
         #if !SOLDIER
@@ -398,14 +426,12 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
         vObj = position; vPiv = aPiv; vTeam = aTeam; vAnim = aAnim; vMask = aMask; vPart = aPart;
         { float ph = aAnim.x, mv = aAnim.y;
         #if SOLDIER
-          if (aPart > 0.5 && aPart < 2.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), (aPart < 1.5 ? 1.0 : -1.0)*sin(ph)*0.85*mv);
-          else if (aPart > 2.5 && aPart < 3.5) transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), -sin(ph)*0.5*mv);
-          if (aPart > 3.5 && aPart < 4.5) { float k = aAnim.w*aAnim.w; transformed.xy = rot2(transformed.xy, vec2(0.0,1.12), 0.04*sin(ph)*mv + 0.12*mv - k*0.28 + (aAnim.w - k)*0.1); transformed.x -= k*0.09; }
-          if (aPart < 0.5 || aPart > 2.5) { transformed.y += abs(cos(ph))*0.1*mv + 0.012*sin(uTime*1.9 + aAnim.z*7.0 + ph); transformed.x += 0.14*mv*(position.y - 0.6) - aAnim.w*aAnim.w*0.04; }
+          transformed = sPos;
           { float kn = clamp(aPose, 0.0, 1.0), pr = clamp(aPose - 1.0, 0.0, 1.0), kk = kn*(1.0 - pr);
             if (kk > 0.0) {
               if (aPart > 0.5 && aPart < 1.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), 0.95*kk);
               else if (aPart > 1.5 && aPart < 2.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), -1.15*kk);
+              else if (aPart > 18.5 && aPart < 20.5) transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), (aPart < 19.5 ? 0.45 : -0.6)*kk);
               else transformed.xy = rot2(transformed.xy, vec2(0.0,0.62), -0.2*kk);
               transformed.y -= 0.3*kk;
             }
@@ -705,10 +731,10 @@ export function workerModel() {
   const o: P[] = [], ROBE = 0xc4ad84, ROBE_D = 0x8f7a58, TROUSER = 0x7e705a, SCARF = 0xe2d9c4, LEATHER = 0x3a2a1c, WOOD = 0x7a5a36, BURLAP = 0x9c8458;
   for (const [s, p] of [[1, 1], [-1, 2]] as const) {
     o.push(
-      { g: B(0.26, 0.05, 0.13, 0.06, 0.025, s * 0.1), c: LEATHER, p },
-      { g: C(0.068, 0.32, 0, 0.26, s * 0.1, 'y', 8, 0.08), c: TROUSER, p },
-      { g: C(0.085, 0.28, 0, 0.5, s * 0.1, 'y', 8, 0.1), c: TROUSER, p },
-      { g: B(0.3, 0.44, 0.15, 0.01, 0.56, s * 0.1), c: ROBE, p },
+      { g: X([[-0.08, 0], [0.2, 0], [0.22, 0.04], [0.15, 0.1], [-0.07, 0.12]], 0.13, 0, 0, s * 0.1), c: LEATHER, p },
+      { g: C(0.066, 0.36, 0, 0.25, s * 0.1, 'y', 8, 0.08), c: TROUSER, p },
+      { g: C(0.08, 0.3, 0, 0.5, s * 0.1, 'y', 8, 0.1), c: TROUSER, p },
+      { g: B(0.3, 0.38, 0.17, 0.01, 0.59, s * 0.085), c: ROBE, p: p + 18 },
     );
   }
   o.push(
@@ -725,11 +751,11 @@ export function workerModel() {
     { g: B(0.3, 0.04, 0.04, -0.28, 1.08, 0.18, 0, 0, 0.6), c: WOOD }, { g: B(0.12, 0.12, 0.04, -0.4, 0.95, 0.19, 0, 0, 0.6), c: METAL, p: 8 },
   );
   o.push(
-    { g: C(0.058, 0.3, 0.02, 1.0, -0.26, 'y', 8, 0.07), c: ROBE, p: 3 }, { g: E(0.05, 0.03, 0.84, -0.26), c: SKIN, p: 3 },
+    { g: C(0.058, 0.3, 0.02, 1.0, -0.26, 'y', 8, 0.07), c: ROBE, p: 21 }, { g: E(0.05, 0.03, 0.84, -0.26), c: SKIN, p: 21 },
     { g: C(0.058, 0.26, 0.02, 1.02, 0.26, 'y', 8, 0.068), c: ROBE, p: 4 }, { g: C(0.05, 0.26, 0.14, 0.9, 0.22, 'x', 8, 0.056), c: ROBE, p: 4 },
     { g: E(0.05, 0.28, 0.9, 0.18), c: SKIN, p: 4 },
     { g: B(0.04, 1.08, 0.04, 0.33, 0.82, 0.17, 0, 0, 0.42), c: WOOD, p: 4 }, { g: B(0.05, 0.05, 0.17, 0.1, 1.33, 0.17), c: WOOD, p: 4 },
-    { g: B(0.035, 0.28, 0.2, 0.6, 0.2, 0.17, 0, 0, 0.42), c: 0x7a7c7e, p: 8 },
+    { g: B(0.035, 0.28, 0.2, 0.6, 0.2, 0.17, 0, 0, 0.42), c: 0x7a7c7e, p: 4 },
   );
   return build(o, 0, 1.4, 0.7);
 }
