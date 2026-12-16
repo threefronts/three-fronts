@@ -7,8 +7,9 @@ import { deployed, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 import { getMission, missionInfo, sidesOf, startMission } from '../campaign/missions';
+import { Recorder } from './report';
 
-let w: World | null = null, viewer = -1, fogSent = -1;
+let w: World | null = null, viewer = -1, fogSent = -1, rec = new Recorder();
 const sent = new Set<number>(), ptSeen = new Map<number, number[]>();
 const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity, yaw: b.yaw });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
@@ -48,7 +49,7 @@ function save() {
 }
 
 function begin(nw: World, fresh: boolean) {
-  w = nw;
+  w = nw; rec = new Recorder();
   viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear(); ptSeen.clear();
   if (viewer >= 0 && fresh) w.stepVision(1);
   primeSave(w);
@@ -67,6 +68,7 @@ function playerInfo(world: World) {
 }
 
 function snapshot(world: World): Snap {
+  rec.record(world);
   const us = viewer < 0 ? world.units : world.units.filter((u) => u.team === viewer || (!u.garrison && !u.ride && !hidden(world, u.x, u.z) && !stealthed(world, u))), units = new Float32Array(us.length * U_STRIDE);
   us.forEach((u, i) => {
     const o = i * U_STRIDE;
@@ -134,6 +136,7 @@ function handle(c: Cmd) {
   if (c.c === 'init') return init(c);
   if (c.c === 'load') return load(c.data);
   if (c.c === 'save') return save();
+  if (c.c === 'report') { if (w) postMessage(rec.report(w)); return; }
   if (!w) return;
   switch (c.c) {
     case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir, c.yaw); break;

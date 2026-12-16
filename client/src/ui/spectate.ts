@@ -1,7 +1,7 @@
 import type { ViewUnit } from '../client/client';
 import { esc, factionOf, nameOf, unitDef, type Ctx } from './ctx';
-import { backToMenu } from './session';
-import { endStats } from './endstats';
+import { backToMenu, playAgain } from './session';
+import { showReport } from './report';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -50,12 +50,13 @@ export class Spectate {
   }
 
   private endScreen() {
-    const c = this.ctx, cl = c.client, el = document.getElementById('screen')!, w = cl.winner;
+    const c = this.ctx, cl = c.client, w = cl.winner;
     const who = w < 0 ? 'No survivors' : cl.players.filter((p) => p.team === w).map((p) => factionOf(c, p.id)?.name ?? esc(p.name)).join(' & ');
-    el.style.display = 'flex';
-    el.innerHTML = `<div class="card end"><h1 style="color:#f2b33d">${w < 0 ? 'DRAW' : `TEAM ${w + 1} WINS`}</h1><p>${who} · ${Math.floor(cl.time / 60)}m ${Math.floor(cl.time % 60)}s</p>${endStats(c)}
-      <button id="watch" class="ghost">KEEP WATCHING</button><button id="back" class="cta"><span>BACK TO MENU</span></button></div>`;
-    (el.querySelector('#watch') as HTMLElement).onclick = () => (el.style.display = 'none');
-    (el.querySelector('#back') as HTMLElement).onclick = () => backToMenu();
+    void showReport(c, { title: w < 0 ? 'DRAW' : `TEAM ${w + 1} WINS`, color: '#f2b33d', sub: `${who} · ${cl.mapName} · ${Math.floor(cl.time / 60)}m ${Math.floor(cl.time % 60)}s` }, [
+      { id: 'watch', label: 'KEEP WATCHING', run: () => (document.getElementById('screen')!.style.display = 'none') },
+      { id: 'back', label: 'MAIN MENU', run: backToMenu },
+      { id: 'again', label: 'WATCH AGAIN', cta: true, run: playAgain },
+    ]);
   }
+
 }

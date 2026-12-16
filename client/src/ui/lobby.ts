@@ -29,11 +29,25 @@ const PRESETS: { name: string; apply: (s: Seat[]) => void }[] = [
   { name: 'Co-op vs AI', apply: (s) => s.forEach((x, i) => { x.kind = i === 0 ? 'human' : i === 1 ? 'medium' : i < 4 ? 'hard' : 'closed'; x.team = i < 2 ? 0 : 1; }) },
 ];
 
+const SETUP_KEY = 'bf.skirmish';
+interface StoredSetup { map: string; seats: Seat[]; spectate: boolean }
+function storedSetup(): StoredSetup | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as StoredSetup | null, def = PUBLIC_MAPS.find((m) => m.id === o?.map);
+    if (!o || !def || !Array.isArray(o.seats) || o.seats.length !== def.maxPlayers) return null;
+    const valid = o.seats.every((s, i) => s.slot === i && s.kind in KIND_LABEL && Number.isInteger(s.team) && s.team >= 0 && s.team < def.maxPlayers
+      && FACTIONS.some((f) => f.id === s.faction && (!s.sub || f.subs.some((x) => x.id === s.sub))));
+    const humans = o.seats.filter((s) => s.kind === 'human').length;
+    return valid && humans === (o.spectate ? 0 : 1) ? o : null;
+  } catch { return null; }
+}
+
 export function showLobby(): Promise<LobbyResult | null> {
   const el = document.getElementById('screen')!, q = new URLSearchParams(location.search);
-  const st = { map: q.get('map') ?? 'valley', seats: [] as Seat[], pick: 0, spectate: false, was: 0 };
+  const saved = q.has('map') ? null : storedSetup();
+  const st = { map: saved?.map ?? q.get('map') ?? 'valley', seats: [] as Seat[], pick: 0, spectate: !!saved?.spectate, was: 0 };
   const reset = () => { st.seats = defaultSeats(getMap(st.map).maxPlayers); st.pick = 0; st.was = 0; if (st.spectate) st.seats[0].kind = 'medium'; };
-  reset();
+  if (saved) { st.seats = saved.seats; st.pick = Math.max(0, saved.seats.findIndex((s) => s.kind === 'human')); } else reset();
 
   el.innerHTML = `<div class="menu lobby"><div class="brand"><h1>THREE FRONTS</h1><p>Slow-burn tactical warfare. Build a base. Hold the oil. One resource: money.</p></div>
     <div class="lcols">
@@ -165,6 +179,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     $('go').onclick = () => {
       if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('NEED AT LEAST TWO TEAMS'); setTimeout(() => setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
       el.style.display = 'none';
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ map: st.map, seats: st.seats, spectate: st.spectate } satisfies StoredSetup));
       done({ map: st.map, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });
     };
   });

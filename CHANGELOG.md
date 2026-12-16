@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 - Settings now show the game version, the changelog, a check-for-updates button, an auto-update toggle and a link to send feedback on GitHub.
+- Skirmish matches end on an after-action report: army value, cash and kills over time, a map of where units fell, and a timeline of key moments. Play again restarts the same setup.
+- The skirmish lobby remembers your last map, players, factions and teams.
 
 ## v0.8.1 - 2026-12-15
 - Heavier building destruction: rubble heaps with rebar where floors collapse, exposed interiors, bullet holes, roofs that drop once the top floor is breached, fires that start where the building was hit, and debris that flies outward as wood, brick, glass or metal.

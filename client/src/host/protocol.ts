@@ -4,6 +4,7 @@ import type { Marker, Tally } from '../sim/entities';
 import type { GameEvent, PlayerSpec } from '../sim/world';
 import type { Bridge } from '../sim/bridges';
 import type { Camp, MissionInfo } from '../campaign/run';
+import type { Report } from './report';
 
 export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
@@ -15,6 +16,7 @@ export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 
 export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: Camp }
   | { c: 'save' }
+  | { c: 'report' }
   | { c: 'load'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
   | { c: 'sell'; pid: number; bid: number }
@@ -67,4 +69,4 @@ export interface Snap {
   koth?: { team: number; left: number };
 }
 export interface SavedReply { m: 'saved'; data: Uint8Array; time: number }
-export type Reply = InitReply | Snap | SavedReply | { m: 'error'; text: string };
+export type Reply = InitReply | Snap | SavedReply | Report | { m: 'error'; text: string };
