@@ -3,6 +3,8 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+
+## v0.9.0 - 2026-12-16
 - Infantry are now rigged 3D models with animations: idle, run, aimed fire with recoil, crouched fire and death. Riflemen carry faction rifles (M4, QBZ-style bullpup, AK-47); rocket teams shoulder a Javelin (USA) or RPG-7 (China, MEC); medics carry a pistol and kneel to heal; MEC workers wear robes and headscarves and kneel to repair.
 - New 3D models for tanks, attack helicopters, APCs, Humvees, the MEC technical, trucks and the Chinook; MEC's Scud launcher raises its missile to fire.
 - Bombers, the paradrop cargo plane and a circling spy drone are now visible when you use those powers.
