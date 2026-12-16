@@ -7,7 +7,7 @@ export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: 
 const TEAM_BAND = 0.22, TEAM_UP = 0.8, STRIPE_SIDE = 0.35, STRIPE_FLAT = 0.75, STRIPE_FROM = 0.4, STRIPE_TO = 0.9, STRIPE_H = 0.18, STRIPE_MIN = 0.3, STRIPE_MAX = 0.45;
 const FACTIONS = ['aegis', 'dominion', 'militia'];
 const SEEN_FROM_ABOVE = ['bomber_aegis', 'bomber', 'drone', 'cargo'];
-const ROUNDED_TURRET = /_turret$|_gun$/;
+const ROUNDED_TURRET = /_turret$|_gun$/, LOD_SUFFIX = /_lod$/;
 export const VEHICLE_MODELS = [
   ...FACTIONS.flatMap((f) => [`tank_${f}_hull`, `tank_${f}_turret`, `heli_${f}`]),
   'scud_hull', 'scud_gun', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
@@ -27,14 +27,15 @@ async function build(): Promise<Vehicles> {
   for (const node of gltf.scene.children) {
     const parts: THREE.BufferGeometry[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    const g = shadeByHeight(mergeGeometries(parts)!);
-    geos.set(node.name, SEEN_FROM_ABOVE.includes(node.name) ? teamTop(g) : ROUNDED_TURRET.test(node.name) ? g : teamStripe(g, node.userData.turretY));
+    const g = shadeByHeight(mergeGeometries(parts)!), base = node.name.replace(LOD_SUFFIX, '');
+    geos.set(node.name, SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : ROUNDED_TURRET.test(base) ? g : teamStripe(g, node.userData.turretY));
     metas.set(node.name, node.userData as Record<string, number>);
   }
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
   if (missing.length) throw new Error(`vehicles.glb lacks ${missing.join(', ')}`);
   const get = <T>(m: Map<string, T>, name: string) => { const v = m.get(name); if (!v) throw new Error(`vehicles.glb lacks ${name}`); return v; };
-  return { geo: (name) => get(geos, name).clone(), meta: (name) => get(metas, name) };
+  const withLod = (name: string) => { const g = get(geos, name).clone(), low = geos.get(name + '_lod'); g.userData = low ? { lod: low.clone() } : {}; return g; };
+  return { geo: withLod, meta: (name) => get(metas, name) };
 }
 
 function painted(mesh: THREE.Mesh) {

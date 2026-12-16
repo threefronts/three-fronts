@@ -494,8 +494,12 @@ export class AIPlayer implements Ticker {
       if (s < bs) { bs = s; best = { x: p.x, z: p.z, label: 'their oil position' }; }
     }
     for (const f of foes) {
-      const s = dist({ x: f.baseX, z: f.baseZ }, { x: me.baseX, z: me.baseZ }) * 1.3 + eps.filter((u) => dist(u, { x: f.baseX, z: f.baseZ }) < 35).length * 15;
-      if (s < bs) { bs = s; best = { x: f.baseX, z: f.baseZ, label: f.human ? 'your base' : `${f.name}'s base` }; }
+      const mine = w.buildings.filter((b) => b.owner === f.id && !b.dead);
+      const sites = mine.some((b) => b.type === 'hq') ? [{ x: f.baseX, z: f.baseZ }] : mine.map((b) => ({ x: b.cx, z: b.cz }));
+      for (const site of sites) {
+        const s = dist(site, { x: me.baseX, z: me.baseZ }) * 1.3 + eps.filter((u) => dist(u, site) < 35).length * 15;
+        if (s < bs) { bs = s; best = { x: site.x, z: site.z, label: f.human ? 'your base' : `${f.name}'s base` }; }
+      }
     }
     return best;
   }
@@ -520,7 +524,7 @@ export class AIPlayer implements Ticker {
     const sup = S.filter((u) => u.kind === 'howitzer'), docs = S.filter((u) => u.kind === 'medic'), lift = S.filter((u) => u.kind === 'chinook'); let main = S.filter((u) => u.kind !== 'howitzer' && u.kind !== 'medic' && u.kind !== 'chinook');
     if (def.markers) this.readMarkers(main);
     if (w.time < this.overrideUntil || w.time < this.homeUntil) return;
-    const foes = this.enemyBases(), held = this.mode === 'attack' && this.target && foes.length > 1 && foes.some((f) => dist({ x: f.baseX, z: f.baseZ }, this.target!) < 5);
+    const foes = this.enemyBases(), held = this.mode === 'attack' && this.target && foes.length > 1 && foes.some((f) => dist({ x: f.baseX, z: f.baseZ }, this.target!) < 5 && w.buildings.some((b) => b.owner === f.id && b.type === 'hq' && !b.dead));
     if (w.time >= this.retargetAt && !held || !this.target) { this.target = this.pickTarget(); this.retargetAt = w.time + 60; }
     const target = this.target; if (!target) return;
     const stage = this.stage(target), pow = this.power([...S, ...own.filter((u) => { const t = this.tasks.get(u.id); return t?.type === 'ferry' || t?.type === 'board'; }), ...w.units.filter((u) => u.ride?.owner === this.pid)]);

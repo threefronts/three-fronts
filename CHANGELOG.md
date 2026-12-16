@@ -16,11 +16,15 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - Every base supply depot on a map is always there, even in slots nobody plays.
 - Paradrop, Conscription, Rebel Ambush and Chinook Airlift grow with the match: every 5 minutes they bring one more unit and one more veterancy rank.
 - Balance: China starts slower (no base infantry discount, People's Horde only speeds up infantry, slower construction, frailer riflemen) and grows stronger late through Morale; MEC workers haul more supply per trip.
+- Balance: China's Morale fire-rate bonus and Commune Farm income are lower, and MEC has a stronger base economy (Smugglers now add +10% instead of +25%).
 - City and desert buildings no longer show up as broken slices on odd-sized lots, and rotated production buildings crumble in the right places.
 - Shadows no longer vanish when zooming in.
 - All buildings rebuilt with more detail and their original textures (windows, balconies, adobe walls); sloped roofs now carry the player colour.
 - Selected units show their control group number next to their health bar, and the selection panel names the group.
 - Destroying the HQ no longer ends the game: a player is out once all of their buildings are destroyed.
+- The AI now hunts down an enemy's remaining buildings once the HQ has fallen.
+- Vehicles switch to lighter models when zoomed out, so big battles run smoother.
+- Enemy attack and defend markers and enemy chat (such as "Attacking your base!") are no longer shown to the other team.
 
 ## v0.8.2 - 2026-12-16
 - Settings now show the game version, the changelog, a check-for-updates button, an auto-update toggle and a link to send feedback on GitHub.

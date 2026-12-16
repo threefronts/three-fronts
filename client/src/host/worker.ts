@@ -16,6 +16,7 @@ let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, ste
 const DT = 1 / 30;
 
 const hidden = (world: World, x: number, z: number) => viewer >= 0 && !world.visible(viewer, x, z);
+const ownTeam = (o: { team: number }) => viewer < 0 || o.team === viewer;
 const ownView = (b: Building) => viewer < 0 || b.team === viewer || (b.owner < 0 && b.gTeam === viewer);
 const seen = (world: World, b: Building) => ownView(b) || ((world.visible(viewer, b.cx, b.cz) || world.visible(viewer, b.gx, b.gz) || world.visible(viewer, b.gx + b.w * 2, b.gz + b.d * 2)) && !hiddenCache(world, b, viewer));
 const shown = (b: Building) => b.owner < 0 || seen(w!, b);
@@ -113,7 +114,7 @@ function snapshot(world: World): Snap {
   const fog = viewer >= 0 && world.vn && world.visN !== fogSent ? fogGrid(world) : undefined; if (fog) fogSent = world.visN;
   const s: Snap = {
     m: 'snap', time: world.time, tick: world.tickN, speed, paused, stepMs: stepMsAvg, stepsPerSec: sps, units, wrecks, projs, binfo, bdirty, newB: newB.map(staticB), points: pts,
-    players: playerInfo(world), markers: world.markers, chat: world.chat.slice(-8), events, winner: world.winner,
+    players: playerInfo(world), markers: world.markers.filter(ownTeam), chat: world.chat.filter(ownTeam).slice(-8), events, winner: world.winner,
     ai: world.ais.filter((a) => a instanceof AIPlayer).map((a) => { const p = a as AIPlayer; return { pid: p.pid, diff: p.diff, phase: p.phase, target: p.target?.label ?? '-', tasks: p.tasks.size }; }),
     fog, fogN: world.vn, queues, research, mission: missionInfo(world), down: world.bridges.map((b) => (b.down ? 1 : 0)), counts: { hash: world.hash.cells.length, proj: world.projectiles.length, pending: world.pending.length },
     zones: world.zones.map((z) => ({ kind: z.kind, team: z.team, x: z.x, z: z.z, r: z.r, until: z.until })),

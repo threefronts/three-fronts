@@ -31,6 +31,7 @@ RIGID = {
 VOXELS_PER_LENGTH = {'jeep_aegis': 300, 'jeep_militia': 200, 'truck': 300, 'dozer': 160}
 YAW = {'jeep_militia': 90}
 HULL_TRIS, TURRET_TRIS, HELI_TRIS = 7000, 3000, 7000
+LOD_SHARE = 0.25
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -227,6 +228,10 @@ out.append(o); v = verts(o); print('CHINOOK', len(o.data.polygons), v.min(0).rou
 
 for o in list(bpy.data.objects):
     if o not in out: bpy.data.objects.remove(o)
+# the renderer swaps to these when zoomed out
+for o in list(out):
+    lod = o.copy(); lod.data = o.data.copy(); lod.name = f'{o.name}_lod'; scene.collection.objects.link(lod)
+    simplify(lod, LOD_SHARE * len(lod.data.polygons)); out.append(lod)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_texcoords=False, export_yup=True, export_extras=True, export_apply=True, export_vertex_color="ACTIVE", export_normals=False)
 
 if PREVIEW:

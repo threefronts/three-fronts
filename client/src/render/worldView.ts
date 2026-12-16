@@ -58,7 +58,7 @@ const STYLE: Record<string, Style> = {
   speaker: { walls: [0xa53e30, 0x983a2c], roof: 'flat', roofs: [0x6a2620], props: ['pagoda', 'antenna', 'flag'], facade: 'tower' },
   cache: { walls: [0x9a7a52, 0x8a6e4a], roof: 'arch', roofs: [0x6a5a40], props: ['camo', 'crates', 'barrels'], facade: 'tunnel' },
 };
-const VILLAGE = new Set(['house', 'hall', 'shop', 'apartment', 'tower']);
+const VILLAGE = new Set(['house', 'hall', 'shop', 'apartment', 'tower']), LOD_ZOOM = 55;
 const BIO_STYLE: Record<string, Partial<Style>> = {
   desert: { walls: [0xc9a070, 0xb88d5f, 0xd9b785, 0xa87a50], roofs: [0xb08a5e, 0x9c7a50] },
   temperate: { walls: [0x8a6a4a, 0x6e5238, 0xd9c9a8, 0xc9b98f], roofs: [0x5a4a3a, 0x6b4a32] },
@@ -167,6 +167,7 @@ export class WorldView {
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
   private I: Record<string, THREE.InstancedMesh> = {}; private X: Record<string, THREE.InstancedMesh> = {};
+  private lods: { meshes: THREE.InstancedMesh[]; full: THREE.BufferGeometry; low: THREE.BufferGeometry }[] = []; private farLod = false;
   private teamAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private animAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private poseAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
@@ -258,6 +259,8 @@ export class WorldView {
       if (xm && !/^(w[A-Z]|heli|phantomG)/.test(name)) {
         const x = new THREE.InstancedMesh(geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
       }
+      const low = geo.userData.lod as THREE.BufferGeometry | undefined;
+      if (low) { low.setAttribute('aTeam', a); low.setAttribute('aAnim', b); this.lods.push({ meshes: [m, ...(this.X[name] ? [this.X[name]] : [])], full: geo, low }); }
     };
     this.glbB = new BuildingLayers(stage.scene, buildingModels());
     const noTurret = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
@@ -404,6 +407,7 @@ export class WorldView {
   }
 
   update(now: number, dt: number) {
+    this.pickLod();
     const c = this.client, t = c.terrain; UNIT_TIME.value = now / 1000; this.stage.setTime(c.time); this.nowT = now;
     if (++this.frame % 300 === 0) for (const [id, s] of this.us) if (this.frame - s.seen > 60) this.us.delete(id);
     const terrainChanged = c.terrainVersion !== this.lastTerrain;
@@ -834,6 +838,14 @@ export class WorldView {
       if (ruins.some((b) => Math.abs(x - b.cx) < b.w + 2.5 && Math.abs(z - b.cz) < b.d + 2.5) || pn[k] >= 300) continue;
       this.put(this.props[k], pn[k]++, x, t.heightAt(x, z), z, D[i + 2], 0, 0, [1, 1, 1, 1]);
     }
+  }
+
+  private pickLod() {
+    const far = this.stage.zoom > LOD_ZOOM;
+    if (far === this.farLod) return;
+    this.farLod = far;
+    for (const l of this.lods) for (const m of l.meshes) m.geometry = far ? l.low : l.full;
+    this.stage.invalidateShadows();
   }
 
   private emitBuilding(b: ViewBuilding, S: Sink, pn: Record<string, number> | null) {
