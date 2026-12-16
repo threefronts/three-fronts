@@ -60,11 +60,12 @@ export function orderScatter(w: World, us: Unit[]) {
   });
 }
 
-export function orderForceFire(w: World, us: Unit[], x: number, z: number, b: Building | null = null) {
+export function orderForceFire(w: World, us: Unit[], x: number, z: number, t: Target | null = null) {
   for (const u of us) {
+    if (u === t) continue;
     release(w, u, x, z);
-    const o = u.order; o.type = 'forceFire'; o.x = x; o.z = z; o.target = b; o.building = null; o.waypoints = []; o.field = null;
-    if (!b) u.target = null;
+    const o = u.order; o.type = 'forceFire'; o.x = x; o.z = z; o.target = t; o.building = null; o.waypoints = []; o.field = null;
+    if (!t) u.target = null;
   }
 }
 

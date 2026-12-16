@@ -129,7 +129,7 @@ export class World {
   orderHarvest(us: Unit[], depot: CapturePoint | null = null) { orderHarvest(this, us, depot); }
   orderGuard(us: Unit[], x: number, z: number, target: Unit | Building | null = null) { orderGuard(this, us, x, z, target); }
   orderScatter(us: Unit[]) { orderScatter(this, us); }
-  orderForceFire(us: Unit[], x: number, z: number, b: Building | null = null) { orderForceFire(this, us, x, z, b); }
+  orderForceFire(us: Unit[], x: number, z: number, t: Target | null = null) { orderForceFire(this, us, x, z, t); }
   orderAttack(us: Unit[], t: Target) { orderAttack(this, us, t); }
   setRally(pid: number, bid: number, x: number, z: number) { setRally(this, pid, bid, x, z); }
   stop(us: Unit[]) { stop(this, us); }

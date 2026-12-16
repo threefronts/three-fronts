@@ -27,9 +27,10 @@ export function modeHint(c: Ctx, blocked: string, note: string) {
   return (c.mode && MODE_HINTS[c.mode]) || note;
 }
 
-export function cursorHint(c: Ctx, x: number, y: number): Hint | null {
+export function cursorHint(c: Ctx, x: number, y: number, force = false): Hint | null {
   const h = c.hover, units = mineOf(c);
   if (!h.ok || c.mode || c.spectate) return null;
+  if (force && units.length) { const tx = h.unit?.x ?? h.bld?.cx ?? h.x, tz = h.unit?.z ?? h.bld?.cz ?? h.z; return { text: rangeNote(c, units, tx, tz, 'Force fire'), col: '#ff5940' }; }
   if (h.unit && h.unit.team !== myTeam(c)) return units.length ? { text: rangeNote(c, units, h.unit.x, h.unit.z, 'Attack'), col: '#ff6b5a' } : null;
   if (h.bld && isEnemyBuilding(c, h.bld)) return units.length ? { text: rangeNote(c, units, h.bld.cx, h.bld.cz, 'Attack building'), col: '#ff6b5a' } : null;
   if (!units.length) return rallyTarget(c) !== undefined ? { text: 'Set rally point', col: '#7dd3ff' } : h.pt ? pointLabel(c, h.pt) : null;

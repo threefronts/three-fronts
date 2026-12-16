@@ -27,7 +27,7 @@ export type Cmd =
   | { c: 'harvest'; ids: number[]; pt?: number }
   | { c: 'guard'; ids: number[]; x: number; z: number; tk?: 'u' | 'b'; tid?: number }
   | { c: 'scatter'; ids: number[] }
-  | { c: 'forceFire'; ids: number[]; x: number; z: number; bid?: number }
+  | { c: 'forceFire'; ids: number[]; x: number; z: number; bid?: number; uid?: number }
   | { c: 'garrison'; ids: number[]; bid: number }
   | { c: 'stop'; ids: number[] }
   | { c: 'rally'; pid: number; bid: number; x: number; z: number }

@@ -42,7 +42,7 @@ export function effRange(w: World, u: Unit, tgtY: number) {
 
 export function validTarget(w: World, u: Unit, t: Target, force = false) {
   if (isBuilding(t)) return !t.dead && (force || (t.team >= 0 ? t.team !== u.team : t.gTeam >= 0 && t.gTeam !== u.team));
-  return t.alive && !t.garrison && !t.ride && t.team !== u.team && !stealthed(w, t);
+  return t.alive && !t.garrison && !t.ride && (force ? t !== u : t.team !== u.team) && !stealthed(w, t);
 }
 
 export const spotted = (w: World, team: number, t: Target) => w.visible(team, t.x, t.z) || painted(w, t, team);
@@ -203,7 +203,7 @@ export function stepProjectiles(w: World, dt: number) {
 
 const craterOf: Partial<Record<Weapon, number>> = { shell: 0.9, bomb: 0.85, cannon: 0.8, rocket: 0.7 };
 export function explode(w: World, x: number, y: number, z: number, splash: number, dmg: number, weapon: Weapon, owner: number, team: number, src: Unit | null = null, power = false) {
-  const ff = w.cfg.combat.friendlyFire, mult = w.cfg.dmgMult[weapon];
+  const ff = w.cfg.combat.friendlyFire, mult = w.cfg.dmgMult[weapon], forced = src?.order.type === 'forceFire' ? src.order.target : null;
   const g = w.terrain.heightAt(x, z);
   if (y - g < splash && craterOf[weapon]) {
     const r = splash * craterOf[weapon]! * w.cfg.terrain.craterScale;
@@ -211,7 +211,7 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     w.navDirty = true;
   }
   w.hash.each<Unit>(x, z, splash + 3, (u) => {
-    if (!u.alive || u.garrison || (!ff && u.team === team)) return;
+    if (!u.alive || u.garrison || (!ff && u.team === team && u !== forced)) return;
     if (u.armor === 'air' && Math.abs(u.y - y) > 4) return;
     const d = Math.hypot(u.x - x, u.z - z), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
     if (d > reach) return;
@@ -220,7 +220,7 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
   });
   for (const b of buildingsNear(w, x, z, splash + 3, nearE)) {
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;
-    if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team)) continue;
+    if (bx * bx + bz * bz > lim * lim || b.dead || (!ff && b.team === team && b !== forced)) continue;
     if (Math.hypot(bx, bz) > splash + b.radius + 2) continue;
     damageBlocks(w, b, x, y, z, splash, dmg * mult.bld * (power && b.type === 'hq' ? w.cfg.combat.powerVsHq : 1), owner);
   }

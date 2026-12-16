@@ -148,7 +148,7 @@ function handle(c: Cmd) {
     case 'hold': w.orderHold(ids(w, c.ids)); break;
     case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(unattached(w, c.ids), c.x, c.z, t ?? null); break; }
     case 'scatter': w.orderScatter(unattached(w, c.ids)); break;
-    case 'forceFire': { const b = c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(unattached(w, c.ids), c.x, c.z, b); break; }
+    case 'forceFire': { const t = c.uid !== undefined ? w.units.find((u) => u.id === c.uid && u.alive) ?? null : c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(unattached(w, c.ids), c.x, c.z, t); break; }
     case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
     case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;

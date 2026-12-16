@@ -13,7 +13,10 @@ export class Commands {
     if (!h.ok) return;
     if (!ids.length) { const bid = rallyTarget(c); if (bid !== undefined) { fb.ping(h.x, h.z, '#7dd3ff'); c.client.send({ c: 'rally', pid: c.me, bid, x: h.x, z: h.z }); } return; }
     if (force) {
-      if (h.bld) { fb.ping(h.bld.cx, h.bld.cz, '#ff5940'); c.client.send({ c: 'forceFire', ids, x: h.bld.cx, z: h.bld.cz, bid: h.bld.id }); }
+      const shooters = h.unit ? ids.filter((id) => id !== h.unit!.id) : ids;
+      if (!shooters.length) return;
+      if (h.unit) { fb.ping(h.unit.x, h.unit.z, '#ff5940'); c.client.send({ c: 'forceFire', ids: shooters, x: h.unit.x, z: h.unit.z, uid: h.unit.id }); }
+      else if (h.bld) { fb.ping(h.bld.cx, h.bld.cz, '#ff5940'); c.client.send({ c: 'forceFire', ids, x: h.bld.cx, z: h.bld.cz, bid: h.bld.id }); }
       else { fb.ping(h.x, h.z, '#ff5940'); c.client.send({ c: 'forceFire', ids, x: h.x, z: h.z }); }
       fb.ack('attack'); return;
     }

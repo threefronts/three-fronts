@@ -52,7 +52,7 @@ export class Controls {
     const c = this.ctx, p = this.pointer;
     this.camera.update(dt, this.hotkeys.held, this.hotkeys.focused ? p : null);
     refreshHover(c, p.x, p.y);
-    const ch = cursorHint(c, p.x, p.y); c.cursor = ch && { ...ch, x: p.x, y: p.y };
+    const ch = cursorHint(c, p.x, p.y, this.hotkeys.held.has('control') || this.hotkeys.held.has('meta')); c.cursor = ch && { ...ch, x: p.x, y: p.y };
     c.hint = modeHint(c, this.placement.update(), this.feedback.currentNote());
   }
 
