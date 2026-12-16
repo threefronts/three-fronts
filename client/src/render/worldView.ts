@@ -17,14 +17,13 @@ import type { ViewBuilding } from '../client/client';
 import * as M from './models';
 import { infantry, skinnedDepthMaterial, type InfantryKind } from './infantry';
 import { vehicles } from './vehicles';
+import { BuildingLayers, buildingModels } from './buildingGlb';
 import type { Stage } from './stage';
 import { bakeDetailTexture, makeNoiseTexture } from './textures';
-import { apcHull, apcTurret, CHINOOK_GEAR, CHINOOK_HINGE, CHINOOK_RAMP_OPEN, CHINOOK_ROTORS, chinookBody, chinookRamp, dragonHull, dragonTurret, hunterHull, hunterTurret, ironsideHull, ironsideTurret, makeUnitEnv, rotorMaterial, titanHull, titanTurret, unitMaterial, UNIT_TIME, vbiedModel } from './unitModels';
+import { CHINOOK_GEAR, CHINOOK_HINGE, CHINOOK_RAMP_OPEN, CHINOOK_ROTORS, dragonHull, dragonTurret, hunterHull, hunterTurret, ironsideHull, ironsideTurret, makeUnitEnv, rotorMaterial, titanHull, titanTurret, unitMaterial, UNIT_TIME, vbiedModel } from './unitModels';
 import {
   aaHullAegis, aaHullMilitia, aaTurretAegis, aaTurretMilitia,
-  apcHullDominion, apcHullMilitia, apcTurretDominion, apcTurretMilitia,
   howitzerGunDominion, howitzerHullDominion,
-  jeepDominion, jeepMilitia,
   type FactionKey,
 } from './factionModels';
 
@@ -171,7 +170,7 @@ export class WorldView {
   private teamAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private animAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private poseAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
-  private turretY: Record<string, number> = {}; private scud = { gunX: 0, gunY: 0 }; private tail: Record<string, { tailX: number; tailY: number }> = {};
+  private glbB!: BuildingLayers; private jeepGun!: Record<FactionKey, { gunX: number; gunY: number }>; private turretY: Record<string, number> = {}; private scud = { gunX: 0, gunY: 0 }; private tail: Record<string, { tailX: number; tailY: number }> = {};
   private us = new Map<number, US>(); private frame = 0; private biomeFac = 0;
   private dirtyMatrices = new WeakSet<THREE.InstancedMesh>();
   private dirtyAttributes = new WeakSet<THREE.BufferAttribute>();
@@ -260,6 +259,8 @@ export class WorldView {
         const x = new THREE.InstancedMesh(geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
       }
     };
+    this.glbB = new BuildingLayers(stage.scene, buildingModels());
+    const noTurret = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
     const vh = vehicles(), sfx = (f: FactionKey) => (f === 'aegis' ? '' : `_${f}`);
     for (const f of ['aegis', 'dominion', 'militia'] as const) {
       mkU(`tankHull${sfx(f)}`, vh.geo(`tank_${f}_hull`), 200, hullM); mkU(`tankTurret${sfx(f)}`, vh.geo(`tank_${f}_turret`), 200, topM);
@@ -273,10 +274,10 @@ export class WorldView {
     for (const f of ['aegis', 'dominion', 'militia'] as const) {
       mkInf(`soldier_${f}`, 'rifle', f, 900); mkInf(`rpg_${f}`, 'rpg', f, 450); mkInf(`sniper_${f}`, 'sniper', f, 200);
     }
-    mkU('builder', M.builderModel(), 120, hullM); mkU('truck', M.truckModel(), 120, hullM);
+    mkU('builder', M.builderModel(), 120, hullM); mkU('truck', vh.geo('truck'), 120, hullM);
     const rot = rotorMaterial(); mkU('heliRotor', M.heliRotor(), 240, rot); this.I.heliRotor.renderOrder = 6;
     mkU('wHowHull', M.howitzerHull(), 64, hullM); mkU('wHowHull_dominion', howitzerHullDominion(), 64, hullM); mkU('wHowHull_militia', vehicles().geo('scud_hull'), 64, hullM);
-    mkU('wBuilder', M.builderModel(), 32, hullM); mkU('wTruck', M.truckModel(), 32, hullM);
+    mkU('wBuilder', M.builderModel(), 32, hullM); mkU('wTruck', vh.geo('truck'), 32, hullM);
     const paintGeo = (parts: THREE.BufferGeometry[], hex: number) => {
       const c = new THREE.Color(hex), list = parts.map((p) => { const g = p.index ? p.toNonIndexed() : p; const n = g.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; });
       return mergeGeometries(list, false)!;
@@ -285,17 +286,19 @@ export class WorldView {
     mk('boltRockets', paintGeo([new THREE.BoxGeometry(0.95, 0.48, 0.52).translate(-0.1, 1.48, 1.12), new THREE.BoxGeometry(0.18, 0.36, 0.18).translate(-0.1, 1.15, 1.0)], 0x7c5838), 180);
     mk('boltTurbo', paintGeo([new THREE.CylinderGeometry(0.11, 0.13, 1.1, 6).translate(-1.32, 1.38, 0.56), new THREE.CylinderGeometry(0.11, 0.13, 1.1, 6).translate(-1.32, 1.38, -0.56)], 0x4b4844), 180);
     mk('sandbag', paintGeo([-0.8, -0.4, 0, 0.4, 0.8].map((a) => new THREE.BoxGeometry(0.42, 0.32, 0.62).rotateY(-a).translate(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15)), 0xb39a6d), 240);
-    mkU('jeep', M.jeepModel(), 120, hullM); mkU('jeep_dominion', jeepDominion(), 120, hullM); mkU('jeep_militia', jeepMilitia(), 120, hullM);
+    mkU('jeep', vh.geo('jeep_aegis'), 120, hullM); mkU('jeep_dominion', vh.geo('jeep_aegis'), 120, hullM); mkU('jeep_militia', vh.geo('jeep_militia'), 120, hullM);
+    this.jeepGun = { aegis: vh.meta('jeep_aegis'), dominion: vh.meta('jeep_aegis'), militia: vh.meta('jeep_militia') } as Record<FactionKey, { gunX: number; gunY: number }>;
     mkU('aaHull', M.aaHull(), 120, hullM); mkU('aaTurret', M.aaTurret(), 120, topM);
     mkU('aaHull_aegis', aaHullAegis(), 120, hullM); mkU('aaTurret_aegis', aaTurretAegis(), 120, topM);
     mkU('aaHull_militia', aaHullMilitia(), 120, hullM); mkU('aaTurret_militia', aaTurretMilitia(), 120, topM);
     mkU('titanHull', titanHull(), 16, hullM); mkU('titanTurret', titanTurret(), 16, topM); mkU('dragonHull', dragonHull(), 16, hullM); mkU('dragonTurret', dragonTurret(), 16, topM);
     mkInf('phantom', 'rifle', 'aegis', 16); mkInf('phantomG', 'rifle', 'aegis', 16, true); this.I.phantomG.renderOrder = 6;
-    mkU('apcHull', apcHull(), 120, hullM); mkU('apcTurret', apcTurret(), 120, topM); mkU('wApc', apcHull(), 32, hullM);
-    mkU('apcHull_dominion', apcHullDominion(), 120, hullM); mkU('apcTurret_dominion', apcTurretDominion(), 120, topM); mkU('wApc_dominion', apcHullDominion(), 32, hullM);
-    mkU('apcHull_militia', apcHullMilitia(), 120, hullM); mkU('apcTurret_militia', apcTurretMilitia(), 120, topM); mkU('wApc_militia', apcHullMilitia(), 32, hullM);
+    // the GLB APC/troop truck carries its own weapon mount and the Chinook its own ramp, so those separate parts draw nothing
+    for (const [f, hull] of [['', 'apc'], ['_dominion', 'apc'], ['_militia', 'truck']] as const) {
+      mkU(`apcHull${f}`, vh.geo(hull), 120, hullM); mkU(`apcTurret${f}`, noTurret(), 120, topM); mkU(`wApc${f}`, vh.geo(hull), 32, hullM);
+    }
     mkInf('medic', 'medic', 'aegis', 200); mkInf('worker', 'worker', 'militia', 300);
-    mkU('heliChinook', chinookBody(), 40, topM); mkU('heliChinookRamp', chinookRamp(), 40, topM); mkU('wChinook', chinookBody(), 16, topM);
+    mkU('heliChinook', vh.geo('chinook'), 40, topM); mkU('heliChinookRamp', noTurret(), 40, topM); mkU('wChinook', vh.geo('chinook'), 16, topM);
     mkU('ironsideHull', ironsideHull(), 120, hullM); mkU('ironsideTurret', ironsideTurret(), 120, topM); mkU('wIronsideHull', ironsideHull(), 32, hullM); mkU('wIronsideTurret', ironsideTurret(), 32, topM);
     mkU('hunterHull', hunterHull(), 120, hullM); mkU('hunterTurret', hunterTurret(), 120, topM); mkU('wHunterHull', hunterHull(), 32, hullM);
     mkU('vbied', vbiedModel(), 120, hullM);
@@ -608,7 +611,7 @@ export class WorldView {
           this.put(this.I[mk], i, u.x, u.y + Math.abs(rum), u.z, yaw, pi + wob, ro + wob * 0.6, uc); this.anim(this.I[mk], i, st.d, st.mv, fac, st.wk);
           if (u.kind === 'jeep' && u.flags & UF.manned) {
             const g = gunners.get(u.id), gm = g?.kind === 'worker' ? 'worker' : `${g?.kind === 'rpg' ? 'rpg' : g?.kind === 'sniper' ? 'sniper' : 'soldier'}_${fk}`, m = this.I[gm];
-            const [lx, ly, lz] = fk === 'aegis' ? [-0.32, 0.78, 0] : fk === 'militia' ? [-1.25, 0.8, 0.28] : [-0.3, 1.02, 0], at = this.local(u.x, u.y, u.z, yaw, pi, ro, lx, ly, lz);
+            const jg = this.jeepGun[fk], [lx, ly, lz] = [jg.gunX, jg.gunY, 0], at = this.local(u.x, u.y, u.z, yaw, pi, ro, lx, ly, lz);
             const tg = g?.target ? c.unitById.get(g.target) ?? c.bById.get(g.target) : undefined, tx = tg ? ('cx' in tg ? tg.cx : tg.x) : 0, tz = tg ? ('cz' in tg ? tg.cz : tg.z) : 0;
             const gy = tg ? -Math.atan2(tz - u.z, tx - u.x) : -u.turret, j = cnt[gm];
             if (j < m.instanceMatrix.count) { cnt[gm]++; this.put(m, j, at.x, at.y, at.z, gy, pi, ro, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(m, j, 0, 0, fac, g?.flash ? 1 : 0); this.pose(m, j, 0); }
@@ -795,7 +798,7 @@ export class WorldView {
   private rebuildBuildings() {
     const S = this.main; S.n = 0; S.pan.reset(); for (const r of Object.values(S.roofs)) r.n = 0;
     const pn: Record<string, number> = {}; for (const k in this.props) pn[k] = 0;
-    let an = 0, ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = [];
+    let an = 0, ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = []; this.glbB.begin();
     for (const b of this.client.buildings) {
       b.dirty = false; this.rubble(b, pn); if (b.state === 2 && b.frac <= 0) continue;
       const bq = b.yaw ? this.q.setFromAxisAngle(this.up, -b.yaw) : this.q.identity();
@@ -803,7 +806,7 @@ export class WorldView {
       if (an < 400 && (this.client.biome !== 'urban' || b.owner >= 0)) { this.m.compose(this.p.set(b.cx, b.baseY + 0.1, b.cz), bq, this.sc.set(b.w * 2 + 1.0, 0.25, b.d * 2 + 1.0)); this.apron.setMatrixAt(an++, this.m); }
       this.emitBuilding(b, S, pn);
     }
-    this.flush(S);
+    this.flush(S); this.glbB.end();
     this.apron.count = an; this.apron.instanceMatrix.needsUpdate = true;
     this.ao.count = ac; this.ao.instanceMatrix.needsUpdate = true;
     if (this.city && this.stage.quality !== 'low') this.dress(pn);
@@ -840,6 +843,10 @@ export class WorldView {
     const al = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < W && j < D && k < F && b.alive[(j * W + i) * F + k] === 1;
     const byaw = b.yaw ?? 0, cs = Math.cos(byaw), sn = Math.sin(byaw);
     const rotW = (x0: number, z0: number): [number, number] => byaw ? [b.cx + (x0 - b.cx) * cs - (z0 - b.cz) * sn, b.cz + (x0 - b.cx) * sn + (z0 - b.cz) * cs] : [x0, z0];
+    if (!site && S === this.main) {
+      const fac = b.owner >= 0 ? (this.client.setup[b.owner]?.faction as FactionKey | undefined) ?? null : null, model = buildingModels().pick(b.type, fac, this.client.biome, b.id);
+      if (model && this.glbB.add(model, { cx: b.cx, cz: b.cz, baseY: b.baseY, yaw: byaw, alive: b.alive, dmg: b.dmg, hpd, team: pcol })) return;
+    }
     const shape = site ? 'box' : this.shapeOf(b), hk = SHAPE_H[shape] ?? 1, PIT = 0.75;
     let top = 0, n = S.n;
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) for (let k = 0; k < F; k++) {

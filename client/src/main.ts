@@ -6,6 +6,7 @@ import { Stage } from './render/stage';
 import { WorldView } from './render/worldView';
 import { loadInfantry } from './render/infantry';
 import { loadVehicles } from './render/vehicles';
+import { loadBuildings } from './render/buildingGlb';
 import { DEFENSES, type Balance } from './sim/config';
 import { factionOf, idleBuild, type Ctx } from './ui/ctx';
 import { Hud, buildBlock } from './ui/hud';
@@ -47,7 +48,7 @@ async function runMenus(): Promise<LobbyResult | null> {
   const music = preloadMusic('title'), boot = showBootLoading(), screen = document.getElementById('screen')!;
   if (await installPendingUpdate((s) => boot.set(0.02, s))) { location.reload(); return null; }
   const attract = startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s));
-  await Promise.race([Promise.all([attract.ready.catch(() => {}), music]), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
+  await Promise.race([Promise.all([attract.ready.catch((e) => console.error('menu battle failed', e)), music]), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
   attract.play(); playMusic('title');
   screen.style.opacity = ''; raiseCurtain();
@@ -139,7 +140,7 @@ function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, 
 async function boot() {
   void announceUpdates();
   const menu = await chooseMatch(); if (!menu) return;
-  const load = showLoading(menu), models = Promise.all([loadInfantry(), loadVehicles()]);
+  const load = showLoading(menu), models = Promise.all([loadInfantry(), loadVehicles(), loadBuildings()]);
   if (await installPendingUpdate((s) => load.set(0.02, s))) { launch(menu); return; }
   await load.set(0.08, 'Generating terrain and cities…');
   const sim = await startSim(menu, load); if (!sim) return;

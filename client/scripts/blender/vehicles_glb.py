@@ -21,6 +21,12 @@ HELIS = {
 }
 # Scud TEL: the erected missile + erector becomes the "gun", hinged at the rear of the bed and laid flat along the truck
 SCUD = dict(file='*Desert_Sentinel*', length=6.6, gun_from=0.78, bed=0.13)
+# whole-body models: (file, fit 'length' along X or 'span' along Y, metres, triangles, ground (wheels at 0) or centred (aircraft))
+RIGID = {
+    'apc': ('APC5', 'length', 4.7, 1800, True), 'jeep_aegis': ('JEEP4', 'length', 3.6, 1300, True), 'jeep_militia': ('JEEP1', 'length', 3.6, 1300, True),
+    'truck': ('TRUCK2', 'length', 4.8, 1400, True), 'bomber_aegis': ('BOMB2', 'span', 17.0, 900, False), 'bomber': ('BOMB5', 'span', 16.0, 1100, False),
+    'drone': ('DRONE2', 'span', 8.0, 700, False), 'cargo': ('CARGO5', 'span', 18.0, 1100, False),
+}
 HULL_TRIS, TURRET_TRIS, HELI_TRIS, COLOURS = 1500, 700, 1400, 6
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -37,15 +43,18 @@ def load(pattern):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=glob.glob(os.path.join(SRC, pattern + '.glb'))[0])
     new = [o for o in bpy.data.objects if o not in before]
-    o = next(x for x in new if x.type == 'MESH')
+    meshes = [x for x in new if x.type == 'MESH']
+    for x in meshes: x.data = x.data.copy(); x.data.transform(x.matrix_world); x.parent = None; x.matrix_world = Matrix()
+    o = meshes[0]
+    if len(meshes) > 1:
+        with bpy.context.temp_override(active_object=o, selected_editable_objects=meshes): bpy.ops.object.join()
     for x in new:
-        if x is not o: bpy.data.objects.remove(x)
-    o.parent = None; o.data.transform(o.matrix_world); o.matrix_world = Matrix()
+        if x is not o and x.name in bpy.data.objects: bpy.data.objects.remove(x)
     return o
 
 
 def texture_sampler(o):
-    img = next(n.image for n in o.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'sRGB')
+    img = next(n.image for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'sRGB')
     w, h = img.size; px = np.array(img.pixels[:]).reshape(h, w, 4)[:, :, :3]; px = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)
     uv = o.data.uv_layers.active.data
     face_uv = [np.mean([uv[i].uv[:] for i in p.loop_indices], 0) for p in o.data.polygons]
@@ -169,6 +178,39 @@ set_verts(o, np.stack([-hv[:, 0], -hv[:, 1], hv[:, 2]], 1) * s); set_verts(gun, 
 o['gunX'] = round(float(-(hinge[0] - ctr[0]) * s), 3); o['gunY'] = round(float((bed_z - z0) * s), 3)
 out += [o, gun]
 print('SCUD', len(o.data.polygons), len(gun.data.polygons), 'gun', o['gunX'], o['gunY'])
+
+for name, (src_id, axis, size, tris, ground) in RIGID.items():
+    o = load(f'{src_id}'); sample = texture_sampler(o)
+    v = verts(o); L = (v.max(0) - v.min(0)).max(); remesh(o, L / 180)
+    simplify(o, tris); drop_specks(o); paint(o, sample, name); o.name = name
+    v = verts(o); ext = v.max(0) - v.min(0); s = size / ext[0 if axis == 'length' else 1]
+    c = (v.max(0) + v.min(0)) / 2
+    if ground: c[2] = v[:, 2].min()
+    v = (v - c) * s; v = np.stack([-v[:, 0], -v[:, 1], v[:, 2]], 1); set_verts(o, v)
+    if name.startswith('jeep'):
+        mid = v[(np.abs(v[:, 0]) < 0.25 * size) & (np.abs(v[:, 1]) < 0.3 * ext[1] * s)]
+        o['gunX'], o['gunY'] = round(float(-0.12 * size), 3), round(float(np.percentile(mid[:, 2], 90) - 0.3), 3)
+    out.append(o)
+    print('RIGID', name, len(o.data.polygons), (v.max(0) - v.min(0)).round(2), {k: o[k] for k in ('gunX', 'gunY') if k in o})
+
+# Chinook: both rotor sets removed; hubs aligned to CHINOOK_ROTORS (front (3.9, 1.88), rear (-4.0, 2.6)) in unitModels.ts
+o = load('*Chinook*'); sample = texture_sampler(o)
+v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 220); v = verts(o)
+top, H = v[:, 2].max(), v[:, 2].max() - v[:, 2].min(); x0, x1 = v[:, 0].min(), v[:, 0].max()
+def hub(lo, hi):
+    band = v[(v[:, 2] > top - 0.3 * H) & (v[:, 0] > lo) & (v[:, 0] < hi)]
+    hist, xe, ye = np.histogram2d(band[:, 0], band[:, 1], bins=30); i, j = np.unravel_index(hist.argmax(), hist.shape)
+    p = np.array([(xe[i] + xe[i + 1]) / 2, (ye[j] + ye[j + 1]) / 2]); near = v[np.hypot(*(v[:, :2] - p).T) < 0.03 * L]
+    return np.array([p[0], p[1], near[:, 2].max()])
+ha, hb = hub(x0, x0 + 0.45 * L), hub(x1 - 0.45 * L, x1)
+front, rear = (ha, hb) if ha[2] < hb[2] else (hb, ha)
+rotor = split(o, lambda c: c[2] > top - 0.12 * H and min(np.hypot(*(c[:2] - front[:2])), np.hypot(*(c[:2] - rear[:2]))) > 0.05 * L)
+bpy.data.objects.remove(rotor)
+simplify(o, 1600); drop_specks(o); paint(o, sample, 'chinook'); o.name = 'chinook'
+s = 7.9 / np.hypot(*(front[:2] - rear[:2])); fwd = (front[:2] - rear[:2]) / np.hypot(*(front[:2] - rear[:2]))
+v = verts(o) - front; x = v[:, 0] * fwd[0] + v[:, 1] * fwd[1]; y = -v[:, 0] * fwd[1] + v[:, 1] * fwd[0]
+set_verts(o, np.stack([x, y, v[:, 2]], 1) * s + [3.9, 0, 1.88])
+out.append(o); v = verts(o); print('CHINOOK', len(o.data.polygons), v.min(0).round(2), v.max(0).round(2))
 
 for o in list(bpy.data.objects):
     if o not in out: bpy.data.objects.remove(o)

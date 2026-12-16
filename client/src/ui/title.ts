@@ -21,11 +21,11 @@ export function showTitle(): Promise<'play' | 'campaign'> {
         <h1>THREE FRONTS</h1>
         <p class="tag2">Build · Flank · Dominate</p>
         <div class="tcta">
-          <button class="cta" data-a="campaign"><span><strong>CAMPAIGN</strong><small>Story operations</small></span><kbd>1</kbd></button>
-          <button class="cta alt" data-a="play"><span><strong>SKIRMISH</strong><small>Custom battles vs AI</small></span><kbd>2</kbd></button>
+          <button class="cta" data-a="campaign"><span><strong>Campaign</strong><small>Story operations</small></span><kbd>1</kbd></button>
+          <button class="cta alt" data-a="play"><span><strong>Skirmish</strong><small>Custom battles vs AI</small></span><kbd>2</kbd></button>
         </div>
         <nav class="tsec">
-          <button class="ghost" data-a="load"><span>LOAD GAME</span><small>Saved operations</small></button>
+          <button class="ghost" data-a="load"><span>Load game</span><small>Saved operations</small></button>
           <button class="ghost" data-a="career"><span>CAREER</span><small>Medals &amp; record</small></button>
           <button class="ghost" data-a="controls"><span>FIELD MANUAL</span><small>Hotkeys &amp; orders</small></button>
           <button class="ghost" data-a="settings"><span>SETTINGS</span><small>Audio, graphics &amp; updates</small></button>

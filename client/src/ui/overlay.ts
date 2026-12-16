@@ -66,13 +66,13 @@ export class Overlay {
     for (const e of cl.events) {
       const mine = e.owner === c.me, foe = e.owner !== undefined && cl.players[e.owner] && cl.players[e.owner].team !== myTeam;
       if (e.t === 'death' && mine) push(e.x, e.z, `${nameOf(c, e.k)} lost`);
-      else if (e.t === 'incoming' && foe) push(e.x, e.z, 'Incoming strike!', 2);
-      else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung!' : 'Enemy ambush!', 2); c.controls?.flash(e.power ? (mine ? 'Rebel ambush sprung!' : 'Ambush! Enemy fighters rise from cover') : mine ? 'Our cache springs an ambush!' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
+      else if (e.t === 'incoming' && foe) push(e.x, e.z, 'Incoming strike', 2);
+      else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung' : 'Enemy ambush', 2); c.controls?.flash(e.power ? (mine ? 'Rebel ambush sprung' : 'Ambush: enemy fighters rise from cover') : mine ? 'Our cache springs an ambush!' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
       else if (mine && e.t === 'rankUp') c.controls?.flash(`Promoted to General rank ${e.rank} · pick a command power`);
-      else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm!', 2);
+      else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm', 2);
       else if (mine && e.t === 'recovered') c.controls?.flash(`${nameOf(c, e.k)} recovered`);
       else if (mine && e.t === 'requisition') c.controls?.flash(`Requisition approved: +$${e.v}`);
-      else if (mine && e.t === 'surge') c.controls?.flash('Morale peaks: production surge!');
+      else if (mine && e.t === 'surge') c.controls?.flash('Morale peaks: production surge');
       else if (mine && e.t === 'unpack') c.controls?.flash(`${nameOf(c, e.k)} setting up`);
     }
     for (const b of cl.buildings) {

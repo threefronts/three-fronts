@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FX_LAYER, SOFT, type Stage } from './stage';
 import type { SimClient, ViewUnit } from '../client/client';
 import { makePuffTexture } from './textures';
-import { bomberAegis, bomberDominion, bomberMilitia, type FactionKey } from './factionModels';
+import { type FactionKey } from './factionModels';
+import { vehicles } from './vehicles';
 import { SHARED } from './materials';
 import { CLOUD, FLASH, FLASH_GLSL, FOG } from './fog';
 import { Bolts, Flames } from './volumetrics';
@@ -124,8 +125,10 @@ export class Fx {
   private dRot = new Float32Array(this.dN * 3); private dRv = new Float32Array(this.dN * 3); private dSc = new Float32Array(this.dN * 3); private dRest = new Float32Array(this.dN);
   private tr: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; b: number }[] = []; private trDirty = false;
   private bombers: { mesh: THREE.Mesh; x0: number; z0: number; dx: number; dz: number; speed: number; t: number; t0: number; len: number }[] = [];
-  private bomberGeos: Record<FactionKey, THREE.BufferGeometry> = { aegis: bomberAegis(), dominion: bomberDominion(), militia: bomberMilitia() };
+  private bomberGeos: Record<FactionKey, THREE.BufferGeometry> = { aegis: vehicles().geo('bomber_aegis'), dominion: vehicles().geo('bomber'), militia: vehicles().geo('bomber') };
   private bomberMats = new Map<number, THREE.MeshStandardMaterial>();
+  private cargoGeo = vehicles().geo('cargo'); private droneGeo = vehicles().geo('drone');
+  private drones: { mesh: THREE.Mesh; x: number; z: number; t0: number; d: number; ph: number }[] = [];
   private m = new THREE.Matrix4(); private e = new THREE.Euler(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private wreckT = new Map<number, number>(); private projT = 0; private bT = 0; private siteC = new Map<number, number>(); private siteW = new Map<number, number>();
   private rings: { m: THREE.Mesh; t: number; life: number; r: number; op: number }[] = []; private ringGeo = new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
@@ -312,9 +315,13 @@ export class Fx {
       case 'bomber': {
         const f = this.client.setup[ev.owner]?.faction;
         const fk: FactionKey = f === 'dominion' || f === 'militia' ? f : 'aegis';
-        const m = new THREE.Mesh(this.bomberGeos[fk], this.getBomberMat(ev.owner)); m.castShadow = true; this.stage.scene.add(m);
+        const m = new THREE.Mesh(ev.plane === 'cargo' ? this.cargoGeo : this.bomberGeos[fk], this.getBomberMat(ev.owner)); m.castShadow = true; this.stage.scene.add(m);
         const dx = ev.x1 - ev.x0, dz = ev.z1 - ev.z0, len = Math.hypot(dx, dz);
         this.bombers.push({ mesh: m, x0: ev.x0, z0: ev.z0, dx: dx / len, dz: dz / len, speed: ev.speed, t: -ev.delay, t0: this.client.time + ev.delay, len }); m.visible = false; break;
+      }
+      case 'drone': {
+        const m = new THREE.Mesh(this.droneGeo, this.getBomberMat(ev.owner)); m.castShadow = true; this.stage.scene.add(m);
+        this.drones.push({ mesh: m, x: ev.x, z: ev.z, t0: this.client.time, d: ev.d, ph: Math.random() * 6.28 }); break;
       }
       case 'construct': case 'built': {
         const gy = this.client.terrain.heightAt(ev.x, ev.z);
@@ -638,7 +645,18 @@ export class Fx {
     this.trDirty = false;
   }
 
+  private updateDrones() {
+    const now = this.client.time, R = 22, ALT = 42, W = 0.35;
+    for (let i = this.drones.length - 1; i >= 0; i--) {
+      const d = this.drones[i], t = now - d.t0;
+      if (t > d.d) { this.stage.scene.remove(d.mesh); this.drones.splice(i, 1); continue; }
+      const a = d.ph + t * W;
+      d.mesh.position.set(d.x + Math.cos(a) * R, ALT, d.z + Math.sin(a) * R); d.mesh.rotation.set(0.25, -a - Math.PI / 2, 0, 'YXZ');
+    }
+  }
+
   private updateBombers(dt: number) {
+    this.updateDrones();
     const simTime = this.client.time;
     for (let i = this.bombers.length - 1; i >= 0; i--) {
       const b = this.bombers[i];

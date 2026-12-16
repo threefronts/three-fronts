@@ -53,9 +53,9 @@ export class Spectate {
     const c = this.ctx, cl = c.client, w = cl.winner;
     const who = w < 0 ? 'No survivors' : cl.players.filter((p) => p.team === w).map((p) => factionOf(c, p.id)?.name ?? esc(p.name)).join(' & ');
     void showReport(c, { title: w < 0 ? 'DRAW' : `TEAM ${w + 1} WINS`, color: '#f2b33d', sub: `${who} · ${cl.mapName} · ${Math.floor(cl.time / 60)}m ${Math.floor(cl.time % 60)}s` }, [
-      { id: 'watch', label: 'KEEP WATCHING', run: () => (document.getElementById('screen')!.style.display = 'none') },
-      { id: 'back', label: 'MAIN MENU', run: backToMenu },
-      { id: 'again', label: 'WATCH AGAIN', cta: true, run: playAgain },
+      { id: 'watch', label: 'Keep watching', run: () => (document.getElementById('screen')!.style.display = 'none') },
+      { id: 'back', label: 'Main menu', run: backToMenu },
+      { id: 'again', label: 'Watch again', cta: true, run: playAgain },
     ]);
   }
 

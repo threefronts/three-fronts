@@ -13,13 +13,13 @@ export class Alerts {
   handleEvents(events: { t: string; owner?: number; v?: number; x?: number; z?: number; title?: string; sub?: string; tone?: string }[]) {
     const me = this.ctx.me;
     for (const e of events) {
-      if (e.t === 'surge' && e.owner === me) this.showStamp('MORALE SURGE', 'Production speed boosted', 'dominion');
-      else if (e.t === 'recovered' && e.owner === me) this.showStamp('WRECK RECOVERED', 'Vehicle returned to service', 'aegis');
-      else if (e.t === 'ambush' && e.owner === me) this.showStamp('AMBUSH SPRUNG', 'Hidden cell emerged', 'militia');
-      else if (e.t === 'heroReady' && e.owner === me) this.showStamp('HERO DEPLOYED', 'Field commander on station', 'acc');
+      if (e.t === 'surge' && e.owner === me) this.showStamp('Morale surge', 'Production speed boosted', 'dominion');
+      else if (e.t === 'recovered' && e.owner === me) this.showStamp('Wreck recovered', 'Vehicle returned to service', 'aegis');
+      else if (e.t === 'ambush' && e.owner === me) this.showStamp('Ambush sprung', 'Hidden cell emerged', 'militia');
+      else if (e.t === 'heroReady' && e.owner === me) this.showStamp('Hero deployed', 'Field commander on station', 'acc');
       else if (e.t === 'requisition' && e.owner === me && (e.v ?? 0) > 0) this.showStamp('REQUISITION APPROVED', `+$${e.v} combat funding`, 'aegis');
       else if (e.t === 'stamp') this.showStamp(e.title ?? '', e.sub ?? '', e.tone);
-      else if (e.t === 'collapse') this.showStamp('STRUCTURE COLLAPSED', 'Rubble blocks the avenue', 'warn');
+      else if (e.t === 'collapse') this.showStamp('Structure collapsed', 'Rubble blocks the avenue', 'warn');
     }
   }
 

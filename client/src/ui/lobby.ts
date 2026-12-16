@@ -167,7 +167,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     cards.forEach((c, id) => c.classList.toggle('on', id === st.map));
     if (preview) drawPreview(); else el.querySelectorAll('.spot').forEach((b, i) => b.classList.toggle('pick', i === st.pick));
     drawSeats(); drawDesc(); if (preview) drawCard();
-    setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY');
+    setGo(st.spectate ? 'Watch battle' : 'Deploy');
   }
   render();
 
@@ -177,7 +177,7 @@ export function showLobby(): Promise<LobbyResult | null> {
     addEventListener('keydown', back);
     $('back').onclick = () => done(null);
     $('go').onclick = () => {
-      if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('NEED AT LEAST TWO TEAMS'); setTimeout(() => setGo(st.spectate ? 'WATCH BATTLE' : 'DEPLOY'), 1600); return; }
+      if (new Set(st.seats.filter((s) => s.kind !== 'closed').map((s) => s.team)).size < 2) { setGo('Need at least two teams'); setTimeout(() => setGo(st.spectate ? 'Watch battle' : 'Deploy'), 1600); return; }
       el.style.display = 'none';
       localStorage.setItem(SETUP_KEY, JSON.stringify({ map: st.map, seats: st.seats, spectate: st.spectate } satisfies StoredSetup));
       done({ map: st.map, seats: st.seats.map((s) => ({ ...s, sub: s.sub || getFaction(s.faction).subs[0].id })), quality, speed: gs.speed, daynight: gs.daynight, money: gs.money, spectate: st.spectate });

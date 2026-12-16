@@ -38,13 +38,13 @@ export function unleashPower(w: World, pid: number, kind: PowerKind, x: number, 
     case 'flare': zone(w, p, 'flare', x, z, P.flare.radius, P.flare.duration); reveal(w, p, x, z, P.flare.radius, P.flare.duration); break;
     case 'reveal': reveal(w, p, x, z, P.reveal.radius, P.reveal.duration); break;
     case 'scan': reveal(w, p, x, z, P.scan.radius, P.scan.duration, true); break;
-    case 'drone': reveal(w, p, x, z, P.drone.radius, P.drone.duration); break;
+    case 'drone': reveal(w, p, x, z, P.drone.radius, P.drone.duration); w.emit({ t: 'drone', x, z, d: P.drone.duration, owner: pid }); break;
     case 'barrage': volley(w, pid, x, z, P.barrage.shells, P.barrage.radius, P.barrage.dmg, P.barrage.splash, P.barrage.delay, P.barrage.duration, 'shell'); break;
     case 'precision': volley(w, pid, x, z, P.precision.missiles, P.precision.radius, P.precision.dmg, P.precision.splash, P.precision.delay, 0.6, 'bomb'); break;
     case 'scud': volley(w, pid, x, z, P.scud.rockets, P.scud.radius, P.scud.dmg, P.scud.splash, P.scud.delay, 1.2, 'shell'); break;
     case 'fuelair': flyover(w, pid, x, z, P.fuelair.delay); volley(w, pid, x, z, 1, 0, P.fuelair.dmg, P.fuelair.radius, P.fuelair.delay, 0, 'bomb'); break;
     case 'carpet': case 'strafe': run(w, pid, kind, x, z, x2, z2); break;
-    case 'paradrop': flyover(w, pid, x, z, P.paradrop.delay); drop(w, pid, x, z, ['squad', 'squad', 'rpg'], P.paradrop.delay); break;
+    case 'paradrop': flyover(w, pid, x, z, P.paradrop.delay, 'cargo'); drop(w, pid, x, z, ['squad', 'squad', 'rpg'], P.paradrop.delay); break;
     case 'ambush': drop(w, pid, x, z, ['squad', 'squad', 'squad', 'squad'], 0); w.emit({ t: 'ambush', x, z, owner: pid, power: true }); break;
     case 'conscript': conscript(w, p, pid); break;
     case 'promote': fieldPromotion(w, pid, x, z); break;
@@ -77,10 +77,10 @@ function volley(w: World, pid: number, x: number, z: number, n: number, R: numbe
   }
 }
 
-function flyover(w: World, pid: number, x: number, z: number, delay: number) {
+function flyover(w: World, pid: number, x: number, z: number, delay: number, plane: 'bomber' | 'cargo' = 'bomber') {
   const p = w.players[pid]; let dx = x - p.baseX, dz = z - p.baseZ; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   const speed = w.cfg.powers.carpet.speed;
-  w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * 70, z1: z + dz * 70, speed, delay: delay - 70 / speed, owner: pid });
+  w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * 70, z1: z + dz * 70, speed, delay: delay - 70 / speed, owner: pid, plane });
 }
 
 function run(w: World, pid: number, kind: 'carpet' | 'strafe', x: number, z: number, x2: number, z2: number) {

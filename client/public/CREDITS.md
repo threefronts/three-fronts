@@ -77,3 +77,37 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | China attack helicopter | Combat Helicopter Model Reference | https://www.meshy.ai/posts/heli-01a27037-6c1f-701e-b4b1-77f58083f1d5 |
 | MEC attack helicopter | Desert Camouflage Attack Helicopter | https://www.meshy.ai/posts/tan-desert-camouflage-attack-helicopter-01a2233c-feef-7212-a8f1-29a6702d3d64 |
 | MEC Scud launcher | Desert Sentinel | https://www.meshy.ai/posts/01a1efda-a2cc-7789-b3c2-1ef5715aa0ba |
+| APC (USA, China) | APC5 | https://www.meshy.ai/posts/01a230f3-e8a0-7776-8ab3-5643df89705b |
+| Humvee (USA, China) | JEEP4 | https://www.meshy.ai/posts/01a2598a-a7b7-7799-b1df-25830b8e7e63 |
+| Technical (MEC) | JEEP1 | https://www.meshy.ai/posts/019cb643-f23d-7585-88aa-1b39f78a6c1a |
+| Cargo and troop truck | TRUCK2 | https://www.meshy.ai/posts/019f2383-2dfe-737d-b480-98c4b6118537 |
+| Chinook | CHIN1 | https://www.meshy.ai/posts/01a2105e-7ac0-744a-b310-c90454dff359 |
+| USA bomber | BOMB2 | https://www.meshy.ai/posts/01a0b4ed-fc27-709d-9b9d-cf0d8e99e999 |
+| China and MEC bomber | BOMB5 | https://www.meshy.ai/posts/019d1197-7c7f-79f2-87db-4c8b87a7b4c9 |
+| Spy drone | DRONE2 | https://www.meshy.ai/posts/01a07a51-fab9-7128-9488-dcc2e362cb97 |
+| Paradrop cargo plane | CARGO5 | https://www.meshy.ai/posts/019e740e-df3a-7bff-93df-6f517bf66469 |
+
+`models/buildings.glb` is built by `scripts/blender/buildings_glb.py` from Meshy community models (CC0 1.0), remeshed, decimated and cut along the game's building cell grid:
+
+| Building | Model | Page |
+|---|---|---|
+| USA HQ | HQ1 | https://www.meshy.ai/posts/01a1e26a-5943-7681-93c3-fbb87b27bed1 |
+| China HQ | HQ5 | https://www.meshy.ai/posts/01a1c952-3f9a-7669-8448-e7eccd7d4581 |
+| MEC HQ | BARR3 | https://www.meshy.ai/posts/01a1d12e-edf1-7208-bc3b-32422cd4325c |
+| Barracks | BARR2 | https://www.meshy.ai/posts/01a233e4-9e4d-75c3-99b8-9fc7c09d719a |
+| Factory | FACT5 | https://www.meshy.ai/posts/01a24e00-1466-77ac-ace5-11040a4b8208 |
+| MEC sentry post | TOWER3 | https://www.meshy.ai/posts/01a22205-b628-7139-8259-4f538eb67809 |
+| Bunker | BUNK4 | https://www.meshy.ai/posts/01a1d451-060d-778c-8b19-f3293c908c4c |
+| Helipad | PAD5 | https://www.meshy.ai/posts/01a23344-678e-7095-ba39-3585d7d8c4ef |
+| Flak | FLAK1 | https://www.meshy.ai/posts/01a222e4-68dc-7275-8558-bed0f16fe6d3 |
+| House 1 | MEHOUSE1 | https://www.meshy.ai/posts/01a1fa31-ca0a-71a9-85c9-21cc484ff024 |
+| House 2 | MEHOUSE2 | https://www.meshy.ai/posts/01a1ed51-bf73-72c2-ac9f-5d8e690fc6d4 |
+| House 3 | MEHOUSE3 | https://www.meshy.ai/posts/01a1b132-fc33-75c7-950a-94401071a235 |
+| House 4 | MEHOUSE4 | https://www.meshy.ai/posts/01a1fa2d-34c6-74f2-a13d-4e77715ecc95 |
+| House 5 | MEHOUSE6 | https://www.meshy.ai/posts/01a1fa2d-348e-7700-87b4-8e195db82cde |
+| Apartment 1 | APART3 | https://www.meshy.ai/posts/01a1c51b-cfe6-750f-9964-2d52f6e6a59b |
+| Apartment 2 | APART4 | https://www.meshy.ai/posts/01a0a8b8-6202-72ee-ae3e-62f656b50207 |
+| Apartment 3 | APART5 | https://www.meshy.ai/posts/01a1e517-bb82-7216-8659-244fa1283b53 |
+| Shop 1 | SHOP1 | https://www.meshy.ai/posts/01a04201-22e2-743c-9acb-001c9cd953a1 |
+| Shop 2 | SHOP5 | https://www.meshy.ai/posts/01a23009-6634-737e-a53a-4adfad2b980f |
+| Shop 3 | SHOP6 | https://www.meshy.ai/posts/01a0ca56-bcf0-777d-b7fc-6a96dd2dbc70 |

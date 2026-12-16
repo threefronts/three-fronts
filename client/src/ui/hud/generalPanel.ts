@@ -69,7 +69,7 @@ export class GeneralPanel {
     for (const [id, b] of this.cards) {
       const has = picks.includes(id), lock = has ? '' : nodeLock(c.cfg, fid, gen, picks, id);
       b.classList.toggle('picked', has); b.classList.toggle('pickable', !has && !lock); b.classList.toggle('locked', !!lock); b.dataset.lock = lock;
-      setTextIfChanged(b.querySelector('small') as HTMLElement, has ? (NODES[id].passive ? '✔ Active' : '✔ Ready to use') : lock ? '🔒 Locked' : 'Click to pick');
+      setTextIfChanged(b.querySelector('small') as HTMLElement, has ? (NODES[id].passive ? '✔ Active' : '✔ Ready to use') : lock ? 'Locked' : 'Click to pick');
     }
   }
 }

@@ -4,6 +4,7 @@ import { Stage } from '../render/stage';
 import { WorldView } from '../render/worldView';
 import { loadInfantry } from '../render/infantry';
 import { loadVehicles } from '../render/vehicles';
+import { loadBuildings } from '../render/buildingGlb';
 import { Fx } from '../render/fx';
 import { loadBalance } from '../debug/panel';
 import { attractSetup, layout } from './session';
@@ -34,7 +35,7 @@ export function startAttract(canvas: HTMLCanvasElement, prog: Progress = () => {
   const round = async (report: Progress = () => {}, held = false) => {
     busy = true; const menu = attractSetup(), l = layout(menu);
     report(0.05, 'Generating terrain and cities…');
-    const models = Promise.all([loadInfantry(), loadVehicles()]); cl = new SimClient(); const first = new Promise<void>((r) => (cl.onSnap = r));
+    const models = Promise.all([loadInfantry(), loadVehicles(), loadBuildings()]); cl = new SimClient(); const first = new Promise<void>((r) => (cl.onSnap = r));
     cl.send({ c: 'init', specs: l.specs, cfg: loadBalance(), ai: l.ai, map: menu.map });
     if (held) cl.send({ c: 'pause', v: true });
     await cl.ready; report(0.35, 'Deploying forces…'); await first; cl.onSnap = null;

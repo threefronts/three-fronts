@@ -109,6 +109,6 @@ export class Run implements Ticker {
     const s = this.s; if (s.result) return;
     s.result = r; s.reason = reason; s.endAt = this.t + END_DELAY; s.timer = null; s.meter = null;
     for (const g of this.m.goals) if (s.goals[g.id] === 'active' && (r === 'lost' || g.bonus)) s.goals[g.id] = 'failed';
-    this.stamp(r === 'won' ? 'MISSION COMPLETE' : 'MISSION FAILED', reason || this.m.name, r === 'won' ? 'aegis' : 'warn');
+    this.stamp(r === 'won' ? 'Mission complete' : 'Mission failed', reason || this.m.name, r === 'won' ? 'aegis' : 'warn');
   }
 }

@@ -3,13 +3,18 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+- Infantry are now rigged 3D models with animations: idle, run, aimed fire with recoil, crouched fire and death. Riflemen carry faction rifles (M4, QBZ-style bullpup, AK-47); rocket teams shoulder a Javelin (USA) or RPG-7 (China, MEC); medics carry a pistol and kneel to heal; MEC workers wear robes and headscarves and kneel to repair.
+- New 3D models for tanks, attack helicopters, APCs, Humvees, the MEC technical, trucks and the Chinook; MEC's Scud launcher raises its missile to fire.
+- Bombers, the paradrop cargo plane and a circling spy drone are now visible when you use those powers.
+- Faction HQs, barracks, factories, bunkers, helipads, flak, the MEC sentry post, desert houses, apartments and shops use new 3D models that still crumble cell by cell under fire.
+- Player colour now sits on one clear spot per unit or building (turret roof, vest, roof) instead of tinting the whole model.
+- Infantry are smaller next to buildings.
+- Plainer, clearer wording across the campaign, menus and unit descriptions.
 
 ## v0.8.2 - 2026-12-16
 - Settings now show the game version, the changelog, a check-for-updates button, an auto-update toggle and a link to send feedback on GitHub.
 - Skirmish matches end on an after-action report: army value, cash and kills over time, a map of where units fell, and a timeline of key moments. Play again restarts the same setup.
 - The skirmish lobby remembers your last map, players, factions and teams.
-- Infantry are now rigged 3D models with real animations: idle, run, aimed fire with recoil, crouched fire and death. Riflemen carry faction rifles (M4, QBZ-style bullpup, AK-47); rocket teams shoulder a Javelin (USA) or RPG-7 (China, MEC); medics carry a pistol and kneel to heal; MEC workers wear robes and headscarves and kneel to repair.
-- New tank and attack helicopter models for all three factions; MEC's Scud launcher raises its missile to fire.
 
 ## v0.8.1 - 2026-12-15
 - Heavier building destruction: rubble heaps with rebar where floors collapse, exposed interiors, bullet holes, roofs that drop once the top floor is breached, fires that start where the building was hit, and debris that flies outward as wood, brick, glass or metal.

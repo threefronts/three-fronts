@@ -15,7 +15,7 @@ const CAMPAIGNS = ['aegis', 'dominion', 'militia'] as const;
 // Map pins per campaign, in operation order. Slots beyond the built missions show as "in planning".
 const PINS: Record<string, [number, number][]> = { aegis: [[268, 214], [300, 250], [214, 300], [356, 170], [420, 232]], dominion: [[760, 160], [820, 214], [700, 236], [866, 120], [790, 300]], militia: [[560, 330], [612, 372], [520, 404], [664, 304], [600, 440]] };
 const LANDS: number[][] = [[250, 230, 190, 120], [600, 380, 120, 80], [790, 200, 150, 110], [470, 150, 70, 40], [120, 110, 40, 30], [930, 400, 40, 30]];
-const REGIONS: [number, number, string][] = [[240, 140, 'WESTERN MARCH'], [600, 470, 'DUNE PROVINCES'], [800, 70, 'IRON HIGHLANDS'], [470, 290, 'GREY SEA']];
+const REGIONS: [number, number, string][] = [[240, 140, 'Western march'], [600, 470, 'Dune provinces'], [800, 70, 'Iron highlands'], [470, 290, 'Grey sea']];
 type Pin = { m?: MissionDef; i: number; c: string; at: [number, number] };
 
 function blob(rng: Rng, [cx, cy, rx, ry]: number[]) {
@@ -77,7 +77,7 @@ export function showCampaign(): Promise<LobbyResult | null> {
   el.style.display = 'flex';
   el.innerHTML = `<div class="wmap">${svg(done)}<div class="wm-scan"></div>
     <div class="wm-top"><h1>CAMPAIGN</h1><div class="wm-tabs">${CAMPAIGNS.map((c) => `<button data-tab="${c}" style="--c:${FC[c]}"><i></i>${getFaction(c).name}<small>${MISSIONS.filter((m) => m.campaign === c && done.includes(m.id)).length}/${OPS}</small></button>`).join('')}</div></div>
-    <div class="wm-hint">Select an operation</div><button class="ghost wm-back" data-a="back">BACK</button><aside class="wm-panel"></aside></div>`;
+    <div class="wm-hint">Select an operation</div><button class="ghost wm-back" data-a="back">Back</button><aside class="wm-panel"></aside></div>`;
   const root = el.querySelector('.wmap') as HTMLElement, panel = el.querySelector('.wm-panel') as HTMLElement, hint = el.querySelector('.wm-hint') as HTMLElement;
   const show = () => {
     root.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));

@@ -27,16 +27,8 @@ export function E(r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz
 }
 
 
-export { howitzerHull, howitzerGun, heliRotor, builderModel, truckModel, jeepModel, aaHull, aaTurret } from './unitModels';
+export { howitzerHull, howitzerGun, heliRotor, builderModel, aaHull, aaTurret } from './unitModels';
 
-export function bomber() {
-  return finish([
-    { g: box(9, 1.1, 1.2, 0, 0, 0), color: 0x9aa2a8 }, { g: box(2, 0.15, 14, -0.5, 0, 0), color: 0x7f888e },
-    { g: box(1.5, 1.8, 0.15, -4, 0.8, 0), color: 0x7f888e }, { g: box(1.4, 0.1, 4.5, -4, 0.2, 0), color: 0x7f888e },
-    { g: box(1.2, 0.5, 0.9, 4.2, 0.35, 0), color: 0x24323c }, { g: box(1.6, 0.5, 0.5, 0.2, -0.1, 3.2), color: 0x3a3f44 }, { g: box(1.6, 0.5, 0.5, 0.2, -0.1, -3.2), color: 0x3a3f44 },
-    { g: box(0.6, 0.12, 1.0, 0, 0.6, 0), color: 0xffffff, mask: 1 },
-  ]);
-}
 export function derrick() {
   const parts: Part[] = [{ g: box(5, 0.5, 5, 0, 0.25, 0), color: 0x3a3a3a }, { g: box(3.2, 0.5, 3.2, 0, 0.75, 0), color: 0x555 }];
   for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) parts.push({ g: box(0.18, 9, 0.18, x * 0.7, 4.5, z * 0.7, 0), color: 0x8a8f95 });

@@ -40,7 +40,7 @@ export class Hotkeys {
     if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
     if (k === 'j' && c.sel.size) { c.client.send({ c: 'hold', ids: [...c.sel] }); this.fb.flash('Hold Position'); }
     if (k === 'g' && c.sel.size) c.mode = 'guard';
-    if (k === 'v' && c.sel.size) { c.client.send({ c: 'scatter', ids: [...c.sel] }); this.fb.ack('move'); this.fb.flash('Scatter!'); }
+    if (k === 'v' && c.sel.size) { c.client.send({ c: 'scatter', ids: [...c.sel] }); this.fb.ack('move'); this.fb.flash('Scatter'); }
     if (k === 'd' && howitzersSelected(c)) c.client.send({ c: 'deploy', ids: [...c.sel] });
     if (k === 'u') this.unload();
     if (k === ' ' || k === 'h') { e.preventDefault(); this.camera.centerBase(); }

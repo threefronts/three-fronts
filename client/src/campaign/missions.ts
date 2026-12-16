@@ -27,7 +27,7 @@ function farmhouse(r: Run) { const b = r.prop('house', ...FARM) ?? r.place('hous
 const HOLD = 300, RIG_SECS = 8, RIG_R = 9, CLEAR_R = 20, CROSS_DELAY = 35, BLOW_DELAY = 2.2, FARM_SEEN = 26, HOME_GOAL = 4;
 
 const usa1: MissionDef = {
-  id: 'usa1', campaign: 'aegis', name: 'Hold the Line', date: '04 MAY · 05:40', place: 'Ashford Crossing', requires: [],
+  id: 'usa1', campaign: 'aegis', name: 'Hold the line', date: '04 May · 05:40', place: 'Ashford Crossing', requires: [],
   me: USA, foe: COALITION, ally: TERRITORIALS, map: 'ashford', daynight: 'day', money: 0, allow: NONE, start: STATION,
   brief: [
     'Ashford crossroads sits a few kilometres south of the only road bridge over the river. A Coalition brigade is massing on the east road.',
@@ -72,19 +72,19 @@ const usa1: MissionDef = {
   tick(r, dt) {
     const f = r.foe, t = r.t, w = r.w, live = !r.did('overrun'), at = (k: string, s: number, fn: () => void) => r.once(k, live && t >= s, fn);
     r.once('hello', true, () => { farmhouse(r); r.say('Overwatch', 'Hold that crossroads, Ashford. Overwatch out.'); });
-    at('w1', 30, () => { r.wave(f, { squad: 3 }, [380, 150], STATION); r.say('Lt. Moreno', 'Contacts north-east! Militia on foot.'); });
-    at('w2', 85, () => { r.wave(f, { squad: 3, rpg: 1 }, EAST, STATION); r.say('Lt. Moreno', 'More of them on the east road. RPGs!'); });
-    at('w3', 140, () => { r.wave(f, { squad: 2, jeep: 1 }, SOUTH, STATION); r.wave(f, { squad: 2, jeep: 1 }, [380, 150], STATION); r.say('Capt. Hale', 'Technicals on both flanks!'); });
+    at('w1', 30, () => { r.wave(f, { squad: 3 }, [380, 150], STATION); r.say('Lt. Moreno', 'Contacts north-east. Militia on foot.'); });
+    at('w2', 85, () => { r.wave(f, { squad: 3, rpg: 1 }, EAST, STATION); r.say('Lt. Moreno', 'More of them on the east road. RPGs.'); });
+    at('w3', 140, () => { r.wave(f, { squad: 2, jeep: 1 }, SOUTH, STATION); r.wave(f, { squad: 2, jeep: 1 }, [380, 150], STATION); r.say('Capt. Hale', 'Technicals on both flanks.'); });
     at('w4', 195, () => { r.wave(f, { squad: 4, rpg: 2, tank: 1 }, EAST, STATION); r.say('Overwatch', 'Light armour inbound. Javelins, that one is yours.'); });
     at('column', 240, () => {
       r.wave(f, { tank: 4, jeep: 3, squad: 9, rpg: 4 }, [430, 236], [380, 248], 'column'); r.spawn('vbied', f, 438, 262, 1, 'vbied');
-      r.cine('column'); r.stamp('ENEMY COLUMN SIGHTED', 'The whole Coalition brigade is on the road', 'warn');
+      r.cine('column'); r.stamp('Enemy column sighted', 'The whole Coalition brigade is on the road', 'warn');
       r.say('Overwatch', 'Get ready to fall back across the bridge. Dozer, start your engine.');
     });
     at('push', 266, () => { w.orderMove(r.tagged('column'), ...STATION, true); const st = r.tagged<Building>('station')[0]; if (st) w.orderAttack(r.tagged('vbied'), st); });
     r.once('churchDown', !r.tagged<Building>('church').length && t > 5, () => { r.flags['usa1.church'] = 1; r.say('Capt. Hale', 'They brought down the church tower. My grandfather rang that bell.'); });
     if (!r.did('farmSeen') && r.near(r.me, ...FARM, FARM_SEEN).length) r.once('farmSeen', true, () => {
-      r.reveal('stay'); r.mark('farm', ...FARM, "Miller's Farm"); r.stamp('SECRET OBJECTIVE', "Miller's Farm has a root cellar", 'aegis');
+      r.reveal('stay'); r.mark('farm', ...FARM, "Miller's Farm"); r.stamp('Secret objective', "Miller's Farm has a root cellar", 'aegis');
       r.say('Lt. Moreno', 'Root cellar under this farmhouse. A team hidden here would be behind their lines when we come back.');
     });
 
@@ -92,13 +92,13 @@ const usa1: MissionDef = {
     r.once('overrun', t >= HOLD || station.length < 2, () => {
       for (const b of station) demolish(r, b);
       r.goal('hold', 'done'); r.reveal('fallback'); r.untimer(); r.cine('overrun');
-      r.stamp('CROSSROADS OVERRUN', 'Fall back across the bridge', 'warn'); r.mark('rig', ...RIG, 'Rig charges');
-      r.say('Lt. Moreno', 'Station is gone! Everybody back over the bridge, move, move!');
+      r.stamp('Crossroads overrun', 'Fall back across the bridge', 'warn'); r.mark('rig', ...RIG, 'Rig charges');
+      r.say('Lt. Moreno', 'Station is gone. Everybody back over the bridge, move, move.');
       r.say('Overwatch', 'Dozer, get to the north abutment and rig that span. Nobody follows us across.');
       w.orderHold(r.units(r.ally)); r.v.overrunAt = t;
     });
     if (!r.did('overrun')) return;
-    r.once('cross', t >= r.v.overrunAt + CROSS_DELAY && !w.bridges[0].down, () => { w.orderMove(r.units(f, (u) => !u.garrison), ...RIG, true); r.say('Lt. Moreno', 'They are pushing for the bridge!'); });
+    r.once('cross', t >= r.v.overrunAt + CROSS_DELAY && !w.bridges[0].down, () => { w.orderMove(r.units(f, (u) => !u.garrison), ...RIG, true); r.say('Lt. Moreno', 'They are pushing for the bridge.'); });
 
     const dozer = r.tagged('dozer')[0], bridge = w.bridges[0];
     if (!bridge.down) {
@@ -107,7 +107,7 @@ const usa1: MissionDef = {
       const d = Math.hypot(dozer.x - RIG[0], dozer.z - RIG[1]), armed = (r.v.rig ?? 0) >= RIG_SECS;
       if (d < RIG_R && !armed) { r.v.rig = Math.min(RIG_SECS, (r.v.rig ?? 0) + dt); r.meter('Rigging charges', r.v.rig / RIG_SECS); }
       if (!armed) return;
-      r.once('armed', true, () => { r.goal('fallback', 'done'); r.reveal('blow'); r.unmark('rig'); r.meter('Charges armed: pull the dozer clear', 1); r.stamp('CHARGES ARMED', 'Pull the dozer clear to detonate', 'aegis'); r.say('Dozer', 'Charges set! Say when, and I am out of here.'); });
+      r.once('armed', true, () => { r.goal('fallback', 'done'); r.reveal('blow'); r.unmark('rig'); r.meter('Charges armed: pull the dozer clear', 1); r.stamp('Charges armed', 'Pull the dozer clear to detonate', 'aegis'); r.say('Dozer', 'Charges set. Say when, and I am out of here.'); });
       if (d > CLEAR_R) { r.v.blowAt = t + BLOW_DELAY; r.meter('', 0); r.cine('blow'); }
       return;
     }
@@ -118,7 +118,7 @@ const usa1: MissionDef = {
       const captured = r.units(r.ally).length + r.units(r.me, (u) => fighters(u) && !home(u) && u.garrison !== farm).length;
       Object.assign(r.flags, { 'usa1.home': back, 'usa1.intel': intel ? 1 : 0, 'usa1.stay': stay, 'usa1.captured': captured });
       r.goal('home', back >= HOME_GOAL ? 'done' : 'failed'); r.goal('intel', intel ? 'done' : 'failed'); r.goal('stay', stay ? 'done' : 'failed'); r.unmark('farm');
-      r.stamp('BRIDGE DOWN', 'The Ashford span is in the river', 'warn');
+      r.stamp('Bridge down', 'The Ashford span is in the river', 'warn');
       r.say('Overwatch', `Bridge is down. ${back} infantry made it back.`);
       if (captured) r.say('Lt. Moreno', `Hale and ${captured} of ours are still on the far bank. We will come back for them.`);
       if (stay) r.say('Lt. Moreno', 'The farm team has gone quiet. Good luck, boys.');
@@ -126,7 +126,7 @@ const usa1: MissionDef = {
     if (t < r.v.blownAt + 3) return;
     const across = r.units(f, (u) => home(u));
     if (across.length) {
-      r.reveal('mop'); r.once('mopSay', true, () => r.say('Lt. Moreno', 'Some of them got across before it blew. Clean them up!'));
+      r.reveal('mop'); r.once('mopSay', true, () => r.say('Lt. Moreno', 'Some of them got across before it blew. Clean them up.'));
       for (const u of across) if (u.order.type === 'idle') w.orderMove([u], 80, 40, true);
       return;
     }
@@ -143,7 +143,7 @@ const PRISON: P = [STATION[0], STATION[1] + 2];
 const watchTags = ['sentry', 'patrol0', 'patrol1', 'guard', 'motor'];
 
 const usa2: MissionDef = {
-  id: 'usa2', campaign: 'aegis', name: 'Behind the Lines', date: '06 MAY · 01:30', place: 'Ashford Crossing, south bank', requires: ['usa1'],
+  id: 'usa2', campaign: 'aegis', name: 'Behind the lines', date: '06 May · 01:30', place: 'Ashford Crossing, south bank', requires: ['usa1'],
   me: USA, foe: COALITION, ally: TERRITORIALS, map: 'ashford', daynight: 'night', money: 0, allow: { ...NONE, powers: ['airlift'] }, start: [40, 214],
   brief: [
     'The Coalition holds Captain Hale and his Territorials in a pen at Ashford crossroads, the position we lost two days ago.',
@@ -170,7 +170,7 @@ const usa2: MissionDef = {
       { at: MOTOR, zoom: 56, zoomTo: 48, yaw: 110, yawTo: 140, pitch: 30, dur: 4.5, caption: 'East hamlet motor pool', who: 'Overwatch', line: 'Their motor pool still has one of our tanks. Free it and it is yours.' },
       { at: [40, 214], zoom: 40, zoomTo: 60, yaw: 30, yawTo: 45, pitch: 34, dur: 4.5, caption: 'West bank landing', who: 'Sgt. Kane', line: 'Boat is out. Going quiet.' },
     ],
-    alarm: [{ at: PRISON, zoom: 56, zoomTo: 50, yaw: 60, yawTo: 80, pitch: 32, dur: 3.5, caption: 'Alarm', who: 'Coalition radio', line: 'Americans on the south bank! Move the prisoners!' }],
+    alarm: [{ at: PRISON, zoom: 56, zoomTo: 50, yaw: 60, yawTo: 80, pitch: 32, dur: 3.5, caption: 'Alarm', who: 'Coalition radio', line: 'Americans on the south bank. Move the prisoners.' }],
     freed: [{ at: PRISON, zoom: 48, zoomTo: 58, yaw: 80, yawTo: 120, pitch: 30, dur: 4.5, caption: 'Prisoners free', who: 'Capt. Hale', line: 'Took you long enough, Kane. My lads just blew their rocket nest with its own ammo. Point us east.' }],
     evac: [
       { at: [140, 120], to: PRISON, zoom: 90, zoomTo: 60, yaw: 200, yawTo: 240, pitch: 26, dur: 5, caption: 'Evac inbound', who: 'Overwatch', line: 'Birds are over the river. Get everyone aboard.' },
@@ -210,7 +210,7 @@ const usa2: MissionDef = {
     }
     r.once('motorFree', !r.tagged('motor').length && r.near(r.me, ...MOTOR, FREE_R).length > 0, () => {
       r.goal('motor', 'done'); r.unmark('motor'); r.spawn('tank', r.me, MOTOR[0], MOTOR[1] + 6, 1); r.spawn('jeep', r.me, MOTOR[0] + 6, MOTOR[1] + 6, 1);
-      r.stamp('MOTOR POOL FREED', 'An Abrams and a Humvee join you', 'aegis'); r.say('Mechanic', 'She has half a tank of fuel and a full rack. Go get them.');
+      r.stamp('Motor pool freed', 'An Abrams and a Humvee join you', 'aegis'); r.say('Mechanic', 'She has half a tank of fuel and a full rack. Go get them.');
     });
 
     if (!r.did('freed')) alertTick(r, dt);
@@ -221,13 +221,13 @@ const usa2: MissionDef = {
       const n = r.v.held; r.spawn('squad', r.me, PRISON[0] + 6, PRISON[1], Math.max(1, n - 1), 'pow'); r.spawn('rpg', r.me, PRISON[0] + 10, PRISON[1] + 4, 1, 'pow'); shelter(r, r.tagged('pow'));
       r.goal('prison', 'done'); if (!r.v.alarms) r.goal('ghost', 'done'); r.unmark('pen'); r.meter('', 0);
       r.reveal('evac'); r.cine('freed'); r.timer('Evac Chinooks inbound', EVAC_SECS); r.v.evacAt = t + EVAC_SECS; r.v.nextWave = t + 12;
-      r.stamp('PRISONERS FREED', `${n} Territorials are back in the fight`, 'aegis');
+      r.stamp('Prisoners freed', `${n} Territorials are back in the fight`, 'aegis');
       r.say('Overwatch', 'Evac is ninety seconds out. Hold the crossroads.');
     });
     if (!r.did('freed')) return;
     if (t >= r.v.nextWave && t < r.v.evacAt - 10) {
       const k = (r.v.ew = (r.v.ew ?? 0) + 1); r.v.nextWave = t + EVAC_WAVE;
-      r.wave(f, { squad: 1 + k, rpg: 1, jeep: k >= 2 ? 1 : 0, tank: k >= 3 ? 1 : 0 }, k % 2 ? EAST : SOUTH, PRISON); r.say('Lt. Moreno', k % 2 ? 'Counter-attack from the east road!' : 'Contacts on the south road!');
+      r.wave(f, { squad: 1 + k, rpg: 1, jeep: k >= 2 ? 1 : 0, tank: k >= 3 ? 1 : 0 }, k % 2 ? EAST : SOUTH, PRISON); r.say('Lt. Moreno', k % 2 ? 'Counter-attack from the east road.' : 'Contacts on the south road.');
     }
     r.once('birds', t >= r.v.evacAt - EVAC_BIRDS, () => { const bs = r.spawn('chinook', r.me, 90, 10, 2, 'evac'); w.orderMove(bs, PRISON[0] - 14, PRISON[1] - 10); r.cine('evac'); });
     if (t >= r.v.evacAt) {
@@ -267,7 +267,7 @@ function alertTick(r: Run, dt: number) {
   const k = (r.v.alarms = (r.v.alarms ?? 0) + 1), mine = r.units(r.me, (u) => !u.ride && !u.garrison && u.kind !== 'chinook');
   const c = mine.sort((a, b) => Math.min(...watchers.map((s) => Math.hypot(s.x - a.x, s.z - a.z))) - Math.min(...watchers.map((s) => Math.hypot(s.x - b.x, s.z - b.z))))[0];
   r.v.alarm = 1; r.v.alarmEnd = t + ALARM_SECS; r.v.held = Math.max(0, r.v.held - MOVED_PER_ALARM); r.goal('ghost', 'failed'); r.cine('alarm');
-  r.stamp('ALARM RAISED', r.v.held > 0 ? `Guards moved ${MOVED_PER_ALARM} prisoners · ${r.v.held} still held` : 'The last prisoners are being moved', 'warn');
+  r.stamp('Alarm raised', r.v.held > 0 ? `Guards moved ${MOVED_PER_ALARM} prisoners · ${r.v.held} still held` : 'The last prisoners are being moved', 'warn');
   if (c) { r.wave(r.foe, { squad: 2 + k, rpg: 1, jeep: k >= 2 ? 1 : 0, tank: k >= 3 ? 1 : 0 }, EAST, [c.x, c.z]); w.orderMove(r.units(r.foe, (u) => u.order.type === 'idle' && Math.hypot(u.x - c.x, u.z - c.z) < 90 && !r.tagged('guard').includes(u)), c.x, c.z, true); }
   r.say('Overwatch', k === 1 ? 'They know you are there. Quick reaction force on the east road.' : 'Another alarm. They are moving more prisoners out.');
 }

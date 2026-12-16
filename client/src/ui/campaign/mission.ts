@@ -80,7 +80,7 @@ function endCard(i: MissionInfo) {
   const idx = MISSIONS.findIndex((m) => m.id === i.id), next = won ? MISSIONS.slice(idx + 1).find((m) => m.campaign === MISSIONS[idx].campaign && unlocked(m)) : undefined;
   const carry = next?.notes?.(loadProgress().flags) ?? [];
   const el = document.createElement('div'); el.id = 'mend';
-  el.innerHTML = `<div class="card end"><small class="lk">${i.name}</small><h1 style="color:${won ? 'var(--ok)' : 'var(--bad)'}">${won ? 'MISSION COMPLETE' : 'MISSION FAILED'}</h1>${i.reason ? `<p>${i.reason}</p>` : ''}
+  el.innerHTML = `<div class="card end"><small class="lk">${i.name}</small><h1 style="color:${won ? 'var(--ok)' : 'var(--bad)'}">${won ? 'Mission complete' : 'Mission failed'}</h1>${i.reason ? `<p>${i.reason}</p>` : ''}
     <ul class="cgoals">${i.goals.map((g) => `<li class="${g.st}"><em>${mark(g.st)}</em>${g.text}${g.bonus ? ' <small>· bonus</small>' : ''}</li>`).join('')}</ul>
     ${carry.length ? `<div class="carry"><b>Into ${next!.name}:</b><br>${carry.join('<br>')}</div>` : ''}
     ${next ? `<button class="cta" data-a="next"><span>NEXT: ${next.name.toUpperCase()}</span></button>` : ''}<button class="${next || won ? 'ghost' : 'cta'}" data-a="retry">${next || won ? 'RETRY' : '<span>RETRY</span>'}</button><button class="ghost" data-a="map">CAMPAIGN MAP</button><button class="ghost" data-a="watch">KEEP WATCHING</button></div>`;

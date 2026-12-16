@@ -8,10 +8,10 @@ export class EndScreen {
 
   show(win: boolean) {
     const c = this.ctx, medals = c.spectate ? [] : endMatch(c.client, c.me, win);
-    void showReport(c, { title: win ? 'VICTORY' : 'DEFEAT', color: win ? '#6cf29a' : '#ff6b5a', sub: `After-action report · ${c.client.mapName} · ${Math.floor(c.client.time / 60)}m ${Math.floor(c.client.time % 60)}s` }, [
-      { id: 'watch', label: 'KEEP WATCHING', run: () => (document.getElementById('screen')!.style.display = 'none') },
-      { id: 'mmenu', label: 'MAIN MENU', run: backToMenu },
-      { id: 'again', label: 'PLAY AGAIN', cta: true, run: playAgain },
+    void showReport(c, { title: win ? 'Victory' : 'Defeat', color: win ? '#6cf29a' : '#ff6b5a', sub: `After-action report · ${c.client.mapName} · ${Math.floor(c.client.time / 60)}m ${Math.floor(c.client.time % 60)}s` }, [
+      { id: 'watch', label: 'Keep watching', run: () => (document.getElementById('screen')!.style.display = 'none') },
+      { id: 'mmenu', label: 'Main menu', run: backToMenu },
+      { id: 'again', label: 'Play again', cta: true, run: playAgain },
     ], newMedalsHtml(medals));
   }
 }

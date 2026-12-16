@@ -1,7 +1,6 @@
-import * as THREE from 'three';
 import { E, X } from './models';
 import {
-  B, C, CAMO, CAMO_D, DARK, GLASS, LIGHT, METAL, ORANGE, TAN, WHEEL,
+  B, C, CAMO, CAMO_D, DARK, GLASS, LIGHT, METAL, ORANGE, TAN,
   build, tracks, wheel, type P,
 } from './unitModels';
 
@@ -10,11 +9,10 @@ export type FactionKey = 'aegis' | 'dominion' | 'militia';
 type Vec3 = [number, number, number];
 type Side = 1 | -1;
 
-const WOOD = 0x5c381c, CLOTH = 0x7a6848, OLIVE = 0x3b442a, RUST = 0x5a3a26;
+const WOOD = 0x5c381c, OLIVE = 0x3b442a;
 const SIDES = [1, -1] as const;
 
 const mirrored = (make: (s: Side) => P): P[] => [make(1), make(-1)];
-const navLight = (s: number) => (s > 0 ? { c: 0xff2010, p: 9 } : { c: 0x20ff40, p: 10 });
 
 export function howitzerHullDominion() {
   const o: P[] = [];
@@ -48,58 +46,6 @@ export function howitzerGunDominion() {
     }
   }
   return build(o, -0.3, 1.05, 0.7);
-}
-
-function jeepCabin(): P[] {
-  return [
-    { g: X([[-1.55, 0.74], [1.65, 0.74], [1.65, 1.16], [0.7, 1.28], [-1.55, 1.28]], 1.68), c: CAMO, m: 0.34 },
-    { g: B(0.08, 0.34, 1.25, 1.69, 0.96, 0), c: DARK },
-    { g: B(0.18, 0.28, 1.65, 1.76, 0.86, 0), c: METAL, p: 8 },
-  ];
-}
-
-export function jeepDominion() {
-  const o: P[] = [];
-  for (const x of [-1.1, 1.15]) for (const s of [1, -1]) wheel(o, 0.44, 0.3, x, 0.44, s * 0.88, 10);
-  o.push(
-    { g: B(3.2, 0.26, 1.5, 0, 0.64, 0), c: DARK },
-    ...jeepCabin(),
-    { g: B(0.08, 0.62, 1.48, 0.56, 1.56, 0, 0, 0, 0.22), c: GLASS, p: 7 },
-    { g: B(1.75, 0.08, 1.5, -0.35, 1.9, 0), c: CAMO, m: 1 },
-    ...[[-1.2, 0.72], [-1.2, -0.72], [0.46, 0.72], [0.46, -0.72]].map(([x, z]) => ({ g: B(0.07, 0.66, 0.07, x, 1.58, z), c: DARK })),
-    { g: C(0.36, 0.22, -1.68, 1.05, 0.28, 'x', 10), c: WHEEL },
-    { g: B(0.22, 0.38, 0.3, -1.66, 1.08, -0.45), c: OLIVE },
-    { g: C(0.32, 0.08, -0.25, 1.96, 0, 'y', 10), c: DARK },
-    { g: B(0.06, 0.44, 0.58, 0.05, 2.22, 0), c: CAMO_D, m: 0.3 },
-    { g: C(0.035, 1.15, 0.42, 2.25, 0, 'x', 6), c: METAL, p: 8 },
-    ...mirrored((s) => ({ g: B(0.08, 0.1, 0.16, 1.67, 1.05, 0.62 * s), c: LIGHT, p: 11 })),
-  );
-  return build(o, 0, 2.35);
-}
-
-export function jeepMilitia() {
-  const o: P[] = [];
-  for (const x of [-1.2, 1.2]) for (const s of [1, -1]) wheel(o, 0.42, 0.28, x, 0.42, s * 0.86, 10);
-  o.push(
-    { g: B(3.45, 0.24, 1.45, 0, 0.58, 0), c: DARK },
-    { g: X([[0.85, 0.68], [1.85, 0.68], [1.85, 1.12], [0.85, 1.22]], 1.64), c: 0xb0a48c },
-    { g: B(1.0, 0.56, 1.64, 0.35, 0.96, 0), c: 0xa89b82 },
-    { g: B(0.95, 0.62, 1.54, 0.32, 1.54, 0), c: 0x9e927a },
-    { g: B(0.05, 0.44, 1.38, 0.82, 1.54, 0, 0, 0, 0.2), c: GLASS, p: 7 },
-    ...mirrored((s) => ({ g: B(0.9, 0.42, 0.06, 0.35, 1.0, 0.85 * s), c: RUST })),
-    { g: B(0.85, 0.05, 1.2, 0.32, 1.86, 0), c: CAMO, m: 1 },
-    { g: B(1.7, 0.12, 1.64, -1.0, 0.74, 0), c: 0x6a5c48 },
-    ...mirrored((s) => ({ g: B(1.7, 0.46, 0.08, -1.0, 1.02, 0.78 * s), c: CAMO, m: 0.32 })),
-    { g: B(0.08, 0.46, 1.64, -1.82, 1.02, 0), c: CAMO_D, m: 0.32 },
-    ...mirrored((s) => ({ g: B(0.08, 0.9, 0.08, -0.22, 1.48, 0.72 * s), c: DARK })),
-    { g: B(0.08, 0.08, 1.52, -0.22, 1.9, 0), c: DARK },
-    { g: C(0.06, 1.05, -0.88, 1.32, 0, 'y', 8), c: METAL, p: 8 },
-    { g: B(0.45, 0.2, 0.2, -0.82, 1.92, 0), c: DARK },
-    { g: C(0.036, 1.25, -0.25, 1.94, 0, 'x', 8), c: METAL, p: 8 },
-    { g: B(0.36, 0.28, 0.46, -1.45, 0.94, 0.38), c: OLIVE },
-    ...mirrored((s) => ({ g: B(0.07, 0.1, 0.18, 1.86, 0.96, 0.62 * s), c: LIGHT, p: 11 })),
-  );
-  return build(o, 0, 2.15);
 }
 
 export function aaHullAegis() {
@@ -170,134 +116,3 @@ export function aaTurretMilitia() {
   return build(o, -0.1, 1.05, 0.7);
 }
 
-export function apcHullDominion() {
-  const o: P[] = [];
-  tracks(o, 4.1, 2.55, 6, true);
-  o.push(
-    { g: X([[-1.95, 0.32], [1.65, 0.32], [2.15, 0.78], [2.15, 1.06], [1.35, 1.48], [-1.95, 1.48]], 2.2), c: CAMO, m: 0.34 },
-    { g: B(0.08, 0.38, 1.9, 2.12, 1.08, 0, 0, 0, -0.45), c: CAMO_D, m: 0.3 },
-    ...mirrored((s) => ({ g: C(0.18, 0.28, -2.06, 0.72, 0.65 * s, 'x', 10), c: DARK })),
-    { g: B(0.8, 0.05, 1.2, -0.95, 1.5, 0), c: CAMO, m: 1 },
-    ...mirrored((s) => ({ g: B(0.08, 0.1, 0.18, 2.14, 1.04, 0.8 * s), c: LIGHT, p: 11 })),
-  );
-  return build(o, 0, 1.55);
-}
-
-export function apcTurretDominion() {
-  const v: Vec3 = [0.6, 0.1, 0.7];
-  const o: P[] = [
-    { g: X([[-0.65, -0.18], [0.55, -0.18], [0.75, 0.04], [0.45, 0.32], [-0.55, 0.32]], 1.2), c: CAMO_D, m: 0.34 },
-    { g: C(0.045, 1.75, 1.45, 0.08, 0, 'x', 8), c: METAL, p: 5, v },
-    { g: C(0.08, 0.2, 2.32, 0.08, 0, 'x', 8), c: DARK, p: 5, v },
-    { g: C(0.09, 0.95, 0.05, 0.24, 0.74, 'x', 8), c: OLIVE },
-    { g: B(0.45, 0.04, 0.55, -0.1, 0.34, 0), c: CAMO, m: 1 },
-  ];
-  return build(o, -0.2, 0.45, 0.72);
-}
-
-export function apcHullMilitia() {
-  const o: P[] = [];
-  for (const x of [-1.6, -0.5, 1.45]) for (const s of [1, -1]) wheel(o, 0.48, 0.34, x, 0.48, s, 10);
-  o.push(
-    { g: B(4.4, 0.32, 1.65, 0, 0.74, 0), c: DARK },
-    { g: B(1.2, 0.72, 1.7, 1.7, 1.15, 0), c: CAMO_D, m: 0.3 },
-    { g: B(1.05, 1.2, 1.88, 0.72, 1.48, 0), c: CAMO, m: 0.34 },
-    { g: B(0.05, 0.46, 1.56, 1.26, 1.72, 0), c: GLASS, p: 7 },
-    { g: B(0.95, 0.05, 1.5, 0.72, 2.1, 0), c: CAMO, m: 1 },
-    { g: B(2.55, 0.65, 2.08, -1.08, 1.2, 0), c: CAMO_D, m: 0.32 },
-    { g: C(1.02, 2.52, -1.08, 1.55, 0, 'x', 12), c: CLOTH },
-    ...[-2.0, -1.4, -0.8, -0.2].map((x) => ({ g: C(1.05, 0.08, x, 1.55, 0, 'x', 12), c: 0x5c4e38 })),
-    ...mirrored((s) => ({ g: B(0.08, 0.1, 0.18, 2.32, 1.15, 0.68 * s), c: LIGHT, p: 11 })),
-  );
-  return build(o, 0, 2.6);
-}
-
-export function apcTurretMilitia() {
-  const v: Vec3 = [0.7, 0.55, 0.4];
-  const o: P[] = [
-    { g: C(0.32, 0.08, 0.72, 0.46, 0, 'y', 10), c: DARK },
-    { g: B(0.06, 0.38, 0.52, 0.96, 0.68, 0), c: CAMO_D, m: 0.32 },
-    { g: C(0.035, 1.05, 1.32, 0.7, 0, 'x', 6), c: METAL, p: 5, v },
-  ];
-  return build(o, 0.35, 0.95, 0.72);
-}
-
-function wingPrism(pts: [number, number][], thickness: number, y = 0) {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z))), { depth: thickness, bevelEnabled: false });
-  g.rotateX(Math.PI / 2);
-  g.translate(0, y + thickness / 2, 0);
-  return g;
-}
-
-export function bomberAegis() {
-  const wing = wingPrism([
-    [5.2, 0], [0.4, 7.6], [-2.2, 7.6], [-1.0, 4.4], [-2.8, 2.2], [-1.6, 0],
-    [-2.8, -2.2], [-1.0, -4.4], [-2.2, -7.6], [0.4, -7.6],
-  ], 0.45, 0);
-  const o: P[] = [
-    { g: wing, c: 0x35393e, m: 0.22 },
-    { g: E(1, 1.6, 0.36, 0, 2.6, 0.52, 1.4, 14, 8, true), c: 0x2c3035, m: 0.22 },
-    { g: E(1, 2.8, 0.42, 0, 1.05, 0.36, 0.78, 10, 6, true), c: GLASS, p: 7 },
-    ...mirrored((s) => ({ g: B(1.3, 0.06, 2.2, 0.2, 0.26, 3.8 * s, 0, -0.55 * s), c: CAMO, m: 1 })),
-    ...SIDES.flatMap((s) => [
-      { g: B(1.8, 0.34, 0.75, 0.8, 0.44, s * 1.65), c: 0x222528 },
-      { g: B(0.28, 0.16, 0.7, -2.15, 0.28, s * 1.7), c: 0x60b8ff, p: 12 },
-      { g: B(0.2, 0.12, 0.2, -0.9, 0.12, s * 7.5), ...navLight(s) },
-    ]),
-  ];
-  return build(o, -0.4, 1.0, 0.75);
-}
-
-export function bomberDominion() {
-  const wings = wingPrism([
-    [1.6, 0.6], [-2.2, 8.2], [-3.8, 8.2], [-1.4, 0.6],
-    [-1.4, -0.6], [-3.8, -8.2], [-2.2, -8.2], [1.6, -0.6],
-  ], 0.28, 0.1);
-  const tail = wingPrism([
-    [-4.2, 0.2], [-5.8, 3.2], [-6.6, 3.2], [-5.6, 0.2],
-    [-5.6, -0.2], [-6.6, -3.2], [-5.8, -3.2], [-4.2, -0.2],
-  ], 0.18, 0.2);
-  const o: P[] = [
-    { g: C(0.68, 10.6, -0.4, 0, 0, 'x', 14), c: 0x7a807e, m: 0.25 },
-    { g: C(0.68, 1.8, 5.7, -0.05, 0, 'x', 14, 0.18), c: 0x666c6a, m: 0.25 },
-    { g: E(0.55, 5.9, -0.04, 0, 1.4, 0.75, 0.75, 10, 6), c: GLASS, p: 7 },
-    { g: E(0.58, 3.4, 0.56, 0, 1.8, 0.55, 0.78, 10, 6, true), c: GLASS, p: 7 },
-    { g: wings, c: 0x6d7472, m: 0.25 },
-    { g: tail, c: 0x6d7472, m: 0.25 },
-    { g: X([[-6.4, 0.2], [-4.2, 0.2], [-5.4, 2.75], [-6.6, 2.75]], 0.22), c: CAMO, m: 1 },
-    ...SIDES.flatMap((s) => [
-      { g: C(0.52, 4.2, 0.1, -0.05, s * 1.12, 'x', 12), c: 0x4f5553 },
-      { g: C(0.42, 0.2, 2.25, -0.05, s * 1.12, 'x', 10), c: DARK },
-      { g: C(0.38, 0.35, -2.08, -0.05, s * 1.12, 'x', 10, 0.28), c: 0xff8c28, p: 12 },
-      { g: B(0.2, 0.12, 0.2, -3.0, 0.15, s * 8.1), ...navLight(s) },
-    ]),
-  ];
-  return build(o, -0.8, 2.8, 0.75);
-}
-
-export function bomberMilitia() {
-  const wings = wingPrism([
-    [1.4, 0.5], [-1.4, 6.8], [-3.0, 6.8], [-1.2, 0.5],
-    [-1.2, -0.5], [-3.0, -6.8], [-1.4, -6.8], [1.4, -0.5],
-  ], 0.26, 0.05);
-  const tail = wingPrism([
-    [-3.8, 0.2], [-5.1, 2.7], [-5.8, 2.7], [-5.0, 0.2],
-    [-5.0, -0.2], [-5.8, -2.7], [-5.1, -2.7], [-3.8, -0.2],
-  ], 0.16, 0.25);
-  const o: P[] = [
-    { g: C(0.62, 9.2, -0.3, 0, 0, 'x', 12), c: 0x8e8064, m: 0.3 },
-    { g: C(0.62, 2.1, 5.2, -0.05, 0, 'x', 12, 0.12), c: 0x7a6d54, m: 0.3 },
-    { g: E(0.54, 2.9, 0.5, 0, 1.9, 0.6, 0.75, 10, 6, true), c: GLASS, p: 7 },
-    { g: wings, c: 0x84765b, m: 0.3 },
-    { g: tail, c: 0x84765b, m: 0.3 },
-    { g: X([[-5.7, 0.25], [-3.6, 0.25], [-4.8, 2.45], [-5.9, 2.45]], 0.2), c: CAMO, m: 1 },
-    ...SIDES.flatMap((s) => [
-      { g: C(0.38, 3.2, -0.1, -0.45, s * 2.25, 'x', 10), c: 0x524c42 },
-      { g: C(0.3, 0.3, -1.78, -0.45, s * 2.25, 'x', 10, 0.22), c: 0xff7820, p: 12 },
-      { g: C(0.18, 1.5, -0.4, -0.38, s * 3.85, 'x', 8), c: OLIVE },
-      { g: C(0.18, 1.5, -0.7, -0.38, s * 4.75, 'x', 8), c: OLIVE },
-      { g: B(0.18, 0.12, 0.18, -2.2, 0.12, s * 6.7), ...navLight(s) },
-    ]),
-  ];
-  return build(o, -0.8, 2.5, 0.75);
-}
