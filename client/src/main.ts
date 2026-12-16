@@ -32,7 +32,7 @@ import { afterFrames, raiseCurtain } from './ui/curtain';
 import { announceUpdates, installPendingUpdate } from './ui/updates';
 
 type Loading = ReturnType<typeof showLoading>;
-const ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236, SFX_TIMEOUT_MS = 8000, WARMUP_FRAMES = 10;
+const NOT_A_PLAYER = -2, ATTRACT_TIMEOUT_MS = 40000, CFG_PUSH_DEBOUNCE_MS = 80, MINIMAP_PX = 236, SFX_TIMEOUT_MS = 8000, WARMUP_FRAMES = 10;
 
 function matchFromUrl(q: URLSearchParams): LobbyResult {
   const map = q.get('map') ?? 'valley', def = getMap(map);
@@ -110,8 +110,7 @@ const perfText = (ctx: Ctx, fps: number, frameAvg: number, info: { calls: number
 };
 
 function playerAudio(ctx: Ctx) {
-  // -2 matches no owner (neutral is -1), so spectators get world sounds without player-only cues
-  const { client, stage, sfx } = ctx, me = ctx.spectate ? -2 : ctx.me, team = client.players[me]?.team ?? -2;
+  const { client, stage, sfx } = ctx, me = ctx.spectate ? NOT_A_PLAYER : ctx.me, team = client.players[me]?.team ?? NOT_A_PLAYER;
   sfx.handle(client.events, stage.target.x, stage.target.z, stage.zoom, (o) => client.players[o]?.team === team, me, team, stage.yaw);
   sfx.ambient(client, stage.target.x, stage.target.z, stage.zoom);
 }

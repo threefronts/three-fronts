@@ -27,7 +27,7 @@ export function E(r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz
 }
 
 
-export { howitzerHull, howitzerGun, heliRotor, builderModel, aaHull, aaTurret } from './unitModels';
+export { howitzerHull, howitzerGun, heliRotor, aaHull, aaTurret } from './unitModels';
 
 export function derrick() {
   const parts: Part[] = [{ g: box(5, 0.5, 5, 0, 0.25, 0), color: 0x3a3a3a }, { g: box(3.2, 0.5, 3.2, 0, 0.75, 0), color: 0x555 }];

@@ -66,7 +66,7 @@ Unit acknowledgements (soldiers, armor, gunships, bulldozers/engineers including
 
 The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to about 440 triangles with flat colours); rifle handling clips were derived from the library's idle, jog, crouch and death clips. The sniper rifle is modelled in the script.
 
-`models/vehicles.glb` is built by `scripts/blender/vehicles_glb.py` from Meshy community models (CC0 1.0), voxel-remeshed, decimated, split into hull/turret (or rotor-less airframes) and reduced to flat colours:
+`models/vehicles.glb` is built by `scripts/blender/vehicles_glb.py` from Meshy community models (CC0 1.0), voxel-remeshed, smoothed, decimated, split into hull/turret (or rotor-less airframes), with the texture baked into vertex colours:
 
 | Unit | Model | Page |
 |---|---|---|
@@ -77,15 +77,16 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | China attack helicopter | Combat Helicopter Model Reference | https://www.meshy.ai/posts/heli-01a27037-6c1f-701e-b4b1-77f58083f1d5 |
 | MEC attack helicopter | Desert Camouflage Attack Helicopter | https://www.meshy.ai/posts/tan-desert-camouflage-attack-helicopter-01a2233c-feef-7212-a8f1-29a6702d3d64 |
 | MEC Scud launcher | Desert Sentinel | https://www.meshy.ai/posts/01a1efda-a2cc-7789-b3c2-1ef5715aa0ba |
-| APC (USA, China) | APC5 | https://www.meshy.ai/posts/01a230f3-e8a0-7776-8ab3-5643df89705b |
-| Humvee (USA, China) | JEEP4 | https://www.meshy.ai/posts/01a2598a-a7b7-7799-b1df-25830b8e7e63 |
-| Technical (MEC) | JEEP1 | https://www.meshy.ai/posts/019cb643-f23d-7585-88aa-1b39f78a6c1a |
-| Cargo and troop truck | TRUCK2 | https://www.meshy.ai/posts/019f2383-2dfe-737d-b480-98c4b6118537 |
+| APC (USA, China) | 8x8 MRAP Armored Vehicle | https://www.meshy.ai/posts/01a230f3-e8a0-7776-8ab3-5643df89705b |
+| Humvee (USA, China) | humvee tourelle | https://www.meshy.ai/posts/humvee-tourelle-01a046ea-4948-7653-942e-a74bc9572259 |
+| Technical (MEC) | a rusty Toyota-type pickup truck | https://www.meshy.ai/posts/01988dcd-1bb1-7c76-9d56-74cbbfb5934b |
+| Cargo and troop truck | Военный Урал | https://www.meshy.ai/posts/Military-cargo-truck-01a0136b-39b4-7535-be72-b2ae058f7931 |
+| Bulldozer | Bulldozer Majesty | https://www.meshy.ai/posts/0199486d-e5d8-7816-873c-855c079aec20 |
 | Chinook | CHIN1 | https://www.meshy.ai/posts/01a2105e-7ac0-744a-b310-c90454dff359 |
-| USA bomber | BOMB2 | https://www.meshy.ai/posts/01a0b4ed-fc27-709d-9b9d-cf0d8e99e999 |
-| China and MEC bomber | BOMB5 | https://www.meshy.ai/posts/019d1197-7c7f-79f2-87db-4c8b87a7b4c9 |
-| Spy drone | DRONE2 | https://www.meshy.ai/posts/01a07a51-fab9-7128-9488-dcc2e362cb97 |
-| Paradrop cargo plane | CARGO5 | https://www.meshy.ai/posts/019e740e-df3a-7bff-93df-6f517bf66469 |
+| USA bomber | B 2 spirit | https://www.meshy.ai/posts/01a0b4ed-fc27-709d-9b9d-cf0d8e99e999 |
+| China and MEC bomber | B-52 style bomber | https://www.meshy.ai/posts/019d1197-7c7f-79f2-87db-4c8b87a7b4c9 |
+| Spy drone | KH-101 | https://www.meshy.ai/posts/01a07a51-fab9-7128-9488-dcc2e362cb97 |
+| Paradrop cargo plane | C-130 Hercules | https://www.meshy.ai/posts/019e740e-df3a-7bff-93df-6f517bf66469 |
 
 `models/buildings.glb` is built by `scripts/blender/buildings_glb.py` from Meshy community models (CC0 1.0), remeshed, decimated and cut along the game's building cell grid:
 

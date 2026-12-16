@@ -11,14 +11,13 @@ const RIFLE: Record<Faction, string> = { aegis: 'W_M4', dominion: 'W_QBZ', milit
 const ARMOUR = ['G_Helmet', 'G_Vest'];
 const gearFor = (kind: InfantryKind, faction: Faction) =>
   kind === 'worker' ? ['G_Wrap'] : kind === 'medic' ? [...ARMOUR, 'G_Bag', 'W_Pistol'] : [...ARMOUR, kind === 'rpg' ? (faction === 'aegis' ? 'W_JAV' : 'W_RPG') : kind === 'sniper' ? 'W_Sniper' : RIFLE[faction]];
-// slots: idle, shoot/work, run, run+shoot, crouch/kneel, death
 const SLOTS = { soldier: ['Idle', 'Shoot', 'Run', 'RunShoot', 'Crouch', 'Death'], launcher: ['L_Idle', 'L_Shoot', 'L_Run', 'L_RunShoot', 'L_Crouch', 'Death'], medic: ['P_Idle', 'P_Shoot', 'U_Run', 'U_Run', 'Work', 'Death'], worker: ['U_Idle', 'Work', 'U_Run', 'U_Run', 'Work', 'Death'] };
 export const INFANTRY_CLIPS = [...new Set(Object.values(SLOTS).flat())];
 export const INFANTRY_PARTS = [...new Set(['W_Sniper', 'W_RPG', 'W_JAV', ...Object.values(RIFLE), ...ARMOUR, 'G_Wrap', 'G_Bag', 'W_Pistol'])];
 const clipSet = (kind: InfantryKind) => (kind === 'medic' || kind === 'worker' ? kind : kind === 'rpg' ? 'launcher' : 'soldier');
 const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, UNIT_SCALE = 1.12;
-// [aMask, grey or colour]: camo parts are re-greyed so the camo shader sets their hue; 1 = pure team colour
-type Paint = Record<string, [number, number]>;
+// camo parts are re-greyed so the camo shader sets their hue; mask 1 = pure team colour
+type Paint = Record<string, [mask: number, greyOrColour: number]>;
 const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.05, 0x737373], Vest: [0.98, 0x8a8a8a] };
 const PAINT: Record<InfantryKind, Paint> = {
   rifle: SOLDIER_PAINT, rpg: SOLDIER_PAINT, sniper: SOLDIER_PAINT,

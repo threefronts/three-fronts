@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDING_MODELS } from '../src/render/buildingGlb';
 import { INFANTRY_CLIPS, INFANTRY_PARTS } from '../src/render/infantry';
 import { VEHICLE_MODELS } from '../src/render/vehicles';
+import { DEFAULT_BALANCE } from '../src/sim/config';
 
 type Gltf = { nodes: { name?: string; extras?: Record<string, number> }[]; animations?: { name: string }[]; meshes: { primitives: { attributes: Record<string, number> }[] }[] };
 const glb = (name: string): Gltf => {
@@ -34,5 +35,10 @@ describe('model files match what the renderer asks for', () => {
     const g = glb('buildings.glb');
     expect(BUILDING_MODELS.filter((m) => !names(g).has(m))).toEqual([]);
     for (const m of g.meshes) for (const p of m.primitives) expect(Object.keys(p.attributes)).toContain('_CELL');
+    const B = DEFAULT_BALANCE.buildings as Record<string, { w: number; d: number; floors: number }>;
+    for (const n of g.nodes) {
+      const t = n.name?.replace(/_.*/, ''), e = n.extras;
+      if (t && e && B[t]) expect([n.name, e.w, e.d, e.floors]).toEqual([n.name, B[t].w, B[t].d, B[t].floors]);
+    }
   });
 });

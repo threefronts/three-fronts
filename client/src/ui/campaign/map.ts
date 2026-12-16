@@ -12,7 +12,6 @@ import './campaign.css';
 const W = 1000, H = 500, OPS = 5;
 export const FC: Record<string, string> = { aegis: '#3b82f6', dominion: '#d6372a', militia: '#c99a2e' };
 const CAMPAIGNS = ['aegis', 'dominion', 'militia'] as const;
-// Map pins per campaign, in operation order. Slots beyond the built missions show as "in planning".
 const PINS: Record<string, [number, number][]> = { aegis: [[268, 214], [300, 250], [214, 300], [356, 170], [420, 232]], dominion: [[760, 160], [820, 214], [700, 236], [866, 120], [790, 300]], militia: [[560, 330], [612, 372], [520, 404], [664, 304], [600, 440]] };
 const LANDS: number[][] = [[250, 230, 190, 120], [600, 380, 120, 80], [790, 200, 150, 110], [470, 150, 70, 40], [120, 110, 40, 30], [930, 400, 40, 30]];
 const REGIONS: [number, number, string][] = [[240, 140, 'Western march'], [600, 470, 'Dune provinces'], [800, 70, 'Iron highlands'], [470, 290, 'Grey sea']];

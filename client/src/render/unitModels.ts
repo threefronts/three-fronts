@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SHARED } from './materials';
 import { X } from './models';
 
-// Parts: aPart 0 plain, 1/2 legs, 3/4 arms+rifle, 5 recoiling barrel, 6 track belt, 7 glass, 8 bare metal, 9 red light, 10 green light, 11 head/tail light, 13 crane arm, 14 spinning wheel (aPiv = axle x,y + radius), 15 rotary barrels (aPiv.yz axis), 16 howitzer spade (hinge xy), 17 telescoping outrigger (aPiv = side, hinge y, z)
+// Parts: aPart 0 plain, 1/2 legs, 3/4 arms+rifle, 5 recoiling barrel, 6 track belt, 7 glass, 8 bare metal, 9 red light, 10 green light, 11 head/tail light, 13 crane arm, 14 spinning wheel (aPiv = axle x,y + radius), 15 rotary barrels (aPiv.yz axis), 16 howitzer spade (hinge xy), 17 telescoping outrigger (aPiv = side, hinge y, z), 19 team stripe (aPiv.xy = band bottom, top)
 // aMask: 0 = vertex colour, (0,1) = camo surface tinted toward team by mask, 1 = team colour
 export type P = { g: THREE.BufferGeometry; c: number; m?: number; p?: number; v?: [number, number, number] };
 export const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, CANVAS = 0x5f5b40, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
@@ -162,44 +162,6 @@ export function dragonTurret() {
   return build(o, -0.3, 0.6, 0.7);
 }
 
-export function builderModel() {
-  const o: P[] = [], YEL = 0xe3a21a, YEL_D = 0xb87e12, PIV: [number, number, number] = [0.3, 0.6, 0];
-  tracks(o, 3.4, 2.5, 4, false);
-  o.push(
-    { g: B(3.0, 0.5, 1.5, 0, 0.78, 0), c: DARK },
-    { g: B(0.5, 0.95, 1.7, -1.85, 1.05, 0), c: METAL },
-    { g: X([[-0.2, 0.95], [1.78, 0.95], [1.78, 1.28], [1.5, 1.62], [0.95, 1.74], [-0.2, 1.74]], 1.4), c: YEL },
-    { g: B(0.55, 0.05, 1.0, 0.55, 1.76, 0), c: CAMO, m: 1 },
-    { g: B(0.06, 0.5, 1.1, 1.8, 1.2, 0), c: DARK },
-    ...[0, 1, 2, 3].map((i) => ({ g: B(0.05, 0.04, 1.0, 1.83, 0.99 + i * 0.12, 0), c: METAL })),
-    { g: C(0.075, 0.8, 1.15, 2.1, 0.4, 'y', 8), c: METAL, p: 8 }, { g: C(0.11, 0.06, 1.15, 2.52, 0.4, 'y', 8), c: DARK },
-    { g: C(0.1, 0.5, 0.75, 1.98, -0.45, 'y', 10), c: DARK },
-    ...[1, -1].flatMap((s) => [{ g: B(2.9, 0.07, 0.62, -0.05, 1.17, s * 1.0), c: YEL_D }, { g: B(2.9, 0.22, 0.05, -0.05, 1.05, s * 1.3), c: YEL_D }]),
-    { g: B(1.5, 0.08, 1.7, -0.95, 1.12, 0), c: DARK },
-    ...[[-0.3, 0.66], [-0.3, -0.66], [-1.6, 0.66], [-1.6, -0.66]].map(([x, z]) => ({ g: B(0.09, 1.25, 0.09, x, 1.75, z), c: DARK })),
-    { g: B(1.5, 0.08, 1.72, -0.95, 2.4, 0), c: CAMO, m: 1 },
-    { g: B(0.04, 0.95, 1.3, -0.3, 1.85, 0, 0, 0, 0.1), c: GLASS, p: 7 }, { g: B(0.04, 0.95, 1.3, -1.6, 1.85, 0), c: GLASS, p: 7 },
-    { g: B(1.1, 0.85, 0.03, -0.95, 1.85, 0.68), c: GLASS, p: 7 }, { g: B(1.1, 0.85, 0.03, -0.95, 1.85, -0.68), c: GLASS, p: 7 },
-    { g: B(0.45, 0.14, 0.5, -1.1, 1.3, 0), c: DARK }, { g: B(0.08, 0.6, 0.5, -1.32, 1.65, 0), c: DARK },
-    { g: B(0.16, 0.16, 0.16, -0.95, 2.52, 0.5), c: 0xffa020, p: 9 },
-    { g: B(0.07, 0.1, 0.16, 1.82, 1.5, 0.5), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, 1.82, 1.5, -0.5), c: LIGHT, p: 11 },
-    { g: B(0.07, 0.1, 0.12, -2.12, 1.4, 0.6), c: 0xff2010, p: 9 }, { g: B(0.07, 0.1, 0.12, -2.12, 1.4, -0.6), c: 0xff2010, p: 9 },
-    { g: B(0.2, 0.2, 2.0, -2.2, 0.62, 0), c: METAL },
-    ...[-0.7, 0, 0.7].map((z) => ({ g: B(0.14, 0.7, 0.14, -2.3, 0.3, z, 0, 0, 0.35), c: 0x5c5a55 })),
-  );
-  const arm = (g: THREE.BufferGeometry, c: number): P => ({ g, c, p: 18, v: PIV });
-  for (const s of [1, -1]) o.push(
-    arm(B(2.1, 0.2, 0.18, 1.35, 0.62, s * 1.38), YEL_D), arm(B(0.45, 0.5, 0.14, 2.25, 0.72, s * 1.52), YEL_D),
-    arm(C(0.17, 0.2, 0.3, 0.6, s * 1.34, 'z', 10), METAL),
-  );
-  o.push(
-    arm(B(0.16, 0.5, 3.2, 2.38, 0.38, 0, 0, 0, -0.08), YEL), arm(B(0.16, 0.52, 3.2, 2.42, 0.86, 0, 0, 0, -0.38), YEL),
-    arm(B(0.2, 0.1, 3.24, 2.4, 0.07, 0), 0x5c5a55), arm(B(0.28, 0.07, 3.2, 2.5, 1.12, 0), YEL_D),
-    arm(B(0.14, 0.12, 3.0, 2.28, 0.64, 0, 0, 0, 0.1), DARK),
-  );
-  return build(o, 0, 2.5);
-}
-
 export function makeUnitEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
   const scene = new THREE.Scene(), L = SHARED.sunDir;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
@@ -243,7 +205,6 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           if (aPart > 13.5 && aPart < 14.5) objectNormal.xy = rot2(objectNormal.xy, vec2(0.0), -aAnim.x / max(aPiv.z, 0.05));
           else if (aPart > 14.5 && aPart < 15.5) objectNormal.yz = rot2(objectNormal.yz, vec2(0.0), aAnim.x);
           else if (aPart > 15.5 && aPart < 16.5) objectNormal.xy = rot2(objectNormal.xy, vec2(0.0), -(1.0 - aAnim.w)*2.2);
-          else if (aPart > 17.5) objectNormal.xy = rot2(objectNormal.xy, vec2(0.0), (1.0 - aAnim.w)*0.3);
           else if (aPart > 4.5 && aPart < 5.5 && aTeam.a > 0.5) objectNormal.xy = rot2(objectNormal.xy, vec2(0.0), aAnim.y);
         #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -252,8 +213,8 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
         #if SKIN
           transformed = sPos;
         #else
-          if (aPart > 4.5 && aPart < 5.5) { transformed.x -= aAnim.w*0.55; if (aTeam.a > 0.5) transformed.xy = rot2(transformed.xy, aPiv.xy, aAnim.y); }
-          else if (aPart > 17.5) transformed.xy = rot2(transformed.xy, aPiv.xy, (1.0 - aAnim.w)*0.3 + aAnim.w*(0.015 + 0.022*sin(uTime*13.0 + aAnim.z*5.0)));
+          if (aPart > 17.5) {}
+          else if (aPart > 4.5 && aPart < 5.5) { transformed.x -= aAnim.w*0.55; if (aTeam.a > 0.5) transformed.xy = rot2(transformed.xy, aPiv.xy, aAnim.y); }
           else if (aPart > 16.5) transformed.zy = aPiv.zy + (transformed.zy - aPiv.zy) * mix(0.22, 1.0, aAnim.w);
           else if (aPart > 15.5) transformed.xy = rot2(transformed.xy, aPiv.xy, -(1.0 - aAnim.w)*2.2);
           else if (aPart > 14.5) { transformed.yz = rot2(transformed.yz, aPiv.yz, aAnim.x); transformed.x -= aAnim.w*0.22; }
@@ -288,6 +249,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
             float seam = 1.0 - 0.14 * (step(0.95, fract(vObj.x * 1.15)) + step(0.95, fract(vObj.z * 1.15)) + step(0.96, fract(vObj.y * 1.6))) * 0.5;
             base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade * seam;
           } else if (vMask >= 0.99) base = vTeam.rgb * shade * 0.9;
+          if (part > 18.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = vTeam.rgb * 0.9;
           if (part > 5.5 && part < 6.5) {
             float sc = vObj.y > 0.45 ? -vAnim.x : vAnim.x; base *= 0.55 + 0.8*step(0.45, fract((vObj.x + sc)*4.5)); gRough = 0.9;
           }

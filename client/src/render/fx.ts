@@ -14,8 +14,7 @@ import { INF } from './worldView';
 const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
 const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
-// color, chunk proportions (x, y, z), burn chance, glass glints per chunk
-type Mat = [number, number, number, number, number, number];
+type Mat = [color: number, chunkX: number, chunkY: number, chunkZ: number, burnChance: number, glintsPerChunk: number];
 const WOOD: Mat = [0x7a5a3a, 2.4, 0.12, 0.3, 0.35, 0.5], BRICK: Mat = [0x8a4636, 0.7, 0.45, 0.4, 0, 0.6], GLASS: Mat = [0x9a9a96, 1, 0.3, 1, 0, 2], METAL: Mat = [0x6a7078, 1.6, 0.06, 1.2, 0, 0];
 const MATS: Record<string, Mat> = { house: WOOD, farm: WOOD, apartment: BRICK, hall: BRICK, market: BRICK, tower: GLASS, shop: GLASS, factory: METAL, warehouse: METAL };
 const DUST = { sp: 1.4, up: 0.5, life: [0.8, 1.6] as [number, number], s0: 0.6, s1: 1.8, c0: [0.5, 0.44, 0.36, 0.4], c1: [0.5, 0.44, 0.36, 0], flat: true };
@@ -480,7 +479,7 @@ export class Fx {
       }
     }
     for (let i = 0; i < this.bFires.length; i += 5) { const f = this.bFires[i + 3]; this.flames.add(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 0.8 + 0.5 * f, 1.3 + 1.7 * f, 0.55 + 0.45 * f, this.bFires[i + 4]); this.flames.plume(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 2 + 1.2 * f, 5 + 4 * f, 0.5 + 0.5 * f, this.bFires[i + 4] * 0.7); }
-    for (const p of c.points) if (p.kind === 'rig' && c.explored(p.x, p.z)) this.flames.glow(p.x - 3.6, p.baseY + 9, p.z + 3.6, 30, 1.5, p.id);
+    for (const p of c.points) if (p.kind === 'rig' && c.explored(p.x, p.z)) this.flames.lightOnlyFire(p.x - 3.6, p.baseY + 9, p.z + 3.6, 30, 1.5, p.id);
     this.trails(dt);
     const L = this.light.value, st = this.stage;
     L.copy(st.hemi.color).multiplyScalar(st.hemi.intensity * 0.42); this.col.copy(st.sun.color).multiplyScalar(st.sun.intensity * 0.22); L.add(this.col);
@@ -515,7 +514,6 @@ export class Fx {
     if (Math.random() < dt) for (const id of this.uPrev.keys()) if (!c.unitById.has(id)) this.uPrev.delete(id);
   }
 
-  // Rotor downwash: stronger the lower the rotor, strongest on a landing Chinook; the ground decides what gets kicked up.
   private rotorWash(u: ViewUnit, s: { t: number }) {
     const t = this.client.terrain, big = u.kind === 'chinook', reach = big ? 22 : 16, alt = u.y - t.heightAt(u.x, u.z), cam = this.stage.target;
     if (alt > reach || Math.hypot(u.x - cam.x, u.z - cam.z) > this.stage.zoom * 1.6 + 40) return;
@@ -604,7 +602,7 @@ export class Fx {
     if (this.heat.size > 400) for (const [k, v] of this.heat) if (now - v.t > 6) this.heat.delete(k);
     if (e.n > 3 && Math.random() < 0.4 + e.n * 0.04) this.smoke.spawn(x, y + 0.1, z, ch * 0.4 + (Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.4, sh * 0.4 + (Math.random() - 0.5) * 0.4, 1.6 + e.n * 0.15, 0.35, 1.1 + e.n * 0.08, [0.62, 0.6, 0.57, 0.38], [0.65, 0.63, 0.6, 0], 0.95);
   }
-  // Soft-launch ATGM: cold eject puff, motor lights ~3 m out (the sim projectile is already flying, so the beat can't be longer).
+  // the sim projectile is already flying, so the soft-launch beat (eject puff, motor lights ~3 m out) can't be longer
   private launch(ox: number, oz: number, x: number, y: number, z: number, ch: number, sh: number, soft: boolean) {
     const fire = () => {
       const px = x + ch * (soft ? 3 : 0), pz = z + sh * (soft ? 3 : 0), dc = this.dustC, gy = this.client.terrain.heightAt(ox - ch * 1.5, oz - sh * 1.5);

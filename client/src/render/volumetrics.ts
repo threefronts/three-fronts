@@ -91,15 +91,11 @@ export class Flames {
     this.mesh = new THREE.Mesh(quad({ iA: new THREE.InstancedBufferAttribute(this.a, 4), iB: new THREE.InstancedBufferAttribute(this.b, 4) }), this.mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 11; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }
-  /** A flame standing on (x, y, z): half-width w, half-height h, heat 0..1. Call every frame it should burn. */
-  add(x: number, y: number, z: number, w: number, h: number, heat: number, seed: number) { this.put(x, y + h, z, w, h, heat, seed, -1); }
-  /** A smoke column rising from (x, y, z); k 0..1 scales density and the ember glow at its foot. */
-  plume(x: number, y: number, z: number, w: number, h: number, k: number, seed: number) { this.put(x, y + h, z, w, h, k, seed, -2); }
+  add(x: number, y: number, z: number, halfWidth: number, halfHeight: number, heat: number, seed: number) { this.put(x, y + halfHeight, z, halfWidth, halfHeight, heat, seed, -1); }
+  plume(x: number, y: number, z: number, halfWidth: number, halfHeight: number, density: number, seed: number) { this.put(x, y + halfHeight, z, halfWidth, halfHeight, density, seed, -2); }
   ball(x: number, y: number, z: number, r: number, life: number) { this.balls.push({ x, y, z, r, t: 0, life, seed: Math.random() }); }
-  /** A light-only fire (e.g. a gas flare drawn elsewhere) competing for the same held light slots; call every frame. */
-  glow(x: number, y: number, z: number, r: number, k: number, seed: number) { this.glows.push(x, y, z, r, k, seed); }
-  // The 8 standing fires nearest the camera cast flickering light through FLASH's held slots.
-  private light(cx: number, cz: number) {
+  lightOnlyFire(x: number, y: number, z: number, r: number, k: number, seed: number) { this.glows.push(x, y, z, r, k, seed); }
+  private lightNearestFires(cx: number, cz: number) {
     const a = this.a, b = this.b, L = this.glows, t = performance.now() / 1000, night = SHARED.uNight.value;
     for (let i = 0; i < this.n; i++) if (b[i * 4 + 3] === -1) { const o = i * 4; L.push(a[o], a[o + 1], a[o + 2], 8 + 9 * b[o + 1] + b[o] * 2.5, b[o + 1], b[o + 2] * 40); }
     const idx = Array.from({ length: L.length / 6 }, (_, i) => i * 6).sort((p, q) => Math.hypot(L[p] - cx, L[p + 2] - cz) - Math.hypot(L[q] - cx, L[q + 2] - cz));
@@ -115,7 +111,7 @@ export class Flames {
     const i = this.n++ * 4; this.a[i] = x; this.a[i + 1] = y; this.a[i + 2] = z; this.a[i + 3] = w; this.b[i] = h; this.b[i + 1] = heat; this.b[i + 2] = seed % 1; this.b[i + 3] = mode;
   }
   flush(dt: number, cx: number, cz: number) {
-    this.light(cx, cz);
+    this.lightNearestFires(cx, cz);
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i], k = (b.t += dt) / b.life;
       if (k >= 1) { this.balls.splice(i, 1); continue; }

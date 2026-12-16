@@ -274,10 +274,10 @@ export class WorldView {
     for (const f of ['aegis', 'dominion', 'militia'] as const) {
       mkInf(`soldier_${f}`, 'rifle', f, 900); mkInf(`rpg_${f}`, 'rpg', f, 450); mkInf(`sniper_${f}`, 'sniper', f, 200);
     }
-    mkU('builder', M.builderModel(), 120, hullM); mkU('truck', vh.geo('truck'), 120, hullM);
+    mkU('builder', vh.geo('dozer'), 120, hullM); mkU('truck', vh.geo('truck'), 120, hullM);
     const rot = rotorMaterial(); mkU('heliRotor', M.heliRotor(), 240, rot); this.I.heliRotor.renderOrder = 6;
     mkU('wHowHull', M.howitzerHull(), 64, hullM); mkU('wHowHull_dominion', howitzerHullDominion(), 64, hullM); mkU('wHowHull_militia', vehicles().geo('scud_hull'), 64, hullM);
-    mkU('wBuilder', M.builderModel(), 32, hullM); mkU('wTruck', vh.geo('truck'), 32, hullM);
+    mkU('wBuilder', vh.geo('dozer'), 32, hullM); mkU('wTruck', vh.geo('truck'), 32, hullM);
     const paintGeo = (parts: THREE.BufferGeometry[], hex: number) => {
       const c = new THREE.Color(hex), list = parts.map((p) => { const g = p.index ? p.toNonIndexed() : p; const n = g.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; });
       return mergeGeometries(list, false)!;
@@ -845,7 +845,7 @@ export class WorldView {
     const rotW = (x0: number, z0: number): [number, number] => byaw ? [b.cx + (x0 - b.cx) * cs - (z0 - b.cz) * sn, b.cz + (x0 - b.cx) * sn + (z0 - b.cz) * cs] : [x0, z0];
     if (!site && S === this.main) {
       const fac = b.owner >= 0 ? (this.client.setup[b.owner]?.faction as FactionKey | undefined) ?? null : null, model = buildingModels().pick(b.type, fac, this.client.biome, b.id);
-      if (model && this.glbB.add(model, { cx: b.cx, cz: b.cz, baseY: b.baseY, yaw: byaw, alive: b.alive, dmg: b.dmg, hpd, team: pcol })) return;
+      if (model && this.glbB.add(model, { cx: b.cx, cz: b.cz, baseY: b.baseY, yaw: byaw, w: W, d: D, floors: F, alive: b.alive, dmg: b.dmg, hpd, team: pcol })) return;
     }
     const shape = site ? 'box' : this.shapeOf(b), hk = SHAPE_H[shape] ?? 1, PIT = 0.75;
     let top = 0, n = S.n;

@@ -389,11 +389,10 @@ export class Minimap {
     if (cl.fogN) { if (this.fogVer !== cl.fogVersion) this.bakeFog(); g.drawImage(this.fogCv, 0, 0, cl.size, cl.size); }
     const u = 1 / s * 0.7;
     for (const p of cl.points) { if (!cl.explored(p.x, p.z)) continue; g.fillStyle = p.owner >= 0 ? hex(cl.players[p.ownerPlayer]?.color ?? 0x999999) : '#cfcfcf'; g.fillRect(p.x - 0.03 * u * 60, p.z - 0.03 * u * 60, 0.06 * u * 60, 0.06 * u * 60); }
-    // fillStyle parses a CSS colour on every set: only set it when the owner colour changes.
-    let fs = '';
-    for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { const f = hex(cl.players[b.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
+    let lastFill = '';
+    for (const b of cl.buildings) if (b.state < 2 && b.owner >= 0) { const f = hex(cl.players[b.owner]?.color ?? 0xffffff); if (f !== lastFill) g.fillStyle = lastFill = f; g.fillRect(b.cx - b.w, b.cz - b.d, b.w * 2, b.d * 2); }
     const ud = 4 / s;
-    for (const un of cl.units) { if (un.garrison) continue; const f = hex(cl.players[un.owner]?.color ?? 0xffffff); if (f !== fs) g.fillStyle = fs = f; g.fillRect(un.x - ud / 2, un.z - ud / 2, ud, ud); }
+    for (const un of cl.units) { if (un.garrison) continue; const f = hex(cl.players[un.owner]?.color ?? 0xffffff); if (f !== lastFill) g.fillStyle = lastFill = f; g.fillRect(un.x - ud / 2, un.z - ud / 2, ud, ud); }
     this.collectPings(now);
     for (const p of this.pings) {
       const k = (now - p.t) / 4000, col = p.good ? '79,180,255' : '255,74,61';

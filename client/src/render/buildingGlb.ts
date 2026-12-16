@@ -15,7 +15,7 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
   barracks: { any: 'barracks' }, factory: { any: 'factory' }, bunker: { any: 'bunker' }, helipad: { any: 'helipad' }, flak: { any: 'flak' },
 };
 const CITY_POOL: Record<string, { count: number; biomes?: Biome[] }> = { house: { count: 5, biomes: ['desert'] }, apartment: { count: 3 }, shop: { count: 3 } };
-const MAX_CELLS = 64;
+const MAX_CELLS = 96;
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
   ...Object.entries(CITY_POOL).flatMap(([t, p]) => (p.count === 1 ? [t] : Array.from({ length: p.count }, (_, i) => `${t}_${i}`))),
@@ -28,21 +28,23 @@ export function buildingModels(): BuildingModels {
   return ready;
 }
 
-export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
+export interface Footprint { w: number; d: number; floors: number }
+export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
 
 async function build(): Promise<BuildingModels> {
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/buildings.glb`);
   gltf.scene.updateMatrixWorld(true);
-  const geos = new Map<string, THREE.BufferGeometry>();
+  const geos = new Map<string, THREE.BufferGeometry>(), feet = new Map<string, Footprint>();
   for (const node of gltf.scene.children) {
     const parts: THREE.BufferGeometry[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    geos.set(node.name, teamTop(mergeGeometries(parts)!, 0.3));
+    geos.set(node.name, teamTop(mergeGeometries(parts)!, 0.3)); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
   return {
     names: [...geos.keys()],
     geo: (name) => geos.get(name)!,
+    foot: (name) => feet.get(name)!,
     pick(type, faction, biome, id) {
       const f = FACTION_MODEL[type];
       if (f) { const n = (faction && f[faction]) ?? f.any; return n && has(n) ? n : null; }
@@ -103,11 +105,11 @@ function depthMaterial(state: THREE.DataTexture) {
   return m;
 }
 
-export interface BuildingInstance { cx: number; cz: number; baseY: number; yaw: number; alive: Uint8Array; dmg: Uint8Array; hpd: number; team: [number, number, number] | null }
+export interface BuildingInstance extends Footprint { cx: number; cz: number; baseY: number; yaw: number; alive: Uint8Array; dmg: Uint8Array; hpd: number; team: [number, number, number] | null }
 
 class Layer {
   mesh: THREE.InstancedMesh; state: Uint8Array; tex: THREE.DataTexture; team: THREE.InstancedBufferAttribute; n = 0;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, cap: number) {
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, cap: number, readonly foot: Footprint) {
     this.state = new Uint8Array(MAX_CELLS * cap * 4);
     this.tex = new THREE.DataTexture(this.state, MAX_CELLS, cap, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter;
@@ -118,19 +120,26 @@ class Layer {
 }
 
 export class BuildingLayers {
-  private layers = new Map<string, Layer>(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
+  private layers = new Map<string, Layer>(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private turn = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
+  private at = new THREE.Vector3(); private size = new THREE.Vector3();
   constructor(scene: THREE.Scene, models: BuildingModels) {
-    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64));
+    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64, models.foot(name)));
   }
   begin() { for (const l of this.layers.values()) l.n = 0; }
+  // lots come in any size (2x3 house, six-floor apartment, rotated barracks): stretch the model onto the lot and give each model cell the state of the sim cell under it
   add(name: string, b: BuildingInstance): boolean {
     const l = this.layers.get(name);
     if (!l || l.n >= l.mesh.instanceMatrix.count) return false;
+    const m = l.foot, turned = Math.abs(b.w - m.d) + Math.abs(b.d - m.w) < Math.abs(b.w - m.w) + Math.abs(b.d - m.d);
     const i = l.n++, row = i * MAX_CELLS * 4;
-    this.q.setFromAxisAngle(this.up, -b.yaw); this.m.compose(new THREE.Vector3(b.cx, b.baseY, b.cz), this.q, new THREE.Vector3(1, 1, 1)); l.mesh.setMatrixAt(i, this.m);
-    for (let c = 0; c < MAX_CELLS; c++) {
-      const on = c < b.alive.length && b.alive[c] === 1;
-      l.state[row + c * 4] = on ? 255 : 0; l.state[row + c * 4 + 1] = on ? Math.round(255 * Math.max(b.dmg[c] / 255, b.hpd)) : 0;
+    this.q.setFromAxisAngle(this.up, -b.yaw).multiply(this.turn.setFromAxisAngle(this.up, turned ? -Math.PI / 2 : 0));
+    this.m.compose(this.at.set(b.cx, b.baseY, b.cz), this.q, this.size.set((turned ? b.d : b.w) / m.w, b.floors / m.floors, (turned ? b.w : b.d) / m.d)); l.mesh.setMatrixAt(i, this.m);
+    l.state.fill(0, row, row + MAX_CELLS * 4);
+    for (let mj = 0; mj < m.d; mj++) for (let mi = 0; mi < m.w; mi++) for (let mk = 0; mk < m.floors; mk++) {
+      const u = (mi + 0.5) / m.w, v = (mj + 0.5) / m.d;
+      const si = Math.floor((turned ? 1 - v : u) * b.w), sj = Math.floor((turned ? u : v) * b.d), sk = Math.floor(((mk + 0.5) / m.floors) * b.floors);
+      const s = (sj * b.w + si) * b.floors + sk, c = row + ((mj * m.w + mi) * m.floors + mk) * 4;
+      if (b.alive[s] === 1) { l.state[c] = 255; l.state[c + 1] = Math.round(255 * Math.max(b.dmg[s] / 255, b.hpd)); }
     }
     const t = b.team ?? [0, 0, 0]; l.team.setXYZ(i, t[0], t[1], t[2]);
     return true;

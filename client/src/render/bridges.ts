@@ -10,7 +10,6 @@ const railMat = new THREE.MeshStandardMaterial({ color: 0x6d6a63, roughness: 0.8
 interface Piece { o: THREE.Object3D; k: number; v: THREE.Vector3; spin: THREE.Vector3; delay: number }
 interface View { br: Bridge; root: THREE.Group; pieces: Piece[]; down: boolean; t: number }
 
-// A real model on top of the sim's terrain causeway; when the sim blows the span the gap pieces tumble into the river.
 export class BridgeView {
   private views: View[] = [];
   constructor(private scene: THREE.Scene, private client: SimClient) {

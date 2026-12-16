@@ -134,7 +134,7 @@ const causeway = (t: Terrain, a: P, b: P, span: number) => {
   to(t, L(a, b, 4), (x, z) => lo + (hi - lo) * smooth(span, half, Math.hypot(x - m[0], z - m[1])), 7); road(t, a, b, 2.6);
 };
 
-// Signature features for the generated maps; each respects the map's mirror symmetry so no slot gains from it.
+// each respects the map's mirror symmetry so no slot gains from it
 export const LANDMARKS: Record<string, Pick<MapDef, 'landmark' | 'props'>> = {
   ridge: { landmark(t) {
     for (const [a, b] of [[24, 100], [284, 360]]) { add(t, L([a, 384 - a], [b, 384 - b]), 6.5, 16); }

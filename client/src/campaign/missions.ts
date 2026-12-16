@@ -239,7 +239,6 @@ const usa2: MissionDef = {
 };
 
 const POW_BASE = 6, POW_MAX = 10;
-// Freed prisoners take cover in the village houses around the pen instead of standing in the open.
 function shelter(r: Run, us: Unit[]) {
   const houses = r.w.buildings.filter((b) => !b.dead && b.capacity > 0 && Math.hypot(b.cx - PRISON[0], b.cz - PRISON[1]) < 60);
   for (const u of us) { const b = houses.filter((h) => h.garrison.length < h.capacity).sort((a, c) => Math.hypot(a.cx - u.x, a.cz - u.z) - Math.hypot(c.cx - u.x, c.cz - u.z))[0]; if (b) r.w.orderGarrison([u], b); }

@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Mesh names in vehicles.glb: tank_<faction>_hull, tank_<faction>_turret, heli_<faction>. Hull/heli userData carries turretY or tailX/tailY.
 export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: string): Record<string, number> }
 
-// team colour is never blended into the paint: it fills the up-facing faces in the top TEAM_BAND of each part (turret roof, deck, upper fuselage)
-const TEAM_BAND = 0.22, TEAM_UP = 0.8;
+const TEAM_BAND = 0.22, TEAM_UP = 0.8, STRIPE_SIDE = 0.35, STRIPE_FLAT = 0.75, STRIPE_FROM = 0.4, STRIPE_TO = 0.9, STRIPE_H = 0.18, STRIPE_MIN = 0.3, STRIPE_MAX = 0.45;
 const FACTIONS = ['aegis', 'dominion', 'militia'];
+const SEEN_FROM_ABOVE = ['bomber_aegis', 'bomber', 'drone', 'cargo'];
+const ROUNDED_TURRET = /_turret$|_gun$/;
 export const VEHICLE_MODELS = [
   ...FACTIONS.flatMap((f) => [`tank_${f}_hull`, `tank_${f}_turret`, `heli_${f}`]),
-  'scud_hull', 'scud_gun', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
+  'scud_hull', 'scud_gun', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
 ];
 
 let loading: Promise<Vehicles> | null = null, ready: Vehicles | null = null;
@@ -27,7 +27,8 @@ async function build(): Promise<Vehicles> {
   for (const node of gltf.scene.children) {
     const parts: THREE.BufferGeometry[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    geos.set(node.name, teamTop(shadeByHeight(mergeGeometries(parts)!)));
+    const g = shadeByHeight(mergeGeometries(parts)!);
+    geos.set(node.name, SEEN_FROM_ABOVE.includes(node.name) ? teamTop(g) : ROUNDED_TURRET.test(node.name) ? g : teamStripe(g, node.userData.turretY));
     metas.set(node.name, node.userData as Record<string, number>);
   }
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
@@ -39,9 +40,9 @@ async function build(): Promise<Vehicles> {
 function painted(mesh: THREE.Mesh) {
   const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).toNonIndexed(), n = g.attributes.position.count;
   g.deleteAttribute('uv'); g.computeVertexNormals();
-  const c = (mesh.material as THREE.MeshStandardMaterial).color;
+  const c = (mesh.material as THREE.MeshStandardMaterial).color, baked = g.attributes.color;
   const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  for (let i = 0; i < n; i++) col.set(baked ? [c.r * baked.getX(i), c.g * baked.getY(i), c.b * baked.getZ(i)] : [c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aMask', new THREE.BufferAttribute(new Float32Array(n), 1));
   g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n), 1));
@@ -56,13 +57,45 @@ function shadeByHeight(g: THREE.BufferGeometry) {
   return g;
 }
 
+const UNIT_SHADER_NEUTRAL_GREY = 0.2158;
+function markTeam(g: THREE.BufferGeometry, i: number) {
+  for (let k = 0; k < 3; k++) { g.attributes.aMask.setX(i + k, 1); g.attributes.color.setXYZ(i + k, UNIT_SHADER_NEUTRAL_GREY, UNIT_SHADER_NEUTRAL_GREY, UNIT_SHADER_NEUTRAL_GREY); }
+}
+
+// the shader colours only the aPiv.xy height band of these faces, so stripe edges stay straight across coarse faces
+const TEAM_STRIPE_PART = 19;
+export function teamStripe(g: THREE.BufferGeometry, hullDeckY = Infinity) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, H = Math.min(max.y, hullDeckY) - min.y, bins = 40, area = new Float32Array(bins);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), side: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    if (Math.abs(nrm.getZ(i)) < STRIPE_SIDE || Math.abs(nrm.getY(i)) > STRIPE_FLAT) continue;
+    const facesOutward = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) * nrm.getZ(i) > 0;
+    if (!facesOutward) continue;
+    side.push(i);
+    const h = ((p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 - min.y) / H;
+    if (h < STRIPE_FROM || h > STRIPE_TO) continue;
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    area[Math.min(bins - 1, Math.floor(h * bins))] += b.sub(a).cross(c.sub(a)).length();
+  }
+  const span = Math.max(1, Math.round((Math.min(STRIPE_MAX, Math.max(STRIPE_MIN, STRIPE_H * H)) / H) * bins));
+  let best = 0, at = 0;
+  for (let s = 0; s + span <= bins; s++) { let sum = 0; for (let k = s; k < s + span; k++) sum += area[k]; if (sum > best) { best = sum; at = s; } }
+  if (!best) return g;
+  const y0 = min.y + (at / bins) * H, y1 = min.y + ((at + span) / bins) * H;
+  for (const i of side) {
+    if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < y0 || Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > y1) continue;
+    for (let k = 0; k < 3; k++) { g.attributes.aPart.setX(i + k, TEAM_STRIPE_PART); g.attributes.aPiv.setXYZ(i + k, y0, y1, 0); }
+  }
+  return g;
+}
+
 export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND) {
   g.computeBoundingBox();
-  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, m = g.attributes.aMask, cut = max.y - band * (max.y - min.y);
+  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, cut = max.y - band * (max.y - min.y);
   for (let i = 0; i < p.count; i += 3) {
     const up = nrm.getY(i) > TEAM_UP && nrm.getY(i + 1) > TEAM_UP && nrm.getY(i + 2) > TEAM_UP, high = Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > cut;
-    // the unit shader scales team colour by vertex brightness; 0.2158 is its neutral grey, so the team colour shows unshaded
-    if (up && high) for (let k = 0; k < 3; k++) { m.setX(i + k, 1); g.attributes.color.setXYZ(i + k, 0.2158, 0.2158, 0.2158); }
+    if (up && high) markTeam(g, i);
   }
   return g;
 }

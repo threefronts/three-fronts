@@ -36,7 +36,6 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
         ${TERR_FETCH}
         uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; uniform int uBiome; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
         float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0; vec3 gLampC = vec3(0.0);
-        // wind ripples: crests run across the wind; returns (height, d height / d xz)
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
         // ~2.5px ink line where a blend mask crosses 0.5; thinner lines shimmer as the camera moves

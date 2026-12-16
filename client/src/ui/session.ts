@@ -24,7 +24,6 @@ export function attractSetup(): LobbyResult {
   };
 }
 
-// The game boots from a fresh page load: the lobby result is handed over in sessionStorage, which also discards the background battle.
 export function launch(r: LobbyResult) { sessionStorage.setItem(LAUNCH, JSON.stringify(r)); sessionStorage.setItem(LAST, JSON.stringify({ ...r, load: undefined })); void lowerCurtain().then(() => location.reload()); }
 export function takeLaunch(): LobbyResult | null { const s = sessionStorage.getItem(LAUNCH); sessionStorage.removeItem(LAUNCH); return s ? JSON.parse(s) : null; }
 export function playAgain() { const s = sessionStorage.getItem(LAST); if (s) launch(JSON.parse(s)); else backToMenu(); }

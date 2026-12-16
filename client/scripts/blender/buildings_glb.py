@@ -20,7 +20,7 @@ MODELS = {
     'shop_0': ('SHOP1', 'shop', False), 'shop_1': ('SHOP5', 'shop', False), 'shop_2': ('SHOP6', 'shop', False),
 }
 # w, d, floors, floor height: mirrors BAL.buildings / floorH in src/sim/config.ts
-FOOT = {'hq': (4, 4, 3, 2.2), 'barracks': (4, 3, 2, 2.2), 'factory': (5, 4, 2, 2.2), 'radar': (3, 3, 2, 2.2), 'bunker': (3, 3, 1, 1.7), 'helipad': (4, 4, 1, 2.2),
+FOOT = {'hq': (5, 5, 3, 2.2), 'barracks': (5, 4, 2, 2.2), 'factory': (5, 4, 2, 2.2), 'radar': (3, 3, 2, 2.2), 'bunker': (3, 3, 1, 1.7), 'helipad': (4, 4, 1, 2.2),
         'flak': (2, 2, 2, 1.15), 'house': (3, 2, 2, 2.2), 'apartment': (4, 3, 4, 2.2), 'shop': (4, 2, 1, 2.2)}
 # VSCALE stretches height only: sim cells are 2 m wide but infantry are ~1.4 m tall, so true-proportioned buildings read as sheds
 CELL, COLOURS, FILL, VSCALE = 2.0, 6, 0.96, 1.3

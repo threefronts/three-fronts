@@ -43,7 +43,6 @@ export async function saveGame(id = 'quick', label = id === 'quick' ? 'Quicksave
   } catch (e) { note(`Save failed: ${(e as Error).message}`); }
 }
 
-// Loading always goes through a page reload, so the renderer starts clean exactly like a new game.
 export async function loadGame(src?: string | Blob) {
   const id = src instanceof Blob ? await importSave(src) : src ?? (await listSlots())[0]?.id;
   const s = id ? await getSlot(id) : undefined;

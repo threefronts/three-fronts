@@ -267,6 +267,7 @@ export class Stage {
     cam.lookAt(tx, groundY, tz); cam.updateMatrixWorld();
     cam.getWorldDirection(this.viewDir); this.viewDir.negate();
     const half = Math.max(vh * asp, vh) * 0.62 + 10, sh = this.sun.shadow.camera;
+    if (sh.right !== half) this.invalidateShadows();
     sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.near = 10; sh.far = 700; sh.updateProjectionMatrix();
     const q = (2 * half) / this.sun.shadow.mapSize.x;
     const gx = Math.round(this.target.x / q) * q, gz = Math.round(this.target.z / q) * q;

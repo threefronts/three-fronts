@@ -7,7 +7,7 @@ export type Status = 'active' | 'done' | 'failed';
 export type Camp = Record<string, number>;
 export type P = [number, number];
 export interface Goal { id: string; text: string; bonus?: boolean; hidden?: boolean }
-// One camera move of a cutscene. at/to are map points; yaw in degrees; pitch defaults to a low cinematic angle.
+// yaw in degrees
 export interface Shot { at: P; to?: P; zoom: number; zoomTo?: number; yaw?: number; yawTo?: number; pitch?: number; dur: number; caption?: string; who?: string; line?: string; shake?: number }
 export interface Allow { units: string[]; buildings: string[]; powers: PowerKind[]; upgrades: string[] }
 export interface Side { name: string; faction: string; sub: string; team: number; slot: number }

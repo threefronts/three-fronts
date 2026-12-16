@@ -12,7 +12,9 @@ import { spawnUnit } from './units';
 
 const NEEDS_SIGHT: PowerKind[] = ['paradrop', 'ambush', 'airlift'];
 const LIFT_CARGO: UnitKind[] = ['squad', 'squad', 'rpg', 'rpg'], LIFT_ARRIVE = 8, LIFT_GONE = 14;
-// A mission's allow-list grants its powers outright: no General pick or building needed.
+const SECONDS_PER_DROP_TIER = 300, MAX_DROP_TIER = 3;
+const dropTier = (w: World) => Math.min(MAX_DROP_TIER, Math.floor(w.time / SECONDS_PER_DROP_TIER));
+const withTierExtras = (w: World, kinds: UnitKind[]) => [...kinds, ...kinds.slice(0, dropTier(w))];
 export const granted = (w: World, pid: number, kind: PowerKind) => !!w.allowed && w.allowed.pid === pid && !!w.allowed.powers?.includes(kind);
 
 export function canPower(w: World, pid: number, kind: PowerKind) {
@@ -95,7 +97,8 @@ function run(w: World, pid: number, kind: 'carpet' | 'strafe', x: number, z: num
 }
 
 function drop(w: World, pid: number, x: number, z: number, kinds: UnitKind[], delay: number) {
-  kinds.forEach((kind, i) => { const a = (i / kinds.length) * 6.283; w.schedule(delay, { k: 'drop', kind, pid, x: x + Math.cos(a) * 3, z: z + Math.sin(a) * 3 }); });
+  const all = withTierExtras(w, kinds), rank = dropTier(w);
+  all.forEach((kind, i) => { const a = (i / all.length) * 6.283; w.schedule(delay, { k: 'drop', kind, pid, x: x + Math.cos(a) * 3, z: z + Math.sin(a) * 3, rank }); });
 }
 
 function conscript(w: World, p: Player, pid: number) {
@@ -113,7 +116,7 @@ function fieldPromotion(w: World, pid: number, x: number, z: number) {
 
 function airlift(w: World, pid: number, x: number, z: number) {
   const p = w.players[pid], v = spawnUnit(w, 'chinook', pid, p.baseX, p.baseZ); v.locked = true;
-  for (const k of LIFT_CARGO) board(w, spawnUnit(w, k, pid, p.baseX, p.baseZ), v);
+  for (const k of withTierExtras(w, LIFT_CARGO)) { const u = spawnUnit(w, k, pid, p.baseX, p.baseZ); for (let r = dropTier(w); r > 0; r--) promote(w, u); board(w, u, v); }
   orderMove(w, [v], x, z); w.lifts.push({ v, x, z, hx: p.baseX, hz: p.baseZ, phase: 0 });
   w.emit({ t: 'airlift', x, z, owner: pid });
 }

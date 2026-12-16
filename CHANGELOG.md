@@ -10,6 +10,14 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - Player colour now sits on one clear spot per unit or building (turret roof, vest, roof) instead of tinting the whole model.
 - Infantry are smaller next to buildings.
 - Plainer, clearer wording across the campaign, menus and unit descriptions.
+- All vehicle models rebuilt with about twice the detail and their original paint jobs (windows, panels, grime) instead of flat colours; new Humvee, MEC technical, cargo truck and bulldozer models; the Chinook no longer shows frozen rotor blades.
+- Player colour on vehicles is now a stripe along the sides instead of a patch on top.
+- HQs and barracks are bigger.
+- Every base supply depot on a map is always there, even in slots nobody plays.
+- Paradrop, Conscription, Rebel Ambush and Chinook Airlift grow with the match: every 5 minutes they bring one more unit and one more veterancy rank.
+- Balance: China starts slower (no base infantry discount, People's Horde only speeds up infantry, slower construction, frailer riflemen) and grows stronger late through Morale; MEC workers haul more supply per trip.
+- City and desert buildings no longer show up as broken slices on odd-sized lots, and rotated production buildings crumble in the right places.
+- Shadows no longer vanish when zooming in.
 
 ## v0.8.2 - 2026-12-16
 - Settings now show the game version, the changelog, a check-for-updates button, an auto-update toggle and a link to send feedback on GitHub.

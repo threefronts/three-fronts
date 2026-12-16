@@ -6,7 +6,6 @@ const D2R = Math.PI / 180, PLAY = { zoom: 70, yaw: Math.PI / 4, pitch: 0.66 }, D
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
-// Holds the camera while a cutscene runs: applied inside Stage.updateCamera so player panning cannot fight it.
 const cam = { on: false, x: 0, z: 0, zoom: 70, yaw: 0, pitch: 0.66 };
 const hooked = new WeakSet<Stage>();
 function hook(st: Stage) {
