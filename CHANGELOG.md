@@ -3,6 +3,7 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+- Balance: artillery range reduced. Howitzers (Paladin, Rocket Artillery, Scud) 95 → 80, stationary artillery emplacements 110 → 90, so they can no longer shell a neighbouring HQ from home on small maps.
 - Force fire (Ctrl+right-click) now works like in Generals: it follows and damages the unit you click, including your own units and buildings, and the cursor shows "Force fire" while Ctrl is held.
 - MEC's Scud launcher now fires a real missile: the erector swings toward the target, the missile flies with a rocket trail, and the launcher stands empty until it reloads.
 
