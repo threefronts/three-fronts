@@ -3,6 +3,8 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+
+## v0.8.2 - 2026-12-16
 - Settings now show the game version, the changelog, a check-for-updates button, an auto-update toggle and a link to send feedback on GitHub.
 - Skirmish matches end on an after-action report: army value, cash and kills over time, a map of where units fell, and a timeline of key moments. Play again restarts the same setup.
 - The skirmish lobby remembers your last map, players, factions and teams.
