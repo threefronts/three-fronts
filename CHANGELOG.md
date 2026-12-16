@@ -3,6 +3,8 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+
+## v0.9.1 - 2026-12-16
 - Fixed the battlefield turning completely white on High and Ultra graphics in some browsers on Windows and Linux (Firefox, Vivaldi).
 - Balance: artillery range reduced. Howitzers (Paladin, Rocket Artillery, Scud) 95 → 80, stationary artillery emplacements 110 → 90, so they can no longer shell a neighbouring HQ from home on small maps.
 - Force fire (Ctrl+right-click) now works like in Generals: it follows and damages the unit you click, including your own units and buildings, and the cursor shows "Force fire" while Ctrl is held.
