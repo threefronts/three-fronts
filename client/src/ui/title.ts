@@ -6,7 +6,7 @@ import { gfxPanel } from './gfx';
 import { keysHtml } from './keys';
 import { careerHtml } from './career';
 import { musicVolume, setMusicVolume } from '../render/music';
-import { VERSION } from './updates';
+import { updatesPanel, VERSION } from './updates';
 
 export function showTitle(): Promise<'play' | 'campaign'> {
   const el = document.getElementById('screen')!;
@@ -28,7 +28,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
           <button class="ghost" data-a="load"><span>LOAD GAME</span><small>Saved operations</small></button>
           <button class="ghost" data-a="career"><span>CAREER</span><small>Medals &amp; record</small></button>
           <button class="ghost" data-a="controls"><span>FIELD MANUAL</span><small>Hotkeys &amp; orders</small></button>
-          <button class="ghost" data-a="settings"><span>SETTINGS</span><small>Audio &amp; graphics</small></button>
+          <button class="ghost" data-a="settings"><span>SETTINGS</span><small>Audio, graphics &amp; updates</small></button>
           <button class="ghost" data-a="credits"><span>CREDITS</span><small>Music, sound &amp; art</small></button>
         </nav>
       </div>
@@ -76,7 +76,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       body.querySelector('#tv')!.replaceChildren(slider(+(localStorage.getItem('bf.vol') ?? 0.7), (v) => localStorage.setItem('bf.vol', String(v))));
       body.querySelector('#tm')!.replaceChildren(slider(musicVolume(), setMusicVolume));
       const tq = body.querySelector('#tq')!, drawQ = () => tq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), storedQuality() ?? 'high', (v) => { saveQuality(v as Quality); drawQ(); }));
-      drawQ(); body.querySelector('.opts')!.append(fullscreenButton()); body.append(gfxPanel(() => {}));
+      drawQ(); body.querySelector('.opts')!.append(fullscreenButton()); body.append(gfxPanel(() => {}), updatesPanel());
     }));
   });
 }

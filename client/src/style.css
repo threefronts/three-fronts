@@ -426,4 +426,8 @@ body.campaign #goals { display:none !important; }
 .update-note ul { margin:0; padding-left:18px; color:var(--mute); }
 .update-note .un-act { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; }
 .update-note button { padding:5px 12px; background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--ink); cursor:pointer; }
+.tupd { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+.tupd-row { display:flex; gap:10px; align-items:center; justify-content:space-between; } .tupd-row .ghost, .tupd > .ghost { margin-top:0; }
+.tupd-st { color:var(--mute); font-size:11px; } .tupd > a.ghost { display:block; box-sizing:border-box; text-align:center; text-decoration:none; }
+.tupd .adv { margin-top:0; } .tupd-log { padding:0 12px 12px; max-height:40vh; overflow:auto; font-size:11.5px; user-select:text; } .tupd-log ul { margin:0; padding-left:18px; color:var(--mute); }
 .update-note button[data-a=reload] { background:var(--cta); color:var(--ink-cta); border-color:#05070a; font-weight:700; }
