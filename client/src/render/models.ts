@@ -27,7 +27,7 @@ export function E(r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz
 }
 
 
-export { tankHull, tankTurret, howitzerHull, howitzerGun, heliBody, heliRotor, soldier, builderModel, truckModel, jeepModel, aaHull, aaTurret } from './unitModels';
+export { howitzerHull, howitzerGun, heliRotor, builderModel, truckModel, jeepModel, aaHull, aaTurret } from './unitModels';
 
 export function bomber() {
   return finish([

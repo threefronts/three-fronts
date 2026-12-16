@@ -4,6 +4,8 @@ import { Fx } from './render/fx';
 import { Sfx } from './render/audio';
 import { Stage } from './render/stage';
 import { WorldView } from './render/worldView';
+import { loadInfantry } from './render/infantry';
+import { loadVehicles } from './render/vehicles';
 import { DEFENSES, type Balance } from './sim/config';
 import { factionOf, idleBuild, type Ctx } from './ui/ctx';
 import { Hud, buildBlock } from './ui/hud';
@@ -137,7 +139,7 @@ function runFrameLoop(ctx: Ctx, controls: Controls, hud: Hud, overlay: Overlay, 
 async function boot() {
   void announceUpdates();
   const menu = await chooseMatch(); if (!menu) return;
-  const load = showLoading(menu);
+  const load = showLoading(menu), models = Promise.all([loadInfantry(), loadVehicles()]);
   if (await installPendingUpdate((s) => load.set(0.02, s))) { launch(menu); return; }
   await load.set(0.08, 'Generating terrain and cities…');
   const sim = await startSim(menu, load); if (!sim) return;
@@ -145,7 +147,7 @@ async function boot() {
 
   const canvas = document.getElementById('gl') as HTMLCanvasElement, ovc = document.getElementById('ov') as HTMLCanvasElement;
   const stage = new Stage(canvas, gfx); stage.renderer.info.autoReset = false; stage.setQuality(menu.quality);
-  await load.set(0.6, 'Building the battlefield…');
+  await load.set(0.6, 'Building the battlefield…'); await models;
   const ctx = createCtx(client, cfg, stage, !!menu.spectate, (open) => hud.setMenu(open));
   stage.cycle = ctx.cfg.cycle;
   document.body.dataset.fac = client.setup[0]?.faction ?? '';

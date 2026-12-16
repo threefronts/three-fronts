@@ -48,3 +48,32 @@ All samples are CC0 1.0 (public domain dedication), except rifle_1/rifle_2 (see 
 
 Unit acknowledgements (soldiers, armor, gunships, bulldozers/engineers including construction & repair, supply trucks, heroes) and command-net announcer callouts in `public/voice/*.mp3` are synthesized from `src/audio/voiceLines.ts` (`GAME_LINES`) via `scripts/generate-voices.py` using Microsoft Edge Neural TTS (`edge-tts`) with `ffmpeg` tactical VHF radio EQ, soft mic compression, unit/tool ambience, combat gunfire beds on under-fire lines, and silence trimming (24 kHz mono MP3, 48 kbps). Regenerate with `npm run voices`.
 
+
+## 3D models
+
+`models/infantry.glb` is built by `scripts/blender/infantry_glb.py` from CC0 1.0 sources:
+
+| Part | Source | Author | Page |
+|---|---|---|---|
+| Skeleton, body (head, hands, feet) and base animations | Universal Animation Library (Standard) | Quaternius | https://quaternius.itch.io/universal-animation-library |
+| Shirt and trousers | clothing and character kit_1.0 | Britdawgmasterfunk | https://blendswap.com/blend/28676 |
+| Helmet and plate carrier | military_character_kit_1.1 | Britdawgmasterfunk | https://blendswap.com/blend/27959 |
+| AK-47 | AK-47 (Meshy community, CC0) | 7ifquq9nnd | https://www.meshy.ai/posts/019d7963-2eb9-7960-b279-af7c1e9422b4 |
+| M4A1 | M4A1 (Meshy community, CC0) | Meshy community | https://www.meshy.ai/posts/019b2c5d-223e-73f0-b2ea-6f83c1129a83 |
+| RPG | Rifle Rocket Launcher (Meshy community, CC0) | Meshy community | https://www.meshy.ai/posts/019ef677-a26e-7142-b10b-15db2c732416 |
+| Bullpup rifle | Tactical Bullpup Rifle X (Meshy community, CC0) | Meshy community | https://www.meshy.ai/posts/019c2c4c-20b3-7fbc-b858-b47016bd2ac7 |
+| Javelin | MW2_Javelin (Meshy community, CC0) | Meshy community | https://www.meshy.ai/posts/019b9ca9-0f8a-7592-a5bc-50009c7f2c2c |
+
+The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to about 440 triangles with flat colours); rifle handling clips were derived from the library's idle, jog, crouch and death clips. The sniper rifle is modelled in the script.
+
+`models/vehicles.glb` is built by `scripts/blender/vehicles_glb.py` from Meshy community models (CC0 1.0), voxel-remeshed, decimated, split into hull/turret (or rotor-less airframes) and reduced to flat colours:
+
+| Unit | Model | Page |
+|---|---|---|
+| USA tank | Tank (M1A2 Abrams) | https://www.meshy.ai/posts/tank-01a240a4-f2dc-71ee-a7f9-fefc39de3aef |
+| China tank | Shadow Vanguard | https://www.meshy.ai/posts/matte-gray-battle-tank-01a1fb3b-4b9a-77b6-9e89-04784d69f113 |
+| MEC tank | T90 | https://www.meshy.ai/posts/t90-01a26e71-21ad-7044-9f41-5a064cf14319 |
+| USA attack helicopter | Steel Viper | https://www.meshy.ai/posts/re6-attack-helicopter-01a1d422-9cdb-7583-a48e-4f018f712628 |
+| China attack helicopter | Combat Helicopter Model Reference | https://www.meshy.ai/posts/heli-01a27037-6c1f-701e-b4b1-77f58083f1d5 |
+| MEC attack helicopter | Desert Camouflage Attack Helicopter | https://www.meshy.ai/posts/tan-desert-camouflage-attack-helicopter-01a2233c-feef-7212-a8f1-29a6702d3d64 |
+| MEC Scud launcher | Desert Sentinel | https://www.meshy.ai/posts/01a1efda-a2cc-7789-b3c2-1ef5715aa0ba |

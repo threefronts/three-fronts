@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { SimClient } from '../client/client';
 import { Stage } from '../render/stage';
 import { WorldView } from '../render/worldView';
+import { loadInfantry } from '../render/infantry';
+import { loadVehicles } from '../render/vehicles';
 import { Fx } from '../render/fx';
 import { loadBalance } from '../debug/panel';
 import { attractSetup, layout } from './session';
@@ -32,12 +34,12 @@ export function startAttract(canvas: HTMLCanvasElement, prog: Progress = () => {
   const round = async (report: Progress = () => {}, held = false) => {
     busy = true; const menu = attractSetup(), l = layout(menu);
     report(0.05, 'Generating terrain and cities…');
-    cl = new SimClient(); const first = new Promise<void>((r) => (cl.onSnap = r));
+    const models = Promise.all([loadInfantry(), loadVehicles()]); cl = new SimClient(); const first = new Promise<void>((r) => (cl.onSnap = r));
     cl.send({ c: 'init', specs: l.specs, cfg: loadBalance(), ai: l.ai, map: menu.map });
     if (held) cl.send({ c: 'pause', v: true });
     await cl.ready; report(0.35, 'Deploying forces…'); await first; cl.onSnap = null;
     endAt = 0;
-    report(0.6, 'Building the battlefield…');
+    report(0.6, 'Building the battlefield…'); await models;
     view = new WorldView(stage, cl); fx = new Fx(stage, cl); director = new Director(stage);
     report(0.85, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera);
     busy = false; gl.classList.remove('fade');
