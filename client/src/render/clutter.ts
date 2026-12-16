@@ -30,13 +30,19 @@ function clutterMaterial() {
   return withFog(m);
 }
 
+// Lit material needs a normal attribute: a missing one reads as zero, and normalize(0) is NaN on D3D/Vulkan (issue #1). Up-facing shades the cards like the ground.
+function cardGeo(p: number[], col: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); return g;
+}
+
 function tuftGeo(): THREE.BufferGeometry {
   const p: number[] = [], col: number[] = [];
   for (const a of [0.3, 2.0]) {
     const ca = Math.cos(a), sa = Math.sin(a), wx = -sa * 0.25, wz = ca * 0.25;
     p.push(-wx, 0, -wz, wx, 0, wz, ca * 0.3, 1.2, sa * 0.3); col.push(0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 1.4, 1.4, 1.4);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+  return cardGeo(p, col);
 }
 
 function flowerGeo(): THREE.BufferGeometry {
@@ -45,7 +51,7 @@ function flowerGeo(): THREE.BufferGeometry {
     const a = k * 1.2566, b = a + 0.63;
     p.push(0, y, 0, Math.cos(a) * 0.5, y, Math.sin(a) * 0.5, Math.cos(b) * 0.5, y, Math.sin(b) * 0.5); col.push(1, 1, 1, 1, 1, 1, 1, 1, 1);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+  return cardGeo(p, col);
 }
 
 interface Inst { x: number; y: number; z: number; s: number; yaw: number; c: number }
