@@ -9,9 +9,9 @@ import type { Report } from './report';
 export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market', 'uplink', 'recoverybay', 'farm', 'speaker', 'cache'] as const;
-export const U_STRIDE = 18, W_STRIDE = 10, P_STRIDE = 7, BI_STRIDE = 13, PT_STRIDE = 7;
+export const U_STRIDE = 18, W_STRIDE = 10, P_STRIDE = 8, BI_STRIDE = 13, PT_STRIDE = 7;
 export const U_FLAGS_SLOT = 16, U_AUX_SLOT = 17;
-export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024, locked: 2048 } as const;
+export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024, locked: 2048, reload: 4096 } as const;
 
 export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: Camp }

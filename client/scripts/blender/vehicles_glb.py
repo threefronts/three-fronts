@@ -1,7 +1,8 @@
 # Builds public/models/vehicles.glb from Meshy community models (CC0).
 # blender -b --factory-startup --python scripts/blender/vehicles_glb.py -- <meshy vehicle dir> <out.glb> [preview dir]
+# Models whose source is missing from the dir are kept as they are in an existing <out.glb>.
 # Game frame (Blender side): forward +X, up +Z, ground at z = 0; glTF export turns +Z into +Y.
-import bpy, sys, os, glob, math
+import bpy, sys, os, glob, math, re
 import numpy as np
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
@@ -19,8 +20,9 @@ HELIS = {
     'dominion': dict(file='*Combat_Helicopter*', length=7.6, cut=0.3),
     'militia': dict(file='*Desert_Camouflage_Attack*', length=7.2, cut=0.14),
 }
-# Scud TEL: the erected missile + erector becomes the "gun", hinged at the rear of the bed and laid flat along the truck
-SCUD = dict(file='*Desert_Sentinel*', length=6.6, gun_from=0.78, bed=0.13)
+# Scud TEL: the erector becomes the "gun", hinged at the rear of the bed and laid flat along the truck; the missile (a cylinder of
+# missile_r * length around the nose axis, from missile_from * height up) is its own part in the same frame
+SCUD = dict(file='*Desert_Sentinel*', length=6.6, gun_from=0.78, bed=0.13, missile_r=0.052, missile_from=0.06)
 # whole-body models: (file, fit 'length' along X or 'span' along Y, metres, triangles, ground (wheels at 0) or centred (aircraft))
 RIGID = {
     'apc': ('*Mrap_Armored*', 'length', 4.7, 7000, True), 'jeep_aegis': ('*humvee_beige*', 'length', 3.8, 7000, True), 'jeep_militia': ('*rusty_Toyota*', 'length', 3.8, 6000, True),
@@ -30,7 +32,7 @@ RIGID = {
 # the busy bulldozer reads cleaner coarse, the thin rusted pickup panels shred fine
 VOXELS_PER_LENGTH = {'jeep_aegis': 300, 'jeep_militia': 200, 'truck': 300, 'dozer': 160}
 YAW = {'jeep_militia': 90}
-HULL_TRIS, TURRET_TRIS, HELI_TRIS = 7000, 3000, 7000
+HULL_TRIS, TURRET_TRIS, HELI_TRIS, MISSILE_TRIS = 7000, 3000, 7000, 1500
 LOD_SHARE = 0.25
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -41,6 +43,9 @@ def material(name, rgb):
     m = bpy.data.materials.new(name); m.diffuse_color = (*rgb, 1); m.use_nodes = True
     m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*rgb, 1)
     return m
+
+
+def has(pattern): return bool(glob.glob(os.path.join(SRC, pattern + '.glb')))
 
 
 def load(pattern):
@@ -129,6 +134,7 @@ def split(o, select):
 
 out = []
 for fac, t in TANKS.items():
+    if not has(t['file']): continue
     o = load(t['file']); sample = texture_sampler(o)
     v = verts(o); remesh(o, (v[:, 0].max() - v[:, 0].min()) / 260)
     v = verts(o); W = v[:, 1].max() - v[:, 1].min(); H = v[:, 2].max() - v[:, 2].min(); z0 = v[:, 2].min()
@@ -153,6 +159,7 @@ for fac, t in TANKS.items():
     print('TANK', fac, 'hull', len(hull.data.polygons), 'turret', len(turret.data.polygons), 'turretY', hull['turretY'])
 
 for fac, h in HELIS.items():
+    if not has(h['file']): continue
     o = load(h['file']); sample = texture_sampler(o)
     v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
     top = v[:, 2].max()
@@ -172,23 +179,31 @@ for fac, h in HELIS.items():
     out.append(o)
     print('HELI', fac, len(o.data.polygons), 'tail', o['tailX'], o['tailY'], 'bbox', pv.min(0).round(2), pv.max(0).round(2))
 
-o = load(SCUD['file']); sample = texture_sampler(o)
-v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
-x0, z0, H = v[:, 0].min(), v[:, 2].min(), v[:, 2].max() - v[:, 2].min()
-cut_x, bed_z = x0 + SCUD['gun_from'] * L, z0 + SCUD['bed'] * H
-gun = split(o, lambda c: c[0] > cut_x and c[2] > bed_z)
-hinge = np.array([verts(gun)[:, 0].mean(), (v[:, 1].max() + v[:, 1].min()) / 2, bed_z])
-for part, tris, name in ((o, HULL_TRIS, 'scud_hull'), (gun, TURRET_TRIS, 'scud_gun')):
-    simplify(part, tris); drop_specks(part); bake(part, sample, name); part.name = name
-gv = verts(gun) - hinge; gv = np.stack([-gv[:, 2], gv[:, 1], gv[:, 0]], 1)  # lay the missile down, nose toward the cab (-X)
-s = SCUD['length'] / L; ctr = np.array([(v[:, 0].max() + v[:, 0].min()) / 2, hinge[1], z0])
-hv = verts(o) - ctr
-set_verts(o, np.stack([-hv[:, 0], -hv[:, 1], hv[:, 2]], 1) * s); set_verts(gun, np.stack([-gv[:, 0], -gv[:, 1], gv[:, 2]], 1) * s)
-o['gunX'] = round(float(-(hinge[0] - ctr[0]) * s), 3); o['gunY'] = round(float((bed_z - z0) * s), 3)
-out += [o, gun]
-print('SCUD', len(o.data.polygons), len(gun.data.polygons), 'gun', o['gunX'], o['gunY'])
+if has(SCUD['file']):
+    o = load(SCUD['file']); sample = texture_sampler(o)
+    v = verts(o); L = v[:, 0].max() - v[:, 0].min(); x0, z0, H = v[:, 0].min(), v[:, 2].min(), v[:, 2].max() - v[:, 2].min()
+    # cut before the remesh, which would fuse the missile to its erector; the missile's open shell would not survive a remesh of its own
+    axis = v[v[:, 2] > z0 + 0.85 * H][:, :2].mean(0)
+    missile = split(o, lambda c: c[2] > z0 + SCUD['missile_from'] * H and np.hypot(*(c[:2] - axis)) < SCUD['missile_r'] * L)
+    remesh(o, L / 300)
+    cut_x, bed_z = x0 + SCUD['gun_from'] * L, z0 + SCUD['bed'] * H
+    gun = split(o, lambda c: c[0] > cut_x and c[2] > bed_z)
+    hinge = np.array([axis[0], (v[:, 1].max() + v[:, 1].min()) / 2, bed_z])
+    for part, tris, name in ((o, HULL_TRIS, 'scud_hull'), (gun, TURRET_TRIS, 'scud_gun'), (missile, MISSILE_TRIS, 'scud_missile')):
+        simplify(part, tris)
+        if part is not missile: drop_specks(part)
+        bake(part, sample, name); part.name = name
+    s = SCUD['length'] / L; ctr = np.array([(v[:, 0].max() + v[:, 0].min()) / 2, hinge[1], z0])
+    hv = verts(o) - ctr; set_verts(o, np.stack([-hv[:, 0], -hv[:, 1], hv[:, 2]], 1) * s)
+    for part in (gun, missile):
+        gv = verts(part) - hinge; gv = np.stack([-gv[:, 2], gv[:, 1], gv[:, 0]], 1)  # lay it down, nose toward the cab (-X)
+        set_verts(part, np.stack([-gv[:, 0], -gv[:, 1], gv[:, 2]], 1) * s)
+    o['gunX'] = round(float(-(hinge[0] - ctr[0]) * s), 3); o['gunY'] = round(float((bed_z - z0) * s), 3)
+    out += [o, gun, missile]
+    print('SCUD', len(o.data.polygons), len(gun.data.polygons), len(missile.data.polygons), 'gun', o['gunX'], o['gunY'])
 
 for name, (src_id, axis, size, tris, ground) in RIGID.items():
+    if not has(src_id): continue
     o = load(f'{src_id}'); sample = texture_sampler(o)
     v = verts(o); L = (v.max(0) - v.min(0)).max()
     remesh(o, L / VOXELS_PER_LENGTH.get(name, 260))
@@ -205,31 +220,37 @@ for name, (src_id, axis, size, tris, ground) in RIGID.items():
     print('RIGID', name, len(o.data.polygons), (v.max(0) - v.min(0)).round(2), {k: o[k] for k in ('gunX', 'gunY') if k in o})
 
 # Chinook: both rotor sets removed; hubs aligned to CHINOOK_ROTORS (front (3.9, 1.88), rear (-4.0, 2.6)) in unitModels.ts
-o = load('*Chinook*'); sample = texture_sampler(o)
-v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
-top, H = v[:, 2].max(), v[:, 2].max() - v[:, 2].min(); x0, x1 = v[:, 0].min(), v[:, 0].max()
-def hub(lo, hi):
-    band = v[(v[:, 2] > top - 0.3 * H) & (v[:, 0] > lo) & (v[:, 0] < hi)]
-    hist, xe, ye = np.histogram2d(band[:, 0], band[:, 1], bins=30); i, j = np.unravel_index(hist.argmax(), hist.shape)
-    p = np.array([(xe[i] + xe[i + 1]) / 2, (ye[j] + ye[j + 1]) / 2]); near = v[np.hypot(*(v[:, :2] - p).T) < 0.03 * L]
-    return np.array([p[0], p[1], near[:, 2].max()])
-ha, hb = hub(x0, x0 + 0.45 * L), hub(x1 - 0.45 * L, x1)
-front, rear = (ha, hb) if ha[2] < hb[2] else (hb, ha)
-def is_blade(c):
-    hub = min((front, rear), key=lambda h: np.hypot(*(c[:2] - h[:2])))
-    return c[2] > hub[2] - 0.07 * H and np.hypot(*(c[:2] - hub[:2])) > 0.05 * L
-rotor = split(o, is_blade)
-bpy.data.objects.remove(rotor)
-simplify(o, 6000); drop_specks(o); bake(o, sample, 'chinook'); o.name = 'chinook'
-s = 7.9 / np.hypot(*(front[:2] - rear[:2])); fwd = (front[:2] - rear[:2]) / np.hypot(*(front[:2] - rear[:2]))
-v = verts(o) - front; x = v[:, 0] * fwd[0] + v[:, 1] * fwd[1]; y = -v[:, 0] * fwd[1] + v[:, 1] * fwd[0]
-set_verts(o, np.stack([x, y, v[:, 2]], 1) * s + [3.9, 0, 1.88])
-out.append(o); v = verts(o); print('CHINOOK', len(o.data.polygons), v.min(0).round(2), v.max(0).round(2))
+if has('*Chinook*'):
+    o = load('*Chinook*'); sample = texture_sampler(o)
+    v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
+    top, H = v[:, 2].max(), v[:, 2].max() - v[:, 2].min(); x0, x1 = v[:, 0].min(), v[:, 0].max()
+    def hub(lo, hi):
+        band = v[(v[:, 2] > top - 0.3 * H) & (v[:, 0] > lo) & (v[:, 0] < hi)]
+        hist, xe, ye = np.histogram2d(band[:, 0], band[:, 1], bins=30); i, j = np.unravel_index(hist.argmax(), hist.shape)
+        p = np.array([(xe[i] + xe[i + 1]) / 2, (ye[j] + ye[j + 1]) / 2]); near = v[np.hypot(*(v[:, :2] - p).T) < 0.03 * L]
+        return np.array([p[0], p[1], near[:, 2].max()])
+    ha, hb = hub(x0, x0 + 0.45 * L), hub(x1 - 0.45 * L, x1)
+    front, rear = (ha, hb) if ha[2] < hb[2] else (hb, ha)
+    def is_blade(c):
+        hub = min((front, rear), key=lambda h: np.hypot(*(c[:2] - h[:2])))
+        return c[2] > hub[2] - 0.07 * H and np.hypot(*(c[:2] - hub[:2])) > 0.05 * L
+    rotor = split(o, is_blade)
+    bpy.data.objects.remove(rotor)
+    simplify(o, 6000); drop_specks(o); bake(o, sample, 'chinook'); o.name = 'chinook'
+    s = 7.9 / np.hypot(*(front[:2] - rear[:2])); fwd = (front[:2] - rear[:2]) / np.hypot(*(front[:2] - rear[:2]))
+    v = verts(o) - front; x = v[:, 0] * fwd[0] + v[:, 1] * fwd[1]; y = -v[:, 0] * fwd[1] + v[:, 1] * fwd[0]
+    set_verts(o, np.stack([x, y, v[:, 2]], 1) * s + [3.9, 0, 1.88])
+    out.append(o); v = verts(o); print('CHINOOK', len(o.data.polygons), v.min(0).round(2), v.max(0).round(2))
 
+built = list(out)
+if os.path.exists(OUT):
+    # imported names that clash with a rebuilt model get a .001 suffix, so the base name tells the stale copies apart
+    before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=OUT)
+    out += [o for o in bpy.data.objects if o not in before and o.type == 'MESH' and re.sub(r'(_lod)?(\.\d+)?$', '', o.name) not in {b.name for b in built}]
 for o in list(bpy.data.objects):
     if o not in out: bpy.data.objects.remove(o)
 # the renderer swaps to these when zoomed out
-for o in list(out):
+for o in built:
     lod = o.copy(); lod.data = o.data.copy(); lod.name = f'{o.name}_lod'; scene.collection.objects.link(lod)
     simplify(lod, LOD_SHARE * len(lod.data.polygons)); out.append(lod)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_texcoords=False, export_yup=True, export_extras=True, export_apply=True, export_vertex_color="ACTIVE", export_normals=False)
@@ -240,7 +261,7 @@ if PREVIEW:
     scene.render.resolution_x = 520; scene.render.resolution_y = 360; scene.render.image_settings.media_type = 'IMAGE'; scene.render.image_settings.file_format = 'PNG'
     for o in out: o.hide_render = True
     groups = [[o for o in out if o.name.startswith(f'tank_{f}')] for f in TANKS] + [[o for o in out if o.name == f'heli_{f}'] for f in HELIS]
-    for g in groups:
+    for g in filter(None, groups):
         for o in g: o.hide_render = False
         turret = next((o for o in g if o.name.endswith('turret')), None)
         if turret: turret.location = (0, 0, g[0]['turretY'] + 0.6)

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SimClient, ViewUnit } from '../client/client';
-import { BTYPES, UF } from '../host/protocol';
+import { BTYPES, P_STRIDE, UF } from '../host/protocol';
 import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { SPOT, SPOTS, updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
-import { cloneBalance, floorH } from '../sim/config';
+import { cloneBalance, floorH, GRAV } from '../sim/config';
 import { daylight } from '../sim/daycycle';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import { BridgeView } from './bridges';
@@ -274,6 +274,8 @@ export class WorldView {
     mkU('howHull', M.howitzerHull(), 120, hullM); mkU('howGun', M.howitzerGun(), 120, topM);
     mkU('howHull_dominion', howitzerHullDominion(), 120, hullM); mkU('howGun_dominion', howitzerGunDominion(), 120, topM);
     mkU('howHull_militia', vehicles().geo('scud_hull'), 120, hullM); mkU('howGun_militia', vehicles().geo('scud_gun'), 120, topM); this.scud = vehicles().meta('scud_hull') as { gunX: number; gunY: number };
+    mkU('howMissile_militia', vh.geo('scud_missile'), 120, topM);
+    const fly = vh.geo('scud_missile'), mid = (fly.computeBoundingBox(), fly.boundingBox!).getCenter(new THREE.Vector3()); fly.translate(-mid.x, -mid.y, -mid.z); fly.userData = {}; mkU('scudFlight', fly, 40, topM);
     for (const f of ['aegis', 'dominion', 'militia'] as const) {
       mkInf(`soldier_${f}`, 'rifle', f, 900); mkInf(`rpg_${f}`, 'rpg', f, 450); mkInf(`sniper_${f}`, 'sniper', f, 200);
     }
@@ -563,7 +565,9 @@ export class WorldView {
           this.put(this.I[hk], i, u.x, u.y, u.z, yaw, pi, ro, col, k); this.anim(this.I[hk], i, st.d, st.mv, fac, st.dp);
           if (fk === 'militia') {
             const sc = this.scud, gx = sc.gunX * k, ch = Math.cos(u.heading), sh = Math.sin(u.heading);
-            this.put(this.I[gk], i, u.x + ch * gx, u.y + sc.gunY * k - gx * Math.sin(pi), u.z + sh * gx, yaw, pi + Math.min(1.45, st.el * 1.75) + rec * 0.04, ro, col, k);
+            const at = [u.x + ch * gx, u.y + sc.gunY * k - gx * Math.sin(pi), u.z + sh * gx, -u.turret, pi * Math.cos(u.turret - u.heading) + Math.min(1.45, st.el * 1.75) + rec * 0.04, ro * 0.5] as const;
+            this.put(this.I[gk], i, ...at, col, k);
+            if (!(u.flags & UF.reload)) { const mi = cnt.howMissile_militia++; this.put(this.I.howMissile_militia, mi, ...at, col, k); this.anim(this.I.howMissile_militia, mi, 0, 0, fac, 0); }
           } else this.put(this.I[gk], i, u.x, u.y + 1.75 * k, u.z, -u.turret, st.el + rec * 0.08, 0, col, k);
           this.anim(this.I[gk], i, 0, 0, fac, rec); cnt[gk]++;
           break;
@@ -726,6 +730,12 @@ export class WorldView {
     const gu = (this.ghost.bm.material as THREE.Material).userData.uGhost as { value: THREE.Vector4 };
     gu.value.set(this.ghostOk ? 0.25 : 1.0, this.ghostOk ? 1.0 : 0.22, this.ghostOk ? 0.35 : 0.18, 0.42 + 0.1 * Math.sin(now / 260));
     this.aura.count = au; if (au) { this.dirtyMatrices.add(this.aura); this.dirtyAttributes.add(this.aura.instanceColor!); } this.commit(this.aura, this.aura.instanceColor);
+    const pr = c.projs, tn = c.paused ? 0 : ((performance.now() - c.projAt) / 1000) * c.speed, mk = FACTION_SCALE.militia.howitzer;
+    for (let i = 0; i < pr.length && cnt.scudFlight < this.I.scudFlight.instanceMatrix.count; i += P_STRIDE) {
+      if (pr[i + 7] !== 1) continue;
+      const vx = pr[i + 3], vy = pr[i + 4] - GRAV * tn, vz = pr[i + 5];
+      this.put(this.I.scudFlight, cnt.scudFlight++, pr[i] + vx * tn, pr[i + 1] + (pr[i + 4] - 0.5 * GRAV * tn) * tn, pr[i + 2] + vz * tn, -Math.atan2(vz, vx), Math.atan2(vy, Math.hypot(vx, vz)), 0, [1, 1, 1, 1], mk);
+    }
     let total = 0;
     for (const k in this.I) { const m = this.I[k]; m.count = Math.min(cnt[k], m.instanceMatrix.count); total += m.count; if (this.X[k]) this.X[k].count = m.count; this.commit(m, this.teamAttr.get(m), this.animAttr.get(m), this.poseAttr.get(m)); }
     this.stats.units = total;

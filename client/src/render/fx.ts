@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FX_LAYER, SOFT, type Stage } from './stage';
 import type { SimClient, ViewUnit } from '../client/client';
+import { P_STRIDE } from '../host/protocol';
 import { makePuffTexture } from './textures';
 import { type FactionKey } from './factionModels';
 import { vehicles } from './vehicles';
@@ -11,6 +12,7 @@ import type { GameEvent } from '../sim/world';
 import { floorH } from '../sim/config';
 import { INF } from './worldView';
 
+const SCUD_TAIL = 3;
 const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
 const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
@@ -435,11 +437,13 @@ export class Fx {
       if (Math.random() < 0.15) FLASH.push(sx, y + 0.5, ez, 5, [0.6, 0.75, 1], 0.6);
     }
     const pr = c.projs, tn = c.paused ? 0 : ((performance.now() - c.projAt) / 1000) * c.speed;
-    for (let i = 0; i < pr.length; i += 7) {
-      const x = pr[i] + pr[i + 3] * tn, y = pr[i + 1] + pr[i + 4] * tn, z = pr[i + 2] + pr[i + 5] * tn, w = pr[i + 6];
+    for (let i = 0; i < pr.length; i += P_STRIDE) {
+      // a Scud missile burns at its tail, half a missile behind the projectile point
+      const ms = pr[i + 7] === 1, back = ms ? SCUD_TAIL / (Math.hypot(pr[i + 3], pr[i + 4], pr[i + 5]) || 1) : 0, sz = ms ? 2 : 1;
+      const x = pr[i] + pr[i + 3] * (tn - back), y = pr[i + 1] + pr[i + 4] * (tn - back), z = pr[i + 2] + pr[i + 5] * (tn - back), w = pr[i + 6];
       if (w === 4) { this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 0.8, 0.5, [1, 0.8, 0.5, 0.6], [1, 0.4, 0.1, 0]); continue; }
-      this.glow.spawn(x, y, z, 0, 0, 0, 0.06, w === 3 ? 1.3 : 0.8, 0.5, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
-      if (w !== 0) { const vx = pr[i + 3], vy = pr[i + 4], vz = pr[i + 5], rk = w === 2, n = Math.min(10, Math.ceil(Math.hypot(vx, vy, vz) * dt / (rk ? 0.45 : 0.3))); for (let k = 0; k < n; k++) { const f = ((k + Math.random()) / n) * dt; this.smoke.spawn(x - vx * f, y - vy * f, z - vz * f, 0, rk ? 0.35 : 0.2, 0, rk ? 2.2 + Math.random() * 0.8 : 1.2 + Math.random() * 0.3, rk ? 0.6 : 0.45, rk ? 2.4 : 1.4, rk ? [0.78, 0.77, 0.75, 0.42] : [0.62, 0.62, 0.62, 0.2], rk ? [0.7, 0.7, 0.7, 0] : [0.62, 0.62, 0.62, 0], 0.98); } }
+      this.glow.spawn(x, y, z, 0, 0, 0, 0.06, ms ? 2.4 : w === 3 ? 1.3 : 0.8, 0.5, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
+      if (w !== 0) { const vx = pr[i + 3], vy = pr[i + 4], vz = pr[i + 5], rk = w === 2 || ms, n = Math.min(10, Math.ceil(Math.hypot(vx, vy, vz) * dt / (rk ? 0.45 : 0.3))); for (let k = 0; k < n; k++) { const f = ((k + Math.random()) / n) * dt; this.smoke.spawn(x - vx * f, y - vy * f, z - vz * f, 0, rk ? 0.35 : 0.2, 0, (rk ? 2.2 + Math.random() * 0.8 : 1.2 + Math.random() * 0.3) * (ms ? 1.6 : 1), 0.6 * sz * (rk ? 1 : 0.75), (rk ? 2.4 : 1.4) * sz, rk ? [0.78, 0.77, 0.75, 0.42] : [0.62, 0.62, 0.62, 0.2], rk ? [0.7, 0.7, 0.7, 0] : [0.62, 0.62, 0.62, 0], 0.98); } }
     }
     for (const wr of c.wrecks) {
       if (wr.t > 70) continue;

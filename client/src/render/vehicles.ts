@@ -7,10 +7,10 @@ export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: 
 const TEAM_BAND = 0.22, TEAM_UP = 0.8, STRIPE_SIDE = 0.35, STRIPE_FLAT = 0.75, STRIPE_FROM = 0.4, STRIPE_TO = 0.9, STRIPE_H = 0.18, STRIPE_MIN = 0.3, STRIPE_MAX = 0.45;
 const FACTIONS = ['aegis', 'dominion', 'militia'];
 const SEEN_FROM_ABOVE = ['bomber_aegis', 'bomber', 'drone', 'cargo'];
-const ROUNDED_TURRET = /_turret$|_gun$/, LOD_SUFFIX = /_lod$/;
+const ROUNDED_TURRET = /_turret$|_gun$|_missile$/, LOD_SUFFIX = /_lod$/;
 export const VEHICLE_MODELS = [
   ...FACTIONS.flatMap((f) => [`tank_${f}_hull`, `tank_${f}_turret`, `heli_${f}`]),
-  'scud_hull', 'scud_gun', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
+  'scud_hull', 'scud_gun', 'scud_missile', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
 ];
 
 let loading: Promise<Vehicles> | null = null, ready: Vehicles | null = null;

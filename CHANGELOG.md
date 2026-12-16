@@ -3,6 +3,7 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+- MEC's Scud launcher now fires a real missile: the erector swings toward the target, the missile flies with a rocket trail, and the launcher stands empty until it reloads.
 
 ## v0.9.0 - 2026-12-16
 - Infantry are now rigged 3D models with animations: idle, run, aimed fire with recoil, crouched fire and death. Riflemen carry faction rifles (M4, QBZ-style bullpup, AK-47); rocket teams shoulder a Javelin (USA) or RPG-7 (China, MEC); medics carry a pistol and kneel to heal; MEC workers wear robes and headscarves and kneel to repair.

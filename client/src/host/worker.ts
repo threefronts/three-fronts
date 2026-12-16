@@ -79,13 +79,13 @@ function snapshot(world: World): Snap {
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
-      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0);
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0);
     units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
   ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; wrecks[o + 8] = recoverable(world, u) ? u.recover / world.cfg.fx.recovery.time : -1; wrecks[o + 9] = u.scrap ?? 0; });
   const ps = viewer < 0 ? world.projectiles : world.projectiles.filter((p) => !hidden(world, p.x, p.z)), projs = new Float32Array(ps.length * P_STRIDE);
-  ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); });
+  ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); projs[o + 7] = p.src?.kind === 'howitzer' && world.players[p.owner]?.faction === 'militia' ? 1 : 0; });
   const newB = world.buildings.filter((b) => !sent.has(b.id) && shown(b)); newB.forEach((b) => sent.add(b.id));
   const bs = world.buildings.filter((b) => sent.has(b.id) && seen(world, b)), binfo = new Float32Array(bs.length * BI_STRIDE), bdirty: Snap['bdirty'] = [], queues: Snap['queues'] = [], research: Snap['research'] = [];
   bs.forEach((b: Building, i) => {
