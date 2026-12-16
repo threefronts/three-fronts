@@ -90,11 +90,11 @@ export function teamStripe(g: THREE.BufferGeometry, hullDeckY = Infinity) {
   return g;
 }
 
-export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND) {
+export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_UP) {
   g.computeBoundingBox();
   const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, cut = max.y - band * (max.y - min.y);
   for (let i = 0; i < p.count; i += 3) {
-    const up = nrm.getY(i) > TEAM_UP && nrm.getY(i + 1) > TEAM_UP && nrm.getY(i + 2) > TEAM_UP, high = Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > cut;
+    const up = nrm.getY(i) > minUp && nrm.getY(i + 1) > minUp && nrm.getY(i + 2) > minUp, high = Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > cut;
     if (up && high) markTeam(g, i);
   }
   return g;

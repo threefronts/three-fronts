@@ -2,7 +2,7 @@
 
 A slow-paced isometric real-time strategy game that runs in the browser. Build a base, hold the oil rigs and wear the enemy down with infantry, armour, artillery and helicopters. The art is hand-inked, like a graphic novel.
 
-![US armour and helicopters storm a Coalition base on the Dune Sea at sunset](client/assets/screenshot.webp)
+![US armour and helicopters storm a Coalition base on the Dune Sea](client/assets/screenshot.webp)
 
 ## Features
 

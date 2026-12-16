@@ -176,5 +176,5 @@ function finalize(w: World, b: Building) {
   }
   w.navDirty = true;
   if (w.emitFx) w.emit({ t: 'collapse', x: b.cx, y: b.baseY, z: b.cz, r: b.radius, b: b.type });
-  if (b.type === 'hq') w.checkVictory();
+  w.checkVictory();
 }

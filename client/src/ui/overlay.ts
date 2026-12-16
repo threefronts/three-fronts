@@ -204,7 +204,8 @@ export class Overlay {
       const wv = Math.sin(now / 180) * 2; g.fillStyle = '#7dd3ff'; g.beginPath(); g.moveTo(top.x, top.y); g.lineTo(top.x + 16, top.y + 4 + wv); g.lineTo(top.x, top.y + 10); g.fill();
       this.ring(x, y, z, 2.5 + Math.sin(now / 250) * 0.4, null, 'rgba(125,211,255,.8)', 1.5, 20);
     }
-    const sel = c.sel;
+    const sel = c.sel, groupOf = new Map<number, number>();
+    for (const [n, ids] of c.groups) for (const id of ids) groupOf.set(id, n);
     for (const u of cl.units) {
       if (u.garrison) continue;
       const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
@@ -214,7 +215,9 @@ export class Overlay {
       const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
       const col = hex(cl.players[u.owner]?.color ?? 0xffffff);
       if (selected || hov) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), rx = isInf(u.kind) ? 13 : 20, ry = isInf(u.kind) ? 6 : 9; g.beginPath(); g.ellipse(base.x, base.y + 2, rx, ry, 0, 0, 6.283); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = selected ? '#9ff0b4' : col; g.lineWidth = selected ? 2 : 1.5; g.stroke(); }
-      this.bar(p.x, p.y, isInf(u.kind) ? 26 : 34, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
+      const bw = isInf(u.kind) ? 26 : 34, gn = groupOf.get(u.id);
+      this.bar(p.x, p.y, bw, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
+      if (selected && gn !== undefined) this.pill(String(gn), p.x + bw / 2 + 9, p.y, '#9ff0b4', 9);
       if (selected && u.deploy) this.pill(u.deploy === 1 ? 'SETTING UP' : 'DEPLOYED', p.x, p.y - 6, '#ffd34d', 9, -1, true);
     }
 

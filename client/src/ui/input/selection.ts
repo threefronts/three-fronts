@@ -6,7 +6,7 @@ import type { Feedback } from './feedback';
 import { onScreen, pickUnit, screenOf } from './picking';
 
 export class Selection {
-  private groups = new Map<number, number[]>(); private groupN = -1; private groupT = 0;
+  private groupN = -1; private groupT = 0;
   private cycles = new Map<string, number>(); private idleIdx = 0; private armyIdx = 0; private lastClick = 0;
 
   constructor(private ctx: Ctx, private fb: Feedback, private camera: CameraRig) {}
@@ -37,11 +37,11 @@ export class Selection {
   group(n: number, assign: boolean) {
     if (!assign) { this.recallGroup(n, false); return; }
     const ids = [...this.ctx.sel].filter((id) => this.owns(id));
-    if (ids.length) { this.groups.set(n, ids); this.fb.flash(`Group ${n} set · ${ids.length} units`); }
+    if (ids.length) { this.ctx.groups.set(n, ids); this.fb.flash(`Group ${n} set · ${ids.length} units`); }
   }
 
   recallGroup(n: number, forceCenter = false) {
-    const c = this.ctx, ids = (this.groups.get(n) ?? []).filter((id) => this.owns(id)); this.groups.set(n, ids); if (!ids.length) return;
+    const c = this.ctx, ids = (this.ctx.groups.get(n) ?? []).filter((id) => this.owns(id)); this.ctx.groups.set(n, ids); if (!ids.length) return;
     this.replace(ids); this.fb.ack('select');
     const now = performance.now();
     if (forceCenter || (this.groupN === n && now - this.groupT < 400)) {
@@ -54,7 +54,7 @@ export class Selection {
   getGroups(): { n: number; count: number; kind: UnitKind }[] {
     const c = this.ctx, out: { n: number; count: number; kind: UnitKind }[] = [];
     for (let n = 1; n <= 9; n++) {
-      const ids = this.groups.get(n); if (!ids?.length) continue;
+      const ids = this.ctx.groups.get(n); if (!ids?.length) continue;
       let count = 0; let kind: UnitKind | null = null;
       for (const id of ids) { const u = c.client.unitById.get(id); if (u && u.owner === c.me) { count++; if (!kind) kind = u.kind; } }
       if (count && kind) out.push({ n, count, kind });

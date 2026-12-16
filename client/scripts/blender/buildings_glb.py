@@ -9,24 +9,24 @@ from mathutils.bvhtree import BVHTree
 
 SRC, OUT, *PREVIEW = sys.argv[sys.argv.index('--') + 1:]
 
-# name: (source id, building type, team-tinted body)
+# name: (source id, building type)
 MODELS = {
-    'hq_aegis': ('HQ1', 'hq', True), 'hq_dominion': ('HQ5', 'hq', True), 'hq_militia': ('BARR3', 'hq', True),
-    'barracks': ('BARR2', 'barracks', True), 'factory': ('FACT5', 'factory', True),
-    'radar_militia': ('TOWER3', 'radar', True), 'bunker': ('BUNK4', 'bunker', True), 'helipad': ('PAD5', 'helipad', True), 'flak': ('FLAK1', 'flak', True),
-    'house_0': ('MEHOUSE1', 'house', False), 'house_1': ('MEHOUSE2', 'house', False), 'house_2': ('MEHOUSE3', 'house', False),
-    'house_3': ('MEHOUSE4', 'house', False), 'house_4': ('MEHOUSE6', 'house', False),
-    'apartment_0': ('APART3', 'apartment', False), 'apartment_1': ('APART4', 'apartment', False), 'apartment_2': ('APART5', 'apartment', False),
-    'shop_0': ('SHOP1', 'shop', False), 'shop_1': ('SHOP5', 'shop', False), 'shop_2': ('SHOP6', 'shop', False),
+    'hq_aegis': ('HQ1', 'hq'), 'hq_dominion': ('HQ5', 'hq'), 'hq_militia': ('BARR3', 'hq'),
+    'barracks': ('BARR2', 'barracks'), 'factory': ('FACT5', 'factory'),
+    'radar_militia': ('TOWER3', 'radar'), 'bunker': ('BUNK4', 'bunker'), 'helipad': ('PAD5', 'helipad'), 'flak': ('FLAK1', 'flak'),
+    'house_0': ('MEHOUSE1', 'house'), 'house_1': ('MEHOUSE2', 'house'), 'house_2': ('MEHOUSE3', 'house'),
+    'house_3': ('MEHOUSE4', 'house'), 'house_4': ('MEHOUSE6', 'house'),
+    'apartment_0': ('APART3', 'apartment'), 'apartment_1': ('APART4', 'apartment'), 'apartment_2': ('APART5', 'apartment'),
+    'shop_0': ('SHOP1', 'shop'), 'shop_1': ('SHOP5', 'shop'), 'shop_2': ('SHOP6', 'shop'),
 }
 # w, d, floors, floor height: mirrors BAL.buildings / floorH in src/sim/config.ts
 FOOT = {'hq': (5, 5, 3, 2.2), 'barracks': (5, 4, 2, 2.2), 'factory': (5, 4, 2, 2.2), 'radar': (3, 3, 2, 2.2), 'bunker': (3, 3, 1, 1.7), 'helipad': (4, 4, 1, 2.2),
         'flak': (2, 2, 2, 1.15), 'house': (3, 2, 2, 2.2), 'apartment': (4, 3, 4, 2.2), 'shop': (4, 2, 1, 2.2)}
 # VSCALE stretches height only: sim cells are 2 m wide but infantry are ~1.4 m tall, so true-proportioned buildings read as sheds
-CELL, COLOURS, FILL, VSCALE = 2.0, 6, 0.96, 1.3
-TRI_PER_CELL = {'house': 70, 'apartment': 45, 'shop': 70}
-# voxel remesh fuses Meshy's loose shells; thin/open meshes (lattices, single facades) break under it, so they only decimate
-VOXEL = {'FLAK1': 260}
+CELL, FILL, VSCALE = 2.0, 0.96, 1.3
+TRI_PER_CELL = {'house': 200, 'apartment': 120, 'shop': 200}
+# voxel divisions along the longest side; the flak lattice needs finer voxels to stay open
+VOXELS_PER_LENGTH = {'FLAK1': 360}
 ONLY = set(filter(None, os.environ.get('ONLY', '').split(',')))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -64,15 +64,29 @@ def load(src_id):
 
 
 def texture_sampler(o):
-    img = next((n.image for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'sRGB'), None)
+    from mathutils import Vector
+    from mathutils.geometry import barycentric_transform
+    img = next(l.from_node.image for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'
+               for l in n.inputs['Base Color'].links if l.from_node.type == 'TEX_IMAGE')
     w, h = img.size; px = np.array(img.pixels[:]).reshape(h, w, 4)[:, :, :3]; px = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)
     uv = o.data.uv_layers.active.data
-    face_uv = [np.mean([uv[i].uv[:] for i in p.loop_indices], 0) for p in o.data.polygons]
+    corners = [[(o.data.vertices[o.data.loops[i].vertex_index].co.copy(), Vector((*uv[i].uv, 0))) for i in p.loop_indices[:3]] for p in o.data.polygons]
     bvh = BVHTree.FromPolygons([v.co[:] for v in o.data.vertices], [p.vertices[:] for p in o.data.polygons])
     def sample(point):
-        _, _, fi, _ = bvh.find_nearest(point); u, v = face_uv[fi]
+        hit, _, fi, _ = bvh.find_nearest(point); (a, ua), (b, ub), (c, uc) = corners[fi]
+        u, v, _ = barycentric_transform(hit, a, b, c, ua, ub, uc)
         return px[int(v * h) % h, int(u * w) % w]
     return sample
+
+
+def bake(o, sample, name):
+    # averaging the vertex with its faces keeps single-texel specks out of the vertex colour
+    pts = [[v.co] for v in o.data.vertices]
+    for p in o.data.polygons:
+        for vi in p.vertices: pts[vi].append(p.center)
+    rgb = np.array([np.mean([sample(q) for q in qs], 0) for qs in pts])
+    o.data.materials.clear(); o.data.materials.append(material(name, (1, 1, 1)))
+    o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.c_[rgb, np.ones(len(rgb))].astype(np.float32).ravel())
 
 
 def fit(o, W, D):
@@ -110,29 +124,18 @@ def cut_cells(o, W, D, F, FH):
     return centres
 
 
-def paint(o, sample, name, team):
-    rgb = np.array([sample(p.center) for p in o.data.polygons]); area = np.array([p.area for p in o.data.polygons])
-    cent = rgb[np.linspace(0, len(rgb) - 1, COLOURS).astype(int)]
-    for _ in range(14):
-        lab = np.argmin(((rgb[:, None] - cent[None]) ** 2).sum(-1), 1)
-        cent = np.array([rgb[lab == k].mean(0) if (lab == k).any() else cent[k] for k in range(COLOURS)])
-    body = int(np.argmax([area[lab == k].sum() for k in range(COLOURS)])) if team else -1
-    o.data.materials.clear()
-    for k in range(COLOURS): o.data.materials.append(material(f'{name}_{"Body" if k == body else k}', tuple(cent[k])))
-    for p, k in zip(o.data.polygons, lab): p.material_index = int(k)
-
-
 out = []
-for name, (src_id, btype, team) in MODELS.items():
+for name, (src_id, btype) in MODELS.items():
     if ONLY and name not in ONLY: continue
     if not os.path.exists(os.path.join(SRC, src_id + '.glb')): print('MISSING', name, src_id); continue
     W, D, F, FH = FOOT[btype]
     o = load(src_id); sample = texture_sampler(o)
-    L = max(o.dimensions); vox = VOXEL.get(src_id, 170)
-    if vox: apply_mod(o, 'REMESH', mode='VOXEL', voxel_size=L / vox)
-    o.data.calc_loop_triangles(); apply_mod(o, 'DECIMATE', ratio=min(1, TRI_PER_CELL.get(btype, 110) * W * D * F / len(o.data.loop_triangles)))
-    # colours are sampled in source space, so sample before moving the mesh
-    paint(o, sample, name, team)
+    L = max(o.dimensions)
+    apply_mod(o, 'REMESH', mode='VOXEL', voxel_size=L / VOXELS_PER_LENGTH.get(src_id, 260))
+    apply_mod(o, 'SMOOTH', factor=0.5, iterations=4)
+    o.data.calc_loop_triangles(); apply_mod(o, 'DECIMATE', ratio=min(1, TRI_PER_CELL.get(btype, 250) * W * D * F / len(o.data.loop_triangles)))
+    # colours are sampled in source space, so bake before moving the mesh
+    bake(o, sample, name)
     fit(o, W, D)
     cut_cells(o, W, D, F, FH)
     o.name = name; o['w'], o['d'], o['floors'], o['floorH'] = W, D, F, FH
@@ -142,7 +145,7 @@ for name, (src_id, btype, team) in MODELS.items():
 for o in list(bpy.data.objects):
     if o not in out: bpy.data.objects.remove(o)
 for i, o in enumerate(out): o.location = (0, 0, 0)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_texcoords=False, export_yup=True, export_extras=True, export_attributes=True)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_texcoords=False, export_yup=True, export_extras=True, export_attributes=True, export_vertex_color='ACTIVE', export_normals=False)
 
 if PREVIEW:
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); scene.collection.objects.link(cam); scene.camera = cam

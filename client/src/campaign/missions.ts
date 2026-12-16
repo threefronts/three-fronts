@@ -277,7 +277,7 @@ export const sidesOf = (m: MissionDef) => [m.me, m.foe, m.ally ?? { ...m.me, nam
 
 export function startMission(w: World, id: string, camp: Camp) {
   const m = getMission(id); if (!m) throw new Error(`Unknown mission ${id}`);
-  w.campaign = { id, camp, s: Run.fresh(m) }; w.autoWin = false; w.hqDefeat = false; w.allowed = { pid: 0, ...m.allow }; w.players[0].money = m.money;
+  w.campaign = { id, camp, s: Run.fresh(m) }; w.autoWin = false; w.buildingDefeat = false; w.allowed = { pid: 0, ...m.allow }; w.players[0].money = m.money;
   const r = new Run(w, m); m.setup(r); w.nav.rebuild(); w.ais.push(r);
 }
 export function resumeMission(w: World) { const m = w.campaign && getMission(w.campaign.id); if (m) w.ais.push(new Run(w, m)); }

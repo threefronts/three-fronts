@@ -15,7 +15,7 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
   barracks: { any: 'barracks' }, factory: { any: 'factory' }, bunker: { any: 'bunker' }, helipad: { any: 'helipad' }, flak: { any: 'flak' },
 };
 const CITY_POOL: Record<string, { count: number; biomes?: Biome[] }> = { house: { count: 5, biomes: ['desert'] }, apartment: { count: 3 }, shop: { count: 3 } };
-const MAX_CELLS = 96;
+const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
   ...Object.entries(CITY_POOL).flatMap(([t, p]) => (p.count === 1 ? [t] : Array.from({ length: p.count }, (_, i) => `${t}_${i}`))),
@@ -38,7 +38,7 @@ async function build(): Promise<BuildingModels> {
   for (const node of gltf.scene.children) {
     const parts: THREE.BufferGeometry[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    geos.set(node.name, teamTop(mergeGeometries(parts)!, 0.3)); feet.set(node.name, node.userData as Footprint);
+    geos.set(node.name, teamTop(mergeGeometries(parts)!, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
   return {
@@ -60,10 +60,11 @@ const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return
 
 function painted(mesh: THREE.Mesh) {
   const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).toNonIndexed(), n = g.attributes.position.count;
+  const baked = g.attributes.color;
   for (const k of Object.keys(g.attributes)) if (!['position', '_cell'].includes(k)) g.deleteAttribute(k);
   g.computeVertexNormals();
   const c = (mesh.material as THREE.MeshStandardMaterial).color, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  for (let i = 0; i < n; i++) col.set(baked ? [c.r * baked.getX(i), c.g * baked.getY(i), c.b * baked.getZ(i)] : [c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aMask', new THREE.BufferAttribute(new Float32Array(n), 1));
   return g;

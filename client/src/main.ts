@@ -81,7 +81,7 @@ async function startSim(menu: LobbyResult, load: Loading): Promise<{ client: Sim
 function createCtx(client: SimClient, cfg: Balance, stage: Stage, spectate: boolean, setMenu: (open: boolean) => void): Ctx {
   let pushT = 0;
   const ctx: Ctx = {
-    client, stage, view: new WorldView(stage, client), fx: new Fx(stage, client), sfx: new Sfx(), me: 0, spectate, cfg, sel: new Set(), selB: null, mode: null, hint: '', menuOpen: false,
+    client, stage, view: new WorldView(stage, client), fx: new Fx(stage, client), sfx: new Sfx(), me: 0, spectate, cfg, sel: new Set(), groups: new Map(), selB: null, mode: null, hint: '', menuOpen: false,
     hover: { x: 0, z: 0, ok: false, unit: null, bld: null, pt: null }, cursor: null, debug: { showAI: false, showRange: true, showPerf: false, clickSpawn: false, spawnKind: 'tank', spawnN: 5, spawnOwner: 1, showHeight: false },
     pings: [], box: null, carpet: null, recentAlerts: [], build: idleBuild(), rosterOpen: false,
     startBuild(t) {

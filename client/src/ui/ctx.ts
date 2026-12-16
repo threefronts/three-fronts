@@ -17,7 +17,7 @@ export interface BuildMode { type: BuildingType | null; ghost: PlaceResult | nul
 export const idleBuild = (): BuildMode => ({ type: null, ghost: null, yaw: 0, dir: null, anchor: null, convoy: null });
 export interface Ctx {
   client: SimClient; stage: Stage; view: WorldView; fx: Fx; sfx: Sfx; controls?: Controls; me: number; spectate: boolean; cfg: Balance;
-  sel: Set<number>; selB: number | null; mode: Mode; hint: string; menuOpen: boolean;
+  sel: Set<number>; groups: Map<number, number[]>; selB: number | null; mode: Mode; hint: string; menuOpen: boolean;
   hover: { x: number; z: number; ok: boolean; unit: ViewUnit | null; bld: ViewBuilding | null; pt: ViewPoint | null }; cursor: { text: string; col: string; x: number; y: number } | null;
   debug: DebugState; pings: { x: number; z: number; t: number; c: string }[];
   build: BuildMode; rosterOpen: boolean;

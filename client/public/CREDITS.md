@@ -88,7 +88,7 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | Spy drone | KH-101 | https://www.meshy.ai/posts/01a07a51-fab9-7128-9488-dcc2e362cb97 |
 | Paradrop cargo plane | C-130 Hercules | https://www.meshy.ai/posts/019e740e-df3a-7bff-93df-6f517bf66469 |
 
-`models/buildings.glb` is built by `scripts/blender/buildings_glb.py` from Meshy community models (CC0 1.0), remeshed, decimated and cut along the game's building cell grid:
+`models/buildings.glb` is built by `scripts/blender/buildings_glb.py` from Meshy community models (CC0 1.0), remeshed, smoothed, decimated, with the texture baked into vertex colours, and cut along the game's building cell grid:
 
 | Building | Model | Page |
 |---|---|---|

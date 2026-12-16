@@ -5,6 +5,8 @@ import { setHtmlIfChanged } from './dom';
 import { BOLTS, occupants } from './rules';
 import { seats } from '../input/rules';
 
+const groupsOf = (c: Ctx, sel: { id: number }[]) => [...c.groups].filter(([, ids]) => sel.some((u) => ids.includes(u.id))).map(([n]) => n).sort((a, b) => a - b).join(' · ');
+
 export class SelectionPanel {
   private sellArm = -1;
 
@@ -49,7 +51,9 @@ export class SelectionPanel {
     if (sel.length) {
       const by: Record<string, { n: number; hp: number; mx: number }> = {};
       for (const u of sel) { const e = (by[u.kind] ??= { n: 0, hp: 0, mx: 0 }); e.n++; e.hp += u.hp; e.mx += u.maxHp; }
+      const grp = groupsOf(c, sel);
       setHtmlIfChanged(this.el, `<h4>Selected · ${sel.length}</h4>` + Object.entries(by).map(([k, e]) => `<div class="su">${ICONS[k] ?? ''}<span>${e.n}× ${nameOf(c, k)}</span><em class="hp"><i style="width:${Math.round(e.hp / e.mx * 100)}%"></i></em></div>`).join('') +
+        (grp ? `<div class="mute">Control group ${grp}</div>` : '') +
         (sel.some((u) => u.garrison) ? '<div style="color:#7ec8ff">▣ Garrisoned — protected, +35% range</div>' : '') +
         this.statusLines(sel) +
         (sel.length === 1 && sel[0].rank ? `<div style="color:#ffd34d">${'★'.repeat(sel[0].rank)} ${['', 'Veteran', 'Elite', 'Heroic'][sel[0].rank]} · +${sel[0].rank * 12}% dmg</div>` : '') +

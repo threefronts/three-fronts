@@ -101,7 +101,18 @@ describe('maps & construction', () => {
     expect(w.queueUnit(0, 'howitzer')).toBe(true); expect(w.usePower(0, 'precision', 100, 100)).toBe(true);
     const m = p.money; expect(w.sellBuilding(0, hq.id)).toBe(true); expect(p.money).toBeGreaterThan(m + 300);
     for (let i = 0; i < 30 * 20; i++) w.step(1 / 30);
-    expect(w.players[0].defeated).toBe(true);
+    expect(w.players[0].defeated).toBe(false);
+  });
+  it('a player is defeated only once every building they own is gone; neutral buildings do not count', () => {
+    const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0)!;
+    w.addBuilding('barracks', 0, 0, hq.cx + 20, hq.cz).construct = 0.2;
+    w.addBuilding('house', -1, -1, hq.cx - 40, hq.cz);
+    expect(w.sellBuilding(0, hq.id)).toBe(true);
+    for (let i = 0; i < 30 * 2; i++) w.step(1 / 30);
+    expect(p.defeated).toBe(false);
+    for (const b of w.buildings.filter((x) => x.owner === 0)) w.sellBuilding(0, b.id);
+    for (let i = 0; i < 30 * 2; i++) w.step(1 / 30);
+    expect(p.defeated).toBe(true);
   });
   it('enforces building prerequisites: factory needs a Supply Center, techlab needs a factory', () => {
     const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0)!; p.money = 1e5;

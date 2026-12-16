@@ -49,7 +49,7 @@ export class World {
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || listed(l, id); }
   get skirmish() { return !this.allowed; }
-  campaign: { id: string; camp: Record<string, number>; s: object } | null = null; bridges: Bridge[] = []; hqDefeat = true; lifts: Lift[] = [];
+  campaign: { id: string; camp: Record<string, number>; s: object } | null = null; bridges: Bridge[] = []; buildingDefeat = true; lifts: Lift[] = [];
   zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   gatherT = 0; pointT = 0; victT = 0; markerId = 1;
   vcell = 4; vn = 0; visN = 0; visionK = 1; vis: Uint8Array[] = []; expl: Uint8Array[] = []; visT = 99;
