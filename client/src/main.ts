@@ -164,7 +164,7 @@ async function boot() {
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };
   mountSaves(ctx, menu);
   runFrameLoop(ctx, controls, hud, overlay, minimap, spec, director);
-  await load.set(0.9, 'Loading sound…'); await Promise.race([Promise.all([ctx.sfx.ready, preloadMusic(factionOf(ctx)?.id ?? 'title')]), new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
+  await load.set(0.9, 'Loading sound…'); void preloadMusic(factionOf(ctx)?.id ?? 'title'); await Promise.race([ctx.sfx.ready, new Promise((r) => setTimeout(r, SFX_TIMEOUT_MS))]);
   await load.set(1, 'Ready'); await afterFrames(WARMUP_FRAMES);
   await load.finish(); stage.settle(); raiseCurtain(); playMusic(factionOf(ctx)?.id ?? 'title');
 }

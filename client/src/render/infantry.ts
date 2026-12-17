@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type InfantryKind = 'rifle' | 'rpg' | 'sniper' | 'medic' | 'worker';
@@ -35,7 +35,7 @@ export function infantry(): Infantry {
 type Part = { g: THREE.BufferGeometry; tag: string; mat: string; color: THREE.Color };
 
 async function bake(): Promise<Infantry> {
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/infantry.glb`), root = gltf.scene;
+  const gltf = await loadGlb('infantry'), root = gltf.scene;
   const skinned: THREE.SkinnedMesh[] = [], rigid: THREE.Mesh[] = [];
   root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh); else if ((o as THREE.Mesh).isMesh) rigid.push(o as THREE.Mesh); });
   const skeleton = skinned[0].skeleton, bones = skeleton.bones;

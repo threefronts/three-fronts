@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: string): Record<string, number> }
@@ -21,7 +21,7 @@ export function vehicles(): Vehicles {
 }
 
 async function build(): Promise<Vehicles> {
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/vehicles.glb`);
+  const gltf = await loadGlb('vehicles');
   gltf.scene.updateMatrixWorld(true);
   const geos = new Map<string, THREE.BufferGeometry>(), metas = new Map<string, Record<string, number>>();
   for (const node of gltf.scene.children) {

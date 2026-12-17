@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { withFog } from './fog';
 import { teamTop } from './vehicles';
@@ -32,7 +32,7 @@ export interface Footprint { w: number; d: number; floors: number }
 export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; lod(name: string): THREE.BufferGeometry | undefined; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
 
 async function build(): Promise<BuildingModels> {
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/buildings.glb`);
+  const gltf = await loadGlb('buildings');
   gltf.scene.updateMatrixWorld(true);
   const geos = new Map<string, THREE.BufferGeometry>(), feet = new Map<string, Footprint>();
   for (const node of gltf.scene.children) {
