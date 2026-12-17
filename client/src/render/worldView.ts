@@ -258,10 +258,11 @@ export class WorldView {
       if ((mat as THREE.Material).defines?.SKIN) { const pa = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aPose', pa); this.poseAttr.set(m, pa); }
       const xm = xrayOf.get(mat);
       if (xm && !/^(w[A-Z]|heli|phantomG)/.test(name)) {
-        const x = new THREE.InstancedMesh(geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
+        // silhouettes behind buildings are flat colour, so the LOD always does
+        const x = new THREE.InstancedMesh((geo.userData.lod as THREE.BufferGeometry | undefined) ?? geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
       }
       const low = geo.userData.lod as THREE.BufferGeometry | undefined;
-      if (low) { low.setAttribute('aTeam', a); low.setAttribute('aAnim', b); const pa = this.poseAttr.get(m); if (pa) low.setAttribute('aPose', pa); this.lods.push({ meshes: [m, ...(this.X[name] ? [this.X[name]] : [])], full: geo, low }); }
+      if (low) { low.setAttribute('aTeam', a); low.setAttribute('aAnim', b); const pa = this.poseAttr.get(m); if (pa) low.setAttribute('aPose', pa); this.lods.push({ meshes: [m], full: geo, low }); }
     };
     this.glbB = new BuildingLayers(stage.scene, buildingModels());
     const noTurret = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
