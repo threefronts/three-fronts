@@ -3,6 +3,7 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+- Fixed the battlefield turning white when placing a Turret, Uplink Tower or other flat-roofed building in some browsers on Windows and Linux.
 
 ## v0.9.1 - 2026-12-16
 - Fixed the battlefield turning completely white on High and Ultra graphics in some browsers on Windows and Linux (Firefox, Vivaldi).

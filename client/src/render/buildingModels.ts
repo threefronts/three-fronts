@@ -30,7 +30,6 @@ export function roofFlat() {
   quad([-S, 0, -S], [S, 0, -S], [S, 0, S], [-S, 0, S], 0, 0, 0, 0);
   for (const [x0, z0, x1, z1] of [[-S, S, S, S], [S, S, S, -S], [S, -S, -S, -S], [-S, -S, -S, S]]) {
     quad([x0, 0, z0], [x1, 0, z1], [x1, P, z1], [x0, P, z0], 0, 0, 0, 0);
-    quad([x0, P, z0], [x1, P, z1], [x1, P, z1], [x0, P, z0], 0, 0, 1, 1);
     quad([x1, T, z1], [x0, T, z0], [x0, P, z0], [x1, P, z1], 1, 1, 1, 1);
   }
   const g = raw(pos, col, inner); return g;
