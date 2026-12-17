@@ -3,6 +3,10 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+- Fixed black crosses and blotchy outlines on detailed buildings such as the USA HQ, and white specks on sidewalks on high-resolution screens.
+- Smoother play: about 25% faster rendering when zoomed out, about 10% close up, and much cheaper simulation in big battles.
+- Faster loading: 3D models download at about half their previous size.
+- Shadow edges no longer crawl when the camera moves.
 
 ## v0.9.2 - 2026-12-17
 - Fixed the battlefield turning white when placing a Turret, Uplink Tower or other flat-roofed building in some browsers on Windows and Linux.
