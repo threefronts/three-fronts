@@ -29,7 +29,7 @@ export function buildingModels(): BuildingModels {
 }
 
 export interface Footprint { w: number; d: number; floors: number }
-export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
+export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; lod(name: string): THREE.BufferGeometry | undefined; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
 
 async function build(): Promise<BuildingModels> {
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/buildings.glb`);
@@ -42,8 +42,9 @@ async function build(): Promise<BuildingModels> {
   }
   const has = (n: string) => geos.has(n);
   return {
-    names: [...geos.keys()],
+    names: [...geos.keys()].filter((n) => !n.endsWith('_lod')),
     geo: (name) => geos.get(name)!,
+    lod: (name) => geos.get(`${name}_lod`),
     foot: (name) => feet.get(name)!,
     pick(type, faction, biome, id) {
       const f = FACTION_MODEL[type];
@@ -110,12 +111,12 @@ export interface BuildingInstance extends Footprint { cx: number; cz: number; ba
 
 class Layer {
   mesh: THREE.InstancedMesh; state: Uint8Array; tex: THREE.DataTexture; team: THREE.InstancedBufferAttribute; n = 0;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, cap: number, readonly foot: Footprint) {
+  constructor(scene: THREE.Scene, readonly full: THREE.BufferGeometry, readonly low: THREE.BufferGeometry | undefined, cap: number, readonly foot: Footprint) {
     this.state = new Uint8Array(MAX_CELLS * cap * 4);
     this.tex = new THREE.DataTexture(this.state, MAX_CELLS, cap, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter;
-    const g = geo.clone(); this.team = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); g.setAttribute('aTeamB', this.team);
-    this.mesh = new THREE.InstancedMesh(g, material(this.tex), cap); this.mesh.customDepthMaterial = depthMaterial(this.tex);
+    this.team = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); full.setAttribute('aTeamB', this.team); low?.setAttribute('aTeamB', this.team);
+    this.mesh = new THREE.InstancedMesh(full, material(this.tex), cap); this.mesh.customDepthMaterial = depthMaterial(this.tex);
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; scene.add(this.mesh);
   }
 }
@@ -124,9 +125,10 @@ export class BuildingLayers {
   private layers = new Map<string, Layer>(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private turn = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
   private at = new THREE.Vector3(); private size = new THREE.Vector3();
   constructor(scene: THREE.Scene, models: BuildingModels) {
-    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64, models.foot(name)));
+    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), models.lod(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64, models.foot(name)));
   }
   begin() { for (const l of this.layers.values()) l.n = 0; }
+  setLod(far: boolean) { for (const l of this.layers.values()) if (l.low) l.mesh.geometry = far ? l.low : l.full; }
   // lots come in any size (2x3 house, six-floor apartment, rotated barracks): stretch the model onto the lot and give each model cell the state of the sim cell under it
   add(name: string, b: BuildingInstance): boolean {
     const l = this.layers.get(name);

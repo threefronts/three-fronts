@@ -186,7 +186,8 @@ export class WorldView {
     SHARED.noise = this.noise;
     const SIZE = client.size, N = SIZE + 1;
     this.tex = new THREE.DataTexture(client.terrainTex, N, N, THREE.RGBAFormat, THREE.FloatType);
-    this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
+    // the terrain shader samples it ~5x per pixel: one filtered read each instead of four texelFetch, where float filtering exists
+    this.tex.minFilter = this.tex.magFilter = stage.renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     SHARED.terrain = this.tex;
 
     this.city = bakeCity(client.mapName, SIZE); const blank = blankTex();
@@ -260,7 +261,7 @@ export class WorldView {
         const x = new THREE.InstancedMesh(geo, xm, cap); x.instanceMatrix = m.instanceMatrix; x.count = 0; x.frustumCulled = false; x.renderOrder = 1; m.renderOrder = 2; stage.scene.add(x); this.X[name] = x;
       }
       const low = geo.userData.lod as THREE.BufferGeometry | undefined;
-      if (low) { low.setAttribute('aTeam', a); low.setAttribute('aAnim', b); this.lods.push({ meshes: [m, ...(this.X[name] ? [this.X[name]] : [])], full: geo, low }); }
+      if (low) { low.setAttribute('aTeam', a); low.setAttribute('aAnim', b); const pa = this.poseAttr.get(m); if (pa) low.setAttribute('aPose', pa); this.lods.push({ meshes: [m, ...(this.X[name] ? [this.X[name]] : [])], full: geo, low }); }
     };
     this.glbB = new BuildingLayers(stage.scene, buildingModels());
     const noTurret = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
@@ -855,6 +856,7 @@ export class WorldView {
     if (far === this.farLod) return;
     this.farLod = far;
     for (const l of this.lods) for (const m of l.meshes) m.geometry = far ? l.low : l.full;
+    this.glbB.setLod(far);
     this.stage.invalidateShadows();
   }
 

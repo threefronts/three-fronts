@@ -11,8 +11,18 @@ export interface Gfx { aa: string; shadow: string; bloom: string; scale: string;
 const CEL = 'float celBand(float x){ return 0.5*smoothstep(0.0, 0.07, x) + 0.5*smoothstep(0.42, 0.5, x); }\n';
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );';
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\(([^;]*?)\) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? smoothstep( 0.35, 0.65, getShadow($1) ) : 1.0;');
+// one hardware-filtered tap instead of five noise-rotated ones: the cel smoothstep above turned that per-pixel noise into crawling dithered shadow edges, and it was the costliest part of most fragments
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/g, 'shadow = texture( shadowMap, shadowCoord.xyz );');
+// instanced meshes are never frustum culled (instances span the map), so drop off-screen instances before skinning and lighting run; it also culls against the shadow camera in the shadow pass
+// 16 world units covers the largest model measured from its origin (buildings stand on theirs)
+const CHUNK = THREE.ShaderChunk as Record<string, string>;
+CHUNK.batching_vertex = `#ifdef USE_INSTANCING
+  { vec4 cc = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); vec2 rr = 16.0 * max( 1.0, length( instanceMatrix[ 0 ].xyz ) ) * vec2( length( projectionMatrix[ 0 ].xyz ), length( projectionMatrix[ 1 ].xyz ) ) * cc.w;
+    if ( any( greaterThan( abs( cc.xy ), cc.w + rr ) ) ) { gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 ); return; } }
+#endif
+${CHUNK.batching_vertex}`;
 for (const k of ['lights_physical_pars_fragment', 'lights_lambert_pars_fragment'] as const)
-  (THREE.ShaderChunk as Record<string, string>)[k] = CEL + THREE.ShaderChunk[k].replace(DOT, 'float dotNL = celBand( saturate( dot( geometryNormal, directLight.direction ) ) );');
+  CHUNK[k] = CEL + THREE.ShaderChunk[k].replace(DOT, 'float dotNL = celBand( saturate( dot( geometryNormal, directLight.direction ) ) );');
 export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: number; maxRatio: number; fxaa?: boolean }> = {
   low: { shadow: 0, bloom: false, msaa: 0, maxRatio: 1 },
   medium: { shadow: 1024, bloom: true, msaa: 0, maxRatio: 1.5, fxaa: true },

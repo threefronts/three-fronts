@@ -15,7 +15,7 @@ const SLOTS = { soldier: ['Idle', 'Shoot', 'Run', 'RunShoot', 'Crouch', 'Death']
 export const INFANTRY_CLIPS = [...new Set(Object.values(SLOTS).flat())];
 export const INFANTRY_PARTS = [...new Set(['W_Sniper', 'W_RPG', 'W_JAV', ...Object.values(RIFLE), ...ARMOUR, 'G_Wrap', 'G_Bag', 'W_Pistol'])];
 const clipSet = (kind: InfantryKind) => (kind === 'medic' || kind === 'worker' ? kind : kind === 'rpg' ? 'launcher' : 'soldier');
-const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, UNIT_SCALE = 1.12;
+const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, UNIT_SCALE = 1.12, LOD_CELL = 0.05;
 // camo parts are re-greyed so the camo shader sets their hue; mask 1 = pure team colour
 type Paint = Record<string, [mask: number, greyOrColour: number]>;
 const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.05, 0x737373], Vest: [0.98, 0x8a8a8a] };
@@ -67,11 +67,11 @@ async function bake(): Promise<Infantry> {
   const G = new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -box.min.y, -ctr.z)), Gi = G.clone().invert();
   for (const p of parts) p.g.applyMatrix4(G);
 
-  const geos = new Map<string, THREE.BufferGeometry>();
+  const geos = new Map<string, THREE.BufferGeometry>(), lods = new Map<string, THREE.BufferGeometry>();
   const geo = (kind: InfantryKind, faction: Faction) => {
     const gear = gearFor(kind, faction), key = `${kind}:${gear.join()}`;
-    if (!geos.has(key)) geos.set(key, mergeGeometries(parts.filter((p) => !p.tag || gear.includes(p.tag)).map((p) => painted(p, PAINT[kind])))!);
-    return geos.get(key)!.clone();
+    if (!geos.has(key)) { const g = mergeGeometries(parts.filter((p) => !p.tag || gear.includes(p.tag)).map((p) => painted(p, PAINT[kind])))!; geos.set(key, g); lods.set(key, clustered(g, LOD_CELL)); }
+    const g = geos.get(key)!.clone(); g.userData = { lod: lods.get(key)!.clone() }; return g;
   };
 
   const mixer = new THREE.AnimationMixer(root), names = INFANTRY_CLIPS;
@@ -104,6 +104,20 @@ async function bake(): Promise<Infantry> {
     return skins.get(set)!;
   };
   return { geo, skin };
+}
+
+// ponytail: vertex clustering per dominant bone (so limbs never weld across joints); crude, but a soldier is ~20 px tall at LOD zoom. meshoptimizer's simplifier if it ever shows.
+function clustered(g: THREE.BufferGeometry, cell: number) {
+  const p = g.attributes.position, bone = g.attributes.aBone, rep = new Map<string, number>(), ids = new Int32Array(p.count), keep: number[] = [];
+  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) / cell)},${Math.round(p.getY(i) / cell)},${Math.round(p.getZ(i) / cell)},${bone.getX(i)}`; let r = rep.get(k); if (r === undefined) rep.set(k, (r = i)); ids[i] = r; }
+  for (let i = 0; i < p.count; i += 3) { const a = ids[i], b = ids[i + 1], c = ids[i + 2]; if (a !== b && b !== c && a !== c) keep.push(a, b, c); }
+  const out = new THREE.BufferGeometry();
+  for (const [k, at] of Object.entries(g.attributes)) {
+    const n = at.itemSize, src = at.array as Float32Array, dst = new Float32Array(keep.length * n);
+    keep.forEach((v, j) => { for (let c = 0; c < n; c++) dst[j * n + c] = src[v * n + c]; });
+    out.setAttribute(k, new THREE.BufferAttribute(dst, n));
+  }
+  return out;
 }
 
 function painted(p: Part, paint: Paint) {

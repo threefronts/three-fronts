@@ -20,6 +20,7 @@ export const BIOMES: Record<string, number> = { temperate: 0, desert: 1, urban: 
 
 export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, water: number, size: number, biome: string, road: THREE.Texture, light: THREE.Texture, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
+  if (tex.magFilter === THREE.LinearFilter) m.defines = { TERR_LINEAR: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = { value: detail }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uBiome = { value: BIOMES[biome] ?? 0 }; s.uniforms.uWind = SHARED.uWind; s.uniforms.uSun = { value: SHARED.sunDir };
     (m as any).userData.shader = s;
@@ -42,9 +43,13 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
         float seam(float m){ float fw = fwidth(m) + 1e-4; return 1.0 - smoothstep(fw*1.0, fw*2.6, abs(m - 0.5)); }
         const mat2 DROT = mat2(0.8, -0.6, 0.6, 0.8);
         float aaLine(float d, float w){ float fw = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
+        #ifdef TERR_LINEAR
+        vec4 terr(vec2 p){ return texture2D(uTerrain, (clamp(p, 0.0, uMax) + 0.5) / (uMax + 1.0)); }
+        #else
         vec4 terr(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
           vec4 a=texelFetch(uTerrain,i,0), b=texelFetch(uTerrain,i+ivec2(1,0),0), c=texelFetch(uTerrain,i+ivec2(0,1),0), d=texelFetch(uTerrain,i+ivec2(1,1),0);
-          return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }`)
+          return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
+        #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec4 T = terr(vXZ);
