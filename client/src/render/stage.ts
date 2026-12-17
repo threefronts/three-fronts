@@ -50,7 +50,9 @@ const GradeShader = {
         }
       }
       vec4 c = vec4(uFxaa > 0.5 ? fxaa(uv) : S(uv), 1.0);
-      if (uSharp > 0.01 && uFxaa < 0.5) { vec2 px = 1.0 / uRes; vec3 n4 = S(uv + vec2(px.x, 0.0)) + S(uv - vec2(px.x, 0.0)) + S(uv + vec2(0.0, px.y)) + S(uv - vec2(0.0, px.y)); c.rgb = max(c.rgb + (c.rgb - n4 * 0.25) * uSharp, 0.0); }
+      if (uSharp > 0.01 && uFxaa < 0.5) { vec2 px = 1.0 / uRes; vec3 a = S(uv + vec2(px.x, 0.0)), b = S(uv - vec2(px.x, 0.0)), u = S(uv + vec2(0.0, px.y)), d = S(uv - vec2(0.0, px.y));
+        // clamped to the local range: unclamped, the overshoot left white specks on noisy ground (sidewalks) whenever the render ratio is below the device pixel ratio
+        c.rgb = clamp(c.rgb + (c.rgb - (a + b + u + d) * 0.25) * uSharp, min(c.rgb, min(min(a, b), min(u, d))), max(c.rgb, max(max(a, b), max(u, d)))); }
       vec2 fc = gl_FragCoord.xy * uInvR;
       float tb = uTilt * smoothstep(0.26, 0.5, abs(vUv.y - 0.5));
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
