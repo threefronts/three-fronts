@@ -85,10 +85,11 @@ class ScenePass {
       float dz(vec2 uv){ return texture2D(tD, uv).x * uDepthR; }
       void main(){ float c0 = dz(vUv), e = 0.0;
         if (c0 < uDepthR * 0.999) {
-          float a = dz(vUv - vec2(uPx.x, 0.0)), b = dz(vUv + vec2(uPx.x, 0.0)), u = dz(vUv + vec2(0.0, uPx.y)), d = dz(vUv - vec2(0.0, uPx.y));
-          float sil = max(max(abs(a - c0), abs(b - c0)), max(abs(u - c0), abs(d - c0))), crease = abs(a + b + u + d - 4.0 * c0);
-          float w = 2.0, sil2 = max(max(abs(dz(vUv - vec2(uPx.x * w, 0.0)) - c0), abs(dz(vUv + vec2(uPx.x * w, 0.0)) - c0)), max(abs(dz(vUv + vec2(0.0, uPx.y * w)) - c0), abs(dz(vUv - vec2(0.0, uPx.y * w)) - c0)));
-          sil /= uK; crease /= uK; sil2 /= uK;
+          vec4 d1 = vec4(dz(vUv - vec2(uPx.x, 0.0)), dz(vUv + vec2(uPx.x, 0.0)), dz(vUv + vec2(0.0, uPx.y)), dz(vUv - vec2(0.0, uPx.y))) - c0;
+          vec4 d2 = vec4(dz(vUv - vec2(uPx.x * 2.0, 0.0)), dz(vUv + vec2(uPx.x * 2.0, 0.0)), dz(vUv + vec2(0.0, uPx.y * 2.0)), dz(vUv - vec2(0.0, uPx.y * 2.0))) - c0;
+          // only the nearer side of a depth step gets ink: abs() also inked the pixels around sub-pixel parts (cables, antennas), stamping the 4-tap kernel as black crosses
+          float sil = max(max(d1.x, d1.y), max(d1.z, d1.w)) / uK, sil2 = max(max(d2.x, d2.y), max(d2.z, d2.w)) / uK;
+          float crease = min(min(d1.x, d1.y), min(d1.z, d1.w)) < -0.35 * uK ? 0.0 : abs(dot(d1, vec4(1.0))) / uK;
           e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk * inversesqrt(uK); }
         if (e < 0.004) discard;
         gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
