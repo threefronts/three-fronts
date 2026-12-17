@@ -3,6 +3,8 @@
 Add notes for the next release under **Unreleased** as `- ` bullets. The release workflow turns that section into the new version.
 
 ## Unreleased
+
+## v0.9.3 - 2026-12-17
 - Fixed black crosses and blotchy outlines on detailed buildings such as the USA HQ, and white specks on sidewalks on high-resolution screens.
 - Smoother play: about 25% faster rendering when zoomed out, about 10% close up, and much cheaper simulation in big battles.
 - Faster loading: 3D models download at about half their previous size.
