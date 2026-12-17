@@ -53,7 +53,8 @@ export function targetDist(u: Unit, t: Target) {
 }
 
 type BuildingGrid = { list: Building[]; n: number; last: Building | undefined; gn: number; ext: number; cells: number[][] };
-const BUCKET = 24, buildingGrids = new WeakMap<World, BuildingGrid>(), bucketIdx: number[] = [];
+const BUCKET = 24, buildingGrids = new WeakMap<World, BuildingGrid>();
+let bucketIdx = new Int32Array(0);
 function buildingsNear(w: World, x: number, z: number, r: number, out: Building[]) {
   const bs = w.buildings; let g = buildingGrids.get(w); out.length = 0;
   if (!g || g.list !== bs || g.n !== bs.length || g.last !== bs[bs.length - 1]) {
@@ -62,9 +63,10 @@ function buildingsNear(w: World, x: number, z: number, r: number, out: Building[
     buildingGrids.set(w, (g = { list: bs, n: bs.length, last: bs[bs.length - 1], gn, ext, cells }));
   }
   const R = r + g.ext, n = g.gn, i0 = clamp(Math.floor((x - R) / BUCKET), 0, n - 1), i1 = clamp(Math.floor((x + R) / BUCKET), 0, n - 1), j0 = clamp(Math.floor((z - R) / BUCKET), 0, n - 1), j1 = clamp(Math.floor((z + R) / BUCKET), 0, n - 1);
-  bucketIdx.length = 0;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of g.cells[j * n + i]) bucketIdx.push(k);
-  bucketIdx.sort((a, b) => a - b); for (const k of bucketIdx) out.push(bs[k]);
+  if (bucketIdx.length < bs.length) bucketIdx = new Int32Array(bs.length);
+  let m = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of g.cells[j * n + i]) bucketIdx[m++] = k;
+  const ids = bucketIdx.subarray(0, m).sort(); for (const k of ids) out.push(bs[k]);
   return out;
 }
 const nearT: Building[] = [], nearE: Building[] = [];
