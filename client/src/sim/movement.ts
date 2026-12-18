@@ -4,7 +4,7 @@ import { hasTurret, isAir, isInf, type UnitKind } from './config';
 const STILL_FIRE: UnitKind[] = ['howitzer', 'sniper'];
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
-import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
+import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, rangeY, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
 import { deployed, deploying } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
@@ -76,7 +76,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         const anchor = o.target && (isBuilding(o.target) ? !o.target.dead : o.target.alive) ? [o.target.x, o.target.z] as [number, number] : [o.fx, o.fz] as [number, number];
         const leash = Math.max(24, d.range * 1.15);
         if (u.target && Math.hypot(u.target.x - anchor[0], u.target.z - anchor[1]) <= leash) {
-          const tY = targetY(u.target);
+          const tY = rangeY(w, u.target);
           if (targetDist(u, u.target) > effRange(w, u, tY) * 0.92) { dest = [u.target.x, u.target.z]; chasing = true; useField = true; }
         } else if (Math.hypot(anchor[0] - u.x, anchor[1] - u.z) > (o.target ? 6 : 2.5)) {
           dest = anchor; useField = true;
@@ -88,7 +88,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
           const t = o.target;
           if (!validTarget(w, u, t, true)) { o.type = 'idle'; o.target = null; break; }
           u.target = t;
-          const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+          const tY = rangeY(w, t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
           const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
           if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         } else if (d.dmg > 0) {
@@ -110,7 +110,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         const t = o.target;
         if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
         u.target = t;
-        const tY = targetY(t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+        const tY = rangeY(w, t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
         const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
         if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         break;
@@ -154,7 +154,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   }
   const t = u.target;
   if (t) {
-    const tx = t.x, tz = t.z, ty = targetY(t);
+    const tx = t.x, tz = t.z, ty = rangeY(w, t);
     const dist = targetDist(u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
     const aim = Math.atan2(tz - u.z, tx - u.x);
     let aligned = true;

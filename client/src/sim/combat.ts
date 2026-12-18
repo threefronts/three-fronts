@@ -32,6 +32,8 @@ export function los(w: World, ax: number, ay: number, az: number, bx: number, by
 
 export function fireY(w: World, u: Unit) { return u.garrison ? u.garrison.topY - 0.6 : u.y + w.def(u.owner, u.kind).eye; }
 export function targetY(t: Target) { return isBuilding(t) ? t.baseY + t.floors * t.fh * 0.5 : t.y + (t.armor === 'air' ? 0 : 1); }
+// air altitude is not high ground: shooting up at a heli must not cost ground units range
+export const rangeY = (w: World, t: Target) => (!isBuilding(t) && t.armor === 'air' ? w.terrain.heightAt(t.x, t.z) + 1 : targetY(t));
 
 export function effRange(w: World, u: Unit, tgtY: number) {
   const d = w.def(u.owner, u.kind);
@@ -82,7 +84,7 @@ export function findTarget(w: World, u: Unit): Target | null {
     if (!e.alive || e.team === u.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
     const dist = Math.hypot(e.x - u.x, e.z - u.z);
     if (dist > maxR || dist < d.minRange) return;
-    if (dist > eff(targetY(e))) return;
+    if (dist > eff(rangeY(w, e))) return;
     if (!spotted(w, u.team, e)) return;
     const threat = w.cfg.dmgMult[w.def(e.owner, e.kind).weapon][d.armor] > 0.3 ? 14 : 0;
     cands.push({ t: e, s: 100 - dist + mult[e.armor] * 20 + threat + (1 - e.hp / e.maxHp) * 10 + (e.lastHit > w.time - 3 ? 4 : 0) });
@@ -128,7 +130,8 @@ export function fire(w: World, u: Unit, t: Target, moving = false) {
 
 function shoot(w: World, x: number, ay: number, z: number, heading: number, t: Target, d0: Gun, owner: number, team: number, accBonus: number, src: Unit | null = null) {
   const k = (src?.rank ? 1 + w.cfg.vet.dmg * src.rank : 1) * paintMult(w, t, owner), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
-  const [tx, ty, tz] = isBuilding(t) ? aimBlock(t, x, z) : [t.x, targetY(t), t.z];
+  const lead = !isBuilding(t) && d.weapon === 'flak' ? Math.hypot(t.x - x, t.z - z) / d.projSpeed / w.dt : 0;
+  const [tx, ty, tz] = isBuilding(t) ? aimBlock(t, x, z) : [t.x + (t.x - t.px) * lead, targetY(t), t.z + (t.z - t.pz) * lead];
   const dist = Math.hypot(tx - x, tz - z);
   const mult = w.cfg.dmgMult[d.weapon];
   if (d.weapon === 'rifle') {

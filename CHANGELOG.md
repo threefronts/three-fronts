@@ -6,6 +6,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 - Carpet Bombing and Strafing Run now send a real bomber or attack helicopter from the map edge nearest your HQ instead of appearing over the target. It can be shot down, which stops the run, and both powers need your HQ standing.
 - The USA HQ now shows its full paint and panel detail instead of flat dark patches.
+- Balance: attack helicopters are no longer near-untouchable. Infantry, tanks and other ground units no longer lose range when firing up at aircraft, so Javelin/RPG teams and tanks now beat an equal value of helicopters; tank cannons do less to aircraft (25% → 12%); AA guns lead moving aircraft.
 - Fixed a desert house that broke into shards and a smeared helipad "H" when zoomed out.
 - The plain brick-box shop is now a detailed corner market.
 - The USA HQ has its walls back and shows your player colour on its upper floor.

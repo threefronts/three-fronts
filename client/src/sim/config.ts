@@ -110,7 +110,7 @@ export const DEFAULT_BALANCE = {
   combat: { moveAccuracy: 0.45, friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
   dmgMult: {
     rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
-    cannon: { inf: 1.35, veh: 1, air: 0.25, bld: 1 },
+    cannon: { inf: 1.35, veh: 1, air: 0.12, bld: 1 },
     rocket: { inf: 0.6, veh: 1.25, air: 0.5, bld: 0.9 },
     shell: { inf: 1.1, veh: 0.8, air: 0, bld: 1.6 },
     bomb: { inf: 1.2, veh: 1, air: 0, bld: 2 },
