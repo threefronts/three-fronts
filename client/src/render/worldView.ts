@@ -181,7 +181,7 @@ function horizon(size: number, biome: string, col: number) {
 export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
-  bMesh: THREE.InstancedMesh; apron: THREE.InstancedMesh; ao: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
+  bMesh: THREE.InstancedMesh; ao: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation; bridges: BridgeView;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
   private lastTerrain = -1;
@@ -237,7 +237,6 @@ export class WorldView {
     this.bMesh = new THREE.InstancedMesh(bg, withFog(buildingMaterial(this.noise)), cap); this.bMesh.count = 0;
     const pan = new PanelTiles(stage.scene, withFog(buildingMaterial(this.noise, true)), 0, BM.facadePanel(), BM.facadePanel(true));
     this.bMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.bMesh.castShadow = this.bMesh.receiveShadow = true; this.bMesh.frustumCulled = false; stage.scene.add(this.bMesh);
-    this.apron = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), withFog(new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1 })), 400); this.apron.count = 0; this.apron.receiveShadow = true; this.apron.frustumCulled = false; stage.scene.add(this.apron);
     const ac = document.createElement('canvas'); ac.width = ac.height = 128; const ax = ac.getContext('2d')!; ax.filter = 'blur(12px)'; ax.fillStyle = 'rgba(0,0,0,0.75)'; ax.fillRect(34, 34, 60, 60);
     this.ao = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 400);
     this.ao.count = 0; this.ao.renderOrder = 1; this.ao.frustumCulled = false; stage.scene.add(this.ao);
@@ -840,16 +839,14 @@ export class WorldView {
   private rebuildBuildings() {
     const S = this.main; S.n = 0; S.pan.reset(); for (const r of Object.values(S.roofs)) r.n = 0;
     const pn: Record<string, number> = {}; for (const k in this.props) pn[k] = 0;
-    let an = 0, ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = []; this.glbB.begin();
+    let ac = 0; this.dyn = []; this.raise = []; this.heads = []; this.bldEm = []; this.glbB.begin();
     for (const b of this.client.buildings) {
       b.dirty = false; this.rubble(b, pn); if (b.state === 2 && b.frac <= 0) continue;
       const bq = b.yaw ? this.q.setFromAxisAngle(this.up, -b.yaw) : this.q.identity();
       if (ac < 400) { this.m.compose(this.p.set(b.cx, b.baseY + 0.12, b.cz), bq, this.sc.set(4.3 * (b.w + 0.3), 1, 4.3 * (b.d + 0.3))); this.ao.setMatrixAt(ac++, this.m); }
-      if (an < 400 && (this.client.biome !== 'urban' || b.owner >= 0)) { this.m.compose(this.p.set(b.cx, b.baseY + 0.1, b.cz), bq, this.sc.set(b.w * 2 + 1.0, 0.25, b.d * 2 + 1.0)); this.apron.setMatrixAt(an++, this.m); }
       this.emitBuilding(b, S, pn);
     }
     this.flush(S); this.glbB.end();
-    this.apron.count = an; this.apron.instanceMatrix.needsUpdate = true;
     this.ao.count = ac; this.ao.instanceMatrix.needsUpdate = true;
     if (this.city && this.stage.quality !== 'low') this.dress(pn);
     for (const k in this.props) { if (DYN.includes(k) || HEADS.includes(k)) continue; const m = this.props[k]; m.count = k === 'lamp' ? this.lampN : pn[k]; m.instanceMatrix.needsUpdate = true; this.teamAttr.get(m)!.needsUpdate = true; }

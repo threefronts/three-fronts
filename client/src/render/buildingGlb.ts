@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loadGlb } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { withFog } from './fog';
-import { teamRim, teamTop } from './vehicles';
+import { markSourceTeam, teamTop } from './vehicles';
 
 // buildings.glb meshes are cut along the sim's cell grid; the _CELL vertex attribute is the sim cell index (j * W + i) * F + k.
 // Each mesh draws all its buildings in one instanced call; a per-mesh state texture holds alive / damage per cell and instance row.
@@ -16,8 +16,6 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
 };
 const CITY_POOL: Record<string, { count: number; biomes?: Biome[] }> = { house: { count: 5, biomes: ['desert'] }, apartment: { count: 3 }, shop: { count: 3 } };
 const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
-// [lo, hi, inset, deck] for teamRim: models whose team colour goes on the balcony parapet instead of the top band
-const RIM: Record<string, [number, number, number, number]> = { hq_aegis: [0.4, 0.47, 0.06, 0.445] };
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
   ...Object.entries(CITY_POOL).flatMap(([t, p]) => (p.count === 1 ? [t] : Array.from({ length: p.count }, (_, i) => `${t}_${i}`))),
@@ -38,14 +36,14 @@ async function build(): Promise<BuildingModels> {
   gltf.scene.updateMatrixWorld(true);
   const geos = new Map<string, THREE.BufferGeometry>(), feet = new Map<string, Footprint>(), maps = new Map<string, THREE.Texture>();
   for (const node of gltf.scene.children) {
-    const parts: THREE.BufferGeometry[] = [];
+    const meshes: THREE.Mesh[] = [];
     node.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
       const m = o as THREE.Mesh, map = (m.material as THREE.MeshStandardMaterial).map;
-      parts.push(painted(m)); if (map) maps.set(node.name, map);
+      meshes.push(m); if (map) maps.set(node.name, map);
     });
-    const g = mergeGeometries(parts)!, rim = RIM[node.name.replace(/_lod$/, '')];
-    geos.set(node.name, rim ? teamRim(g, ...rim) : teamTop(g, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
+    const g = mergeGeometries(meshes.map(painted))!;
+    geos.set(node.name, markSourceTeam(g, meshes) ? g : teamTop(g, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
   return {

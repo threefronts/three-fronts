@@ -6,6 +6,8 @@ import bpy, sys, os, glob, math, re
 import numpy as np
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from team import mark_team, team_lookup
 
 SRC, OUT, *PREVIEW = sys.argv[sys.argv.index('--') + 1:]
 
@@ -31,7 +33,7 @@ RIGID = {
 }
 # the busy bulldozer reads cleaner coarse, the thin rusted pickup panels shred fine
 VOXELS_PER_LENGTH = {'jeep_aegis': 300, 'jeep_militia': 200, 'truck': 300, 'dozer': 160}
-YAW = {'jeep_militia': 90}
+YAW = {'jeep_militia': -90}
 HULL_TRIS, TURRET_TRIS, HELI_TRIS, MISSILE_TRIS = 11000, 4800, 11000, 2400
 LOD_SHARE = 0.3
 
@@ -75,6 +77,7 @@ def texture_sampler(o):
         hit, _, fi, _ = bvh.find_nearest(point); (a, ua), (b, ub), (c, uc) = corners[fi]
         u, v, _ = barycentric_transform(hit, a, b, c, ua, ub, uc)
         return px[int(v * h) % h, int(u * w) % w]
+    sample.team = team_lookup(o)
     return sample
 
 
@@ -114,6 +117,7 @@ def bake(o, sample, name):
     rgb = np.array([np.mean([sample(q) for q in qs], 0) for qs in pts])
     o.data.materials.clear(); o.data.materials.append(material(f'{name}_Body', (1, 1, 1)))
     o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.c_[rgb, np.ones(len(rgb))].astype(np.float32).ravel())
+    mark_team(o, sample.team)
 
 
 def verts(o): return np.array([v.co[:] for v in o.data.vertices])

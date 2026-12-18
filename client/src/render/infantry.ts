@@ -18,7 +18,7 @@ const clipSet = (kind: InfantryKind) => (kind === 'medic' || kind === 'worker' ?
 const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, UNIT_SCALE = 1.12, LOD_CELL = 0.05;
 // camo parts are re-greyed so the camo shader sets their hue; mask 1 = pure team colour
 type Paint = Record<string, [mask: number, greyOrColour: number]>;
-const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.05, 0x737373], Vest: [0.98, 0x8a8a8a] };
+const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.98, 0x8a8a8a], Vest: [0.98, 0x8a8a8a] };
 const PAINT: Record<InfantryKind, Paint> = {
   rifle: SOLDIER_PAINT, rpg: SOLDIER_PAINT, sniper: SOLDIER_PAINT,
   medic: { ...SOLDIER_PAINT, Vest: [0, 0xdedbd2] },

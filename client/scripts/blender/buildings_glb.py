@@ -6,6 +6,8 @@ import bpy, sys, os, math
 import numpy as np
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from team import mark_team, team_lookup
 
 SRC, OUT, *PREVIEW = sys.argv[sys.argv.index('--') + 1:]
 
@@ -27,7 +29,7 @@ CELL, FILL, VSCALE = 2.0, 0.96, 1.3
 TRI_PER_CELL = {'house': 320, 'apartment': 190, 'shop': 320}
 # voxel divisions along the longest side; the flak lattice needs finer voxels to stay open
 VOXELS_PER_LENGTH = {'FLAK1': 360}
-# linear rgb of a slab added under models whose ground floor is open pillars, so the apron does not show through
+# linear rgb of a slab added under models whose ground floor is open pillars, so the ground does not show through
 FLOOR = {'hq_aegis': (0.12, 0.115, 0.1)}
 # texture size for models whose atlas detail is too fine for one colour per vertex; the rest keep vertex colours only
 TEXTURE = {'hq_aegis': 1024}
@@ -97,6 +99,7 @@ def texture_sampler(o, islands=None):
         u, v, _ = locate(point)
         return px[int(v * h) % h, int(u * w) % w]
     sample.locate, sample.img = locate, img
+    sample.team = team_lookup(o)
     return sample
 
 
@@ -115,6 +118,7 @@ def bake(o, sample, name):
     rgb = np.array([np.mean([sample(q) for q in qs], 0) for qs in pts])
     o.data.materials.clear(); o.data.materials.append(material(name, (1, 1, 1)))
     o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.c_[rgb, np.ones(len(rgb))].astype(np.float32).ravel())
+    mark_team(o, sample.team)
 
 
 def texture(o, sample, islands, size, name):
@@ -134,6 +138,7 @@ def texture(o, sample, islands, size, name):
     m = material(name, (1, 1, 1)); t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = img
     m.node_tree.links.new(t.outputs['Color'], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
     me.materials.clear(); me.materials.append(m)
+    mark_team(o, sample.team)
 
 
 def dilate(px, steps=24):

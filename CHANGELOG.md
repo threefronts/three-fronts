@@ -13,6 +13,10 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - Placing a building shows its outline and an EXIT arrow where its units come out.
 - Move, attack and defend markers, rally lines, hero rings and the bombing-run line show again.
 - A match starts with your builder selected.
+- Player colour now sits on chosen parts of every faction building and vehicle: HQ roof rims, tent roofs, hangar stripe, bunker and watchtower roofs, flak ring, helipad border; a stripe along the sides of cars, tanks, helicopters and the Chinook; tank barrel tips; aircraft wingtips.
+- Infantry wear helmets in player colour.
+- Buildings no longer stand on a grey ground slab.
+- The GLA technical no longer drives backwards.
 - Buildings keep more detail when zoomed out.
 - Balance: Reactive Plating (+20% vehicle HP) is now researched at the Tech Lab instead of the factory.
 

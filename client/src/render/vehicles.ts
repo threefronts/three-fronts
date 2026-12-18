@@ -25,11 +25,11 @@ async function build(): Promise<Vehicles> {
   gltf.scene.updateMatrixWorld(true);
   const geos = new Map<string, THREE.BufferGeometry>(), metas = new Map<string, Record<string, number>>();
   for (const node of gltf.scene.children) {
-    const parts: THREE.BufferGeometry[] = [];
-    node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    const g = shadeByHeight(mergeGeometries(parts)!), base = node.name.replace(LOD_SUFFIX, '');
-    const striped = SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : teamStripe(g, ROUNDED_TURRET.test(base) ? Infinity : node.userData.turretY);
-    geos.set(node.name, BARREL.test(base) ? teamMuzzle(striped) : striped);
+    const meshes: THREE.Mesh[] = [];
+    node.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    const g = shadeByHeight(mergeGeometries(meshes.map(painted))!), base = node.name.replace(LOD_SUFFIX, '');
+    if (markSourceTeam(g, meshes)) geos.set(node.name, g);
+    else { const striped = SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : teamStripe(g, ROUNDED_TURRET.test(base) ? Infinity : node.userData.turretY); geos.set(node.name, BARREL.test(base) ? teamMuzzle(striped) : striped); }
     metas.set(node.name, node.userData as Record<string, number>);
   }
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
@@ -118,19 +118,14 @@ export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_
   return g;
 }
 
-// a parapet ring: faces in the [lo, hi] height share whose centre lies within inset (share of the ring's span) of its outer edge;
-// up-facing faces below deck are the roof floor inside the ring, so they stay unpainted
-export function teamRim(g: THREE.BufferGeometry, lo: number, hi: number, inset: number, deck: number) {
-  g.computeBoundingBox();
-  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, H = max.y - min.y, y0 = min.y + lo * H, y1 = min.y + hi * H, yd = min.y + deck * H;
-  const lo2 = new THREE.Vector2(Infinity, Infinity), hi2 = new THREE.Vector2(-Infinity, -Infinity), faces: number[] = [];
-  for (let i = 0; i < p.count; i++) if (p.getY(i) >= y0 && p.getY(i) <= y1) { lo2.min(new THREE.Vector2(p.getX(i), p.getZ(i))); hi2.max(new THREE.Vector2(p.getX(i), p.getZ(i))); }
-  const ex = inset * (hi2.x - lo2.x), ez = inset * (hi2.y - lo2.y);
-  for (let i = 0; i < p.count; i += 3) {
-    const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
-    if (Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < y0 || y > y1 || (y < yd && nrm.getY(i) > 0.9)) continue;
-    if (x - lo2.x < ex || hi2.x - x < ex || z - lo2.y < ez || hi2.y - z < ez) faces.push(i);
+// faces of meshes whose material is named team* (marked in the source model, see scripts/blender/team.py); false when there are none
+export function markSourceTeam(g: THREE.BufferGeometry, meshes: THREE.Mesh[]) {
+  const faces: number[] = []; let o = 0;
+  for (const m of meshes) {
+    const n = m.geometry.index?.count ?? m.geometry.attributes.position.count;
+    if ((m.material as THREE.Material).name.startsWith('team')) for (let i = 0; i < n; i += 3) faces.push(o + i);
+    o += n;
   }
-  markTeam(g, faces);
-  return g;
+  if (faces.length) markTeam(g, faces);
+  return faces.length > 0;
 }
