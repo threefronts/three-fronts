@@ -11,9 +11,9 @@ const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1255/chro
 const CLIPS = [
   { name: 'wide', map: 'twinrivers', seed: 2, at: 420, fac: 'aegis', zoom: 95, push: 0.9965 },
   { name: 'dunes', map: 'dunes', seed: 4, at: 300, daynight: 'day', fac: 'aegis', zoom: 34, army: [['tank', 6], ['heli', 3], ['squad', 6], ['jeep', 2]] },
-  { name: 'city', map: 'city', seed: 7, at: 420, fac: 'dominion', zoom: 32, army: [['squad', 12], ['tank', 6], ['rpg', 4]] },
-  { name: 'valley', map: 'valley', seed: 3, at: 360, fac: 'aegis', zoom: 30, army: [['heli', 4], ['tank', 4], ['apc', 2]] },
-  { name: 'steppe', map: 'steppe', seed: 9, at: 420, fac: 'dominion', zoom: 36, army: [['tank', 8], ['howitzer', 3], ['squad', 8]] },
+  { name: 'city', map: 'city', seed: 7, at: 420, fac: 'dominion', zoom: 32, army: [['squad', 12], ['tank', 6], ['rpg', 4], ['apc', 2]] },
+  { name: 'valley', map: 'valley', seed: 3, at: 360, daynight: 'day', fac: 'aegis', zoom: 30, army: [['heli', 4], ['tank', 4], ['apc', 2]] },
+  { name: 'steppe', map: 'steppe', seed: 9, at: 420, fac: 'dominion', zoom: 36, army: [['tank', 8], ['howitzer', 3], ['hunter', 2], ['squad', 8]] },
   { name: 'night', map: 'highlands', seed: 5, at: 360, fac: 'militia', zoom: 32, night: true, army: [['squad', 10], ['rpg', 6], ['jeep', 4], ['tank', 3]] },
 ].filter((c) => !ONLY || c.name === ONLY);
 
