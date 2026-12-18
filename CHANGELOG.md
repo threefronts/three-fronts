@@ -4,6 +4,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- The Field Manual has tabs for Controls, Concepts and factions, with hotkeys grouped by task, drawn key caps and mouse buttons, and an icon card for every concept. In a match it opens on your faction.
 - Moving vehicles run over enemy infantry. Your own and allied infantry step out of the way unharmed.
 - New models for the USA Paladin, the Chinese rocket artillery, AA tank, ATGM carrier, scout jeep and APC, and the MEC car bomb. China no longer borrows the US Humvee and MRAP.
 - The MEC light tank is now an old, rusted tank that no longer looks like the other factions' tanks.
