@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.10.0 - 2026-12-18
+
 - MEC production buildings can no longer pack up into a convoy and move. The ability saw almost no use.
 - The Field Manual has tabs for Controls, Concepts and factions, with hotkeys grouped by task, drawn key caps and mouse buttons, and an icon card for every concept. In a match it opens on your faction.
 - Moving vehicles run over enemy infantry. Your own and allied infantry step out of the way unharmed.
