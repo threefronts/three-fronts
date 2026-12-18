@@ -4,6 +4,7 @@ import type { Ctx } from '../ctx';
 import type { CameraRig } from './camera';
 import type { Feedback } from './feedback';
 import { onScreen, pickUnit, screenOf } from './picking';
+import { ownHq } from './rules';
 
 export class Selection {
   private groupN = -1; private groupT = 0;
@@ -23,6 +24,7 @@ export class Selection {
   }
 
   nextIdle() { const l = this.idleBuilders(); if (!l.length) return; this.jumpTo(l[this.idleIdx++ % l.length]); }
+  selectStart() { const u = this.idleBuilders()[0]; if (u) this.replace([u.id]); else this.ctx.selB = ownHq(this.ctx)?.id ?? null; }
   idleBuilders() { const c = this.ctx; return c.client.units.filter((u) => u.owner === c.me && (u.kind === 'builder' || u.kind === 'worker') && u.idle && !u.garrison); }
 
   cycleBuilding(type: BuildingType, center: boolean) {

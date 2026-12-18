@@ -38,6 +38,7 @@ export class Controls {
   flash(text: string) { this.feedback.flash(text); }
   jumpAlert() { this.camera.jumpAlert(); }
   nextIdle() { this.selection.nextIdle(); }
+  selectStart() { this.selection.selectStart(); }
   nextIdleArmy() { this.selection.nextIdleArmy(); }
   idleBuilders() { return this.selection.idleBuilders(); }
   selectArmy() { this.selection.selectArmy(); }

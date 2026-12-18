@@ -9,7 +9,10 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - Balance: attack helicopters are no longer near-untouchable. Infantry, tanks and other ground units no longer lose range when firing up at aircraft, so Javelin/RPG teams and tanks now beat an equal value of helicopters; tank cannons do less to aircraft (25% → 12%); AA guns lead moving aircraft.
 - Fixed a desert house that broke into shards and a smeared helipad "H" when zoomed out.
 - The plain brick-box shop is now a detailed corner market.
-- The USA HQ has its walls back and shows your player colour on its upper floor.
+- The USA HQ has its walls back and shows your player colour on its balcony railing.
+- Placing a building shows its outline and an EXIT arrow where its units come out.
+- Move, attack and defend markers, rally lines, hero rings and the bombing-run line show again.
+- A match starts with your builder selected.
 - Buildings keep more detail when zoomed out.
 - Balance: Reactive Plating (+20% vehicle HP) is now researched at the Tech Lab instead of the factory.
 

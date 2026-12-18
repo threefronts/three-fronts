@@ -7,13 +7,13 @@ const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n)
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
 
 export class Overlay {
-  g: CanvasRenderingContext2D; private pr = { x: 0, y: 0, z: 0 }; private warn: { x: number; z: number; r: number; until: number; start: number; owner: number }[] = [];
+  g: CanvasRenderingContext2D; private warn: { x: number; z: number; r: number; until: number; start: number; owner: number }[] = [];
   private rangeKey = ''; private rangePoly: [number, number][] = []; private rangeAt = 0; private dpr = 1;
   private cameraKey = ''; private ringPaths = new Map<string, { cameraKey: string; terrainVersion: number; path: Path2D }>();
   constructor(private ctx: Ctx, private canvas: HTMLCanvasElement) { this.g = canvas.getContext('2d')!; }
 
   resize() { this.dpr = Math.min(1.5, devicePixelRatio); this.canvas.width = innerWidth * this.dpr; this.canvas.height = innerHeight * this.dpr; this.canvas.style.width = innerWidth + 'px'; this.canvas.style.height = innerHeight + 'px'; }
-  private P(x: number, y: number, z: number) { return this.ctx.stage.project(x, y, z, this.pr); }
+  private P(x: number, y: number, z: number) { return this.ctx.stage.project(x, y, z, { x: 0, y: 0, z: 0 }); }
 
   private ring(x: number, y: number, z: number, r: number, fill: string | null, stroke: string, lw = 2, n = 28) {
     const g = this.g, terrainVersion = this.ctx.client.terrainVersion, key = `${x}|${z}|${r}|${n}`;
@@ -258,6 +258,7 @@ export class Overlay {
       g.lineTo(p1.x - ux * 10 - uy * 6, p1.y - uy * 10 + ux * 6);
       g.lineTo(p1.x - ux * 10 + uy * 6, p1.y - uy * 10 - ux * 6);
       g.closePath(); g.fillStyle = c.build.anchor ? '#ffd978' : '#7dffa6'; g.fill();
+      this.pill('EXIT', p1.x + ux * 22, p1.y + uy * 14, c.build.anchor ? '#ffd978' : '#7dffa6', 10);
       this.drawPlacementRings(cx, cz);
     } else { const p = this.P(cx, t.heightAt(cx, cz) + 4, cz); this.pill(r.reason, p.x, p.y, '#ff9a8a', 12); }
   }

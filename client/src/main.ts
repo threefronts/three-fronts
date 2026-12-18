@@ -159,7 +159,7 @@ async function boot() {
   createDebug(ctx);
   mountVoice(ctx);
   mountMission(ctx);
-  controls.centerBase();
+  controls.centerBase(); if (!ctx.spectate) controls.selectStart();
   await load.set(0.8, 'Compiling shaders…'); stage.renderer.compile(stage.scene, stage.camera);
   stage.target.y = 0; (window as any).__game = { client, stage, view: ctx.view, fx: ctx.fx, ctx, controls, spec, overlay, minimap, hud };
   mountSaves(ctx, menu);

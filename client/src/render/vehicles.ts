@@ -117,3 +117,20 @@ export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_
   markTeam(g, faces);
   return g;
 }
+
+// a parapet ring: faces in the [lo, hi] height share whose centre lies within inset (share of the ring's span) of its outer edge;
+// up-facing faces below deck are the roof floor inside the ring, so they stay unpainted
+export function teamRim(g: THREE.BufferGeometry, lo: number, hi: number, inset: number, deck: number) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, H = max.y - min.y, y0 = min.y + lo * H, y1 = min.y + hi * H, yd = min.y + deck * H;
+  const lo2 = new THREE.Vector2(Infinity, Infinity), hi2 = new THREE.Vector2(-Infinity, -Infinity), faces: number[] = [];
+  for (let i = 0; i < p.count; i++) if (p.getY(i) >= y0 && p.getY(i) <= y1) { lo2.min(new THREE.Vector2(p.getX(i), p.getZ(i))); hi2.max(new THREE.Vector2(p.getX(i), p.getZ(i))); }
+  const ex = inset * (hi2.x - lo2.x), ez = inset * (hi2.y - lo2.y);
+  for (let i = 0; i < p.count; i += 3) {
+    const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    if (Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < y0 || y > y1 || (y < yd && nrm.getY(i) > 0.9)) continue;
+    if (x - lo2.x < ex || hi2.x - x < ex || z - lo2.y < ez || hi2.y - z < ez) faces.push(i);
+  }
+  markTeam(g, faces);
+  return g;
+}
