@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
-import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
+import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_LOCK_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
 import { World } from '../sim/world';
 import { Building, Unit } from '../sim/entities';
-import { deployed, stealthed } from '../sim/abilities';
+import { deployed, lockedOn, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 import { getMission, missionInfo, sidesOf, startMission } from '../campaign/missions';
@@ -71,6 +71,7 @@ function playerInfo(world: World) {
 function snapshot(world: World): Snap {
   rec.record(world);
   const us = viewer < 0 ? world.units : world.units.filter((u) => u.team === viewer || (!u.garrison && !u.ride && !hidden(world, u.x, u.z) && !stealthed(world, u))), units = new Float32Array(us.length * U_STRIDE);
+  const targeted = new Set(world.units.filter((u) => u.lockT > 0).map((u) => u.lockId)), locked = new Set(world.units.filter((u) => u.lockT >= world.cfg.abilities.lock.time).map((u) => u.lockId));
   us.forEach((u, i) => {
     const o = i * U_STRIDE;
     units[o] = u.id; units[o + 1] = KINDS.indexOf(u.kind); units[o + 2] = u.owner; units[o + 3] = u.x; units[o + 4] = u.z; units[o + 5] = u.y;
@@ -79,13 +80,14 @@ function snapshot(world: World): Snap {
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
-      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0);
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0) | (targeted.has(u.id) ? UF.lockedOn : 0) | (locked.has(u.id) ? UF.lockDone : 0) | (u.tandem && (viewer < 0 || u.team === viewer) ? UF.tandem : 0);
     units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
+    units[o + U_LOCK_SLOT] = lockedOn(world, u) ? Math.min(1, u.lockT / world.cfg.abilities.lock.time) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
   ws.forEach((u, i) => { const o = i * W_STRIDE; wrecks[o] = u.id; wrecks[o + 1] = KINDS.indexOf(u.kind); wrecks[o + 2] = u.owner; wrecks[o + 3] = u.x; wrecks[o + 4] = u.z; wrecks[o + 5] = u.y; wrecks[o + 6] = u.heading; wrecks[o + 7] = u.wreckT; wrecks[o + 8] = recoverable(world, u) ? u.recover / world.cfg.fx.recovery.time : -1; wrecks[o + 9] = u.scrap ?? 0; });
   const ps = viewer < 0 ? world.projectiles : world.projectiles.filter((p) => !hidden(world, p.x, p.z)), projs = new Float32Array(ps.length * P_STRIDE);
-  ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); projs[o + 7] = p.src?.kind === 'howitzer' && world.players[p.owner]?.faction === 'militia' ? 1 : 0; });
+  ps.forEach((p, i) => { const o = i * P_STRIDE; projs[o] = p.x; projs[o + 1] = p.y; projs[o + 2] = p.z; projs[o + 3] = p.vx; projs[o + 4] = p.vy; projs[o + 5] = p.vz; projs[o + 6] = WEAPONS.indexOf(p.weapon); projs[o + 7] = p.guided ? 2 : p.heavy ? 3 : p.src?.kind === 'howitzer' && world.players[p.owner]?.faction === 'militia' ? 1 : 0; });
   const newB = world.buildings.filter((b) => !sent.has(b.id) && shown(b)); newB.forEach((b) => sent.add(b.id));
   const bs = world.buildings.filter((b) => sent.has(b.id) && seen(world, b)), binfo = new Float32Array(bs.length * BI_STRIDE), bdirty: Snap['bdirty'] = [], queues: Snap['queues'] = [], research: Snap['research'] = [];
   bs.forEach((b: Building, i) => {
@@ -166,6 +168,7 @@ function handle(c: Cmd) {
     case 'recover': w.recover(unattached(w, c.ids), c.wid); break;
     case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
     case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
+    case 'tandem': w.loadTandem(c.pid, ids(w, c.ids)); break;
     case 'pack': w.pack(c.pid, c.bid); break;
     case 'unpack': w.unpack(c.pid, c.uid, c.x, c.z, !!c.rot, c.dir ?? null, c.yaw); break;
     case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;

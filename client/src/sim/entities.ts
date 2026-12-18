@@ -18,7 +18,7 @@ export class Unit {
   heading: number; turret: number; cd = 0; scan = 0; wreckT = 0; stuck = 0; flash = 0; lastHit = -99;
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
-  paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0; cloak = false; locked = false;
+  paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0; cloak = false; locked = false; lockT = 0; lockId = -1; tandem = false;
   packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null; yaw?: number } | null = null;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
@@ -75,6 +75,8 @@ export interface Marker { id: number; kind: 'attack' | 'defend'; team: number; o
 export interface Projectile {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; weapon: Weapon; tx: number; tz: number; ty: number;
   owner: number; team: number; dmg: number; splash: number; life: number; px: number; py: number; pz: number; src?: Unit | null; power?: boolean;
+  heavy?: boolean;
+  guided?: { t: Unit; x0: number; y0: number; z0: number; T: number; apex: number };
 }
 
 export interface Tally { made: Record<string, number>; killed: Record<string, number>; lost: Record<string, number>; built: Record<string, number>; powers: Record<string, number>; captures: number; bldLost: number }

@@ -4,7 +4,11 @@ import type { Ctx } from '../ctx';
 import { classic, factionOf } from '../ctx';
 
 export const mineOf = (c: Ctx) => c.client.units.filter((u) => c.sel.has(u.id));
-export const howitzersSelected = (c: Ctx) => [...c.sel].some((id) => { const u = c.client.unitById.get(id); return u?.owner === c.me && (u.kind === 'howitzer' || u.kind === 'chinook'); });
+export const isJavelin = (c: Ctx, u: ViewUnit) => u.kind === 'rpg' && !classic(c) && factionOf(c, u.owner)?.id === c.cfg.abilities.lock.faction;
+export const deployable = (c: Ctx, u: ViewUnit) => u.owner === c.me && (u.kind === 'howitzer' || u.kind === 'chinook' || isJavelin(c, u));
+export const tandemCapable = (c: Ctx, u: ViewUnit) => u.owner === c.me && u.kind === 'rpg' && !classic(c) && factionOf(c, u.owner)?.id === 'militia';
+export const tandemSelected = (c: Ctx) => [...c.sel].some((id) => { const u = c.client.unitById.get(id); return !!u && tandemCapable(c, u); });
+export const deployablesSelected = (c: Ctx) => [...c.sel].some((id) => { const u = c.client.unitById.get(id); return !!u && deployable(c, u); });
 export const seats = (c: Ctx, u: ViewUnit) => carrySeats(c.cfg, u.kind, factionOf(c, u.owner)?.id ?? '');
 export const airborne = (u: ViewUnit) => u.kind === 'heli' || (u.kind === 'chinook' && u.deploy < 2);
 export const myTeam = (c: Ctx) => c.client.players[c.me]?.team ?? 0;

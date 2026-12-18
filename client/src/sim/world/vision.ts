@@ -1,4 +1,5 @@
 import { visionMult } from '../daycycle';
+import { lockedOn } from '../abilities';
 import { stormMult } from '../habits';
 import type { World } from '../world';
 import { unitDef } from './units';
@@ -24,7 +25,7 @@ export function stepVision(w: World, dt: number) {
   const smokes = w.zones.filter((z) => z.kind === 'smoke' && z.until > w.time), see = w.cfg.powers.smoke.see;
   const blind = (team: number, x: number, z: number, r: number) => (smokes.some((s) => s.team !== team && Math.hypot(x - s.x, z - s.z) <= s.r) ? Math.min(r, see) : r);
   for (const u of w.units) if (u.alive) {
-    const uvm = flares.length && lit(u.x, u.z) ? Math.max(vm, w.visionK) : vm;
+    const uvm = (flares.length && lit(u.x, u.z)) || lockedOn(w, u) ? Math.max(vm, w.visionK) : vm;
     stamp(u.team, u.x, u.z, blind(u.team, u.x, u.z, unitDef(w, u.owner, u.kind).vision * uvm * (storm ? stormMult(w, u, 'vision') : 1)));
     if (u.paintT > w.time && uplinkTeams.has(u.paintTeam)) stamp(u.paintTeam, u.x, u.z, R);
   }

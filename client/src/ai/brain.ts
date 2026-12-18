@@ -2,8 +2,9 @@ import { DEFENSES, HERO, UNIT_REQUIRES, canBuildWith, isAir, isHero, isInf, isLa
 import { buildRequires, incomeBuilding, localBuilding, localUnit, unitAllowed } from '../sim/factions';
 import { carryCap, firePort } from '../sim/world/transport';
 import { pickLock, treeOf } from '../sim/world/general';
-import { BOLT, boltCost, boltable, habit, recoverCost, recoverable, type BoltKind } from '../sim/habits';
+import { BOLT, boltCost, boltable, habit, recoverCost, recoverable, tandemCapable, type BoltKind } from '../sim/habits';
 import { checkPlacement, inSight } from '../sim/placement';
+import { locks } from '../sim/abilities';
 import type { Building, CapturePoint, Unit } from '../sim/entities';
 import { canEnter } from '../sim/movement';
 import { damaged } from '../sim/buildings';
@@ -116,6 +117,8 @@ export class AIPlayer implements Ticker {
       if (rubble) w.fortRubble(this.pid, rubble.id, [idle[0].id]);
     }
     if (habit(w, this.pid, 'militia')) {
+      const rpgs = all.filter((u) => !u.tandem && tandemCapable(w, u) && u.target && 'armor' in u.target && u.target.armor === 'veh' && w.rng.next() < 0.3);
+      if (rpgs.length) w.loadTandem(this.pid, rpgs);
       for (const k of ['armor', 'rockets', 'turbo'] as BoltKind[]) {
         if (me.scrap < boltCost(w, k)) break;
         const v = all.filter((u) => boltable(w, u) && !(u.bolts & BOLT[k])).sort((a, b) => w.cfg.units[b.kind].cost - w.cfg.units[a.kind].cost)[0];
@@ -166,6 +169,8 @@ export class AIPlayer implements Ticker {
     if (this.diff === 'easy') return;
     const hs = own.filter((u) => u.kind === 'howitzer' && u.deployT < 0 && !u.garrison && (u.order.type === 'idle' || (this.mode === 'attack' && !this.tasks.has(u.id) && this.inRange(u))));
     if (hs.length) this.w.toggleDeploy(hs);
+    const jv = own.filter((u) => u.deployT < 0 && locks(this.w, u) && !u.garrison && !u.ride && u.target && 'armor' in u.target && u.target.armor !== 'inf' && this.w.rng.next() < 0.3);
+    if (jv.length) this.w.toggleDeploy(jv);
   }
 
   private inRange(u: Unit) {
@@ -178,8 +183,12 @@ export class AIPlayer implements Ticker {
     return w.units.filter((u) => u.alive && u.team !== t && !u.garrison && w.visible(t, u.x, u.z));
   }
   private power(us: Unit[]) { let s = 0; for (const u of us) s += this.w.cfg.units[u.kind].cost * (u.hp / u.maxHp); return s; }
+  private braced(u: Unit) {
+    const w = this.w, A = w.cfg.abilities;
+    return u.deployT >= 0 && locks(w, u) && (u.lockT > 0 || !!u.target || w.time - u.firedT < 5 || u.deployT < A.deploy.setup + A.lock.time + 1);
+  }
   private go(us: Unit[], x: number, z: number, attack = true) {
-    const todo = us.filter((u) => (u.order.type === 'idle' && !(u.deployT >= 0 && Math.hypot(u.x - x, u.z - z) < 16)) || Math.hypot(u.order.x - x, u.order.z - z) > 6);
+    const todo = us.filter((u) => !this.braced(u)).filter((u) => (u.order.type === 'idle' && !(u.deployT >= 0 && Math.hypot(u.x - x, u.z - z) < 16)) || Math.hypot(u.order.x - x, u.order.z - z) > 6);
     if (todo.length) this.w.orderMove(todo, x, z, attack);
   }
   private enemyBases() { return this.w.players.filter((p) => p.team !== this.me.team && !p.defeated); }

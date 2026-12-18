@@ -7,7 +7,7 @@ import type { CameraRig } from './camera';
 import type { Feedback } from './feedback';
 import { cancelMode } from './modes';
 import type { Selection } from './selection';
-import { hasHabit, howitzersSelected, mineOf, seats, trainTarget } from './rules';
+import { hasHabit, deployablesSelected, tandemSelected, mineOf, seats, trainTarget } from './rules';
 
 export class Hotkeys {
   readonly held = new Set<string>(); focused = true;
@@ -41,7 +41,8 @@ export class Hotkeys {
     if (k === 'j' && c.sel.size) { c.client.send({ c: 'hold', ids: [...c.sel] }); this.fb.flash('Hold Position'); }
     if (k === 'g' && c.sel.size) c.mode = 'guard';
     if (k === 'v' && c.sel.size) { c.client.send({ c: 'scatter', ids: [...c.sel] }); this.fb.ack('move'); this.fb.flash('Scatter'); }
-    if (k === 'd' && howitzersSelected(c)) c.client.send({ c: 'deploy', ids: [...c.sel] });
+    if (k === 'd' && deployablesSelected(c)) c.client.send({ c: 'deploy', ids: [...c.sel] });
+    else if (k === 'd' && tandemSelected(c)) c.client.send({ c: 'tandem', pid: c.me, ids: [...c.sel] });
     if (k === 'u') this.unload();
     if (k === ' ' || k === 'h') { e.preventDefault(); this.camera.centerBase(); }
     if (k === 'i') this.selection.nextIdle();

@@ -6,7 +6,7 @@ import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, rangeY, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { STALE, type NavClass } from './nav';
-import { deployed, deploying } from './abilities';
+import { deployed, deploying, stepLock } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
 import type { World } from './world';
 import { firePort, land, landed } from './world/transport';
@@ -149,7 +149,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
 
   const moving = dest !== null && u.deployT < 0;
   u.scan -= dt;
-  if (o.type !== 'attack' && o.type !== 'forceFire' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving)) {
+  if (o.type !== 'attack' && o.type !== 'forceFire' && (u.scan <= 0 || !u.target) && !(u.kind === 'howitzer' && moving) && !(u.lockT > 0 && u.target)) {
     u.scan = 0.35 + w.rng.next() * 0.3; u.target = findTarget(w, u);
   }
   const t = u.target;
@@ -165,9 +165,13 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       if (isInf(u.kind) && !moving) u.heading += clamp(angDiff(u.heading, aim), -d.turn * dt, d.turn * dt);
       u.turret = u.heading;
     }
-    if (inRange && aligned && u.cd <= 0 && spotted(w, u.team, t) && (!moving || !STILL_FIRE.includes(u.kind)) && !deploying(w, u)) fire(w, u, t, moving);
-  } else if (hasTurret(u.kind)) u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
-  else u.turret = u.heading;
+    const seen = spotted(w, u.team, t), locked = stepLock(w, u, t, inRange && seen, dt);
+    if (inRange && aligned && u.cd <= 0 && seen && locked && (!moving || !STILL_FIRE.includes(u.kind)) && !deploying(w, u)) fire(w, u, t, moving);
+  } else {
+    stepLock(w, u, null, false, dt);
+    if (hasTurret(u.kind)) u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);
+    else u.turret = u.heading;
+  }
 
   if (!dest || u.garrison || u.deployT >= 0) {
     u.stuck = 0;

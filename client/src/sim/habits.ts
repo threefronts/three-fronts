@@ -142,6 +142,15 @@ export function applyBolt(w: World, pid: number, us: Unit[], k: BoltKind) {
     w.emit({ t: 'bolt', x: u.x, z: u.z, owner: pid, k });
   }
 }
+export const tandemCapable = (w: World, u: Unit) => u.alive && u.kind === 'rpg' && habit(w, u.owner, 'militia');
+export function loadTandem(w: World, pid: number, us: Unit[]) {
+  const p = w.players[pid], cost = w.cfg.fx.tandem.cost;
+  for (const u of us) {
+    if (u.owner !== pid || u.tandem || !tandemCapable(w, u) || p.scrap < cost) continue;
+    p.scrap -= cost; u.tandem = true;
+    w.emit({ t: 'bolt', x: u.x, z: u.z, owner: pid, k: 'tandem' });
+  }
+}
 export const boltDmg = (w: World, u: Unit) => (u.bolts & BOLT.rockets ? 1 + w.cfg.fx.bolts.rocketsDmg : 1);
 export const boltSpeed = (w: World, u: Unit) => (u.bolts & BOLT.turbo ? 1 + w.cfg.fx.bolts.turboSpeed : 1);
 

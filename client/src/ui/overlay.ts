@@ -1,6 +1,7 @@
 import type { ViewUnit } from '../client/client';
 import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
 import { floorH, isHero, isInf } from '../sim/config';
+import { UF } from '../host/protocol';
 
 const LZ_R = 8, LZ_SECS = 14;
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
@@ -47,6 +48,20 @@ export class Overlay {
   }
   private textW(s: string) { this.g.font = '600 11px system-ui, sans-serif'; return this.g.measureText(s).width; }
   private placed: number[][] = [];
+  private lockBeam(a: ViewUnit, t: ViewUnit, now: number) {
+    const g = this.g, p = this.P(a.x, a.y + 1.3, a.z), x0 = p.x, y0 = p.y, q = this.P(t.x, t.y + 1, t.z);
+    g.strokeStyle = `rgba(255,50,40,${0.3 + 0.6 * a.lock})`; g.lineWidth = a.lock >= 1 ? 1.6 : 1;
+    if (a.lock < 1) { g.setLineDash([3, 5]); g.lineDashOffset = -now / 30; }
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(q.x, q.y); g.stroke(); g.setLineDash([]);
+  }
+
+  private lockMark(t: ViewUnit, k: number, mine: boolean, now: number) {
+    const g = this.g, p = this.P(t.x, t.y + 1, t.z), done = k >= 1, s = (isInf(t.kind) ? 10 : 16) + 16 * (1 - k) + (done ? Math.sin(now / 90) * 1.5 : 0), L = s * 0.45;
+    g.strokeStyle = done ? '#ff3b30' : 'rgba(255,110,70,.9)'; g.lineWidth = 2;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = p.x + sx * s, cy = p.y + sy * s; g.beginPath(); g.moveTo(cx - sx * L, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * L); g.stroke(); }
+    if (done || mine) this.pill(done ? 'LOCKED' : 'JAVELIN LOCK', p.x, p.y - s - 10, '#ff3b30', 9);
+  }
+
   private pill(s: string, x: number, y: number, col = '#fff', size = 10, f = -1, stack = false) {
     const g = this.g; g.font = `600 ${size}px system-ui, sans-serif`; g.textAlign = 'center';
     const w = g.measureText(s).width + 12, h = size + 7;
@@ -57,7 +72,7 @@ export class Overlay {
     g.fillStyle = col; g.fillText(s, x, y);
   }
 
-  private hitSeen = new Map<number, number>();
+  private hitSeen = new Map<number, number>(); private lockWarnT = -99;
   private collectAlerts() {
     const c = this.ctx, cl = c.client, myTeam = cl.players[c.me]?.team ?? 0, t = cl.time, push = (x: number, z: number, text: string, gap = 6) => {
       if (c.recentAlerts.some((a) => t - a.t < gap && Math.hypot(a.x - x, a.z - z) < 30)) return;
@@ -70,6 +85,7 @@ export class Overlay {
       else if (e.t === 'ambush') { push(e.x, e.z, mine ? 'Ambush sprung' : 'Enemy ambush', 2); if (!mine) c.controls?.flash(e.power ? 'Ambush: enemy fighters rise from cover' : 'Ambush! Enemy fighters pour out of a hidden cache'); }
       else if (mine && e.t === 'rankUp') c.controls?.flash(`Promoted to General rank ${e.rank} · pick a command power`);
       else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm', 2);
+      else if (mine && e.t === 'lockOn') { push(e.x, e.z, `${nameOf(c, e.k)} locked by a Javelin`, 4); if (t - this.lockWarnT > 12) { this.lockWarnT = t; c.controls?.flash(`Javelin lock on your ${nameOf(c, e.k)} · break line of sight or kill the team`); } }
       else if (mine && e.t === 'unpack') c.controls?.flash(`${nameOf(c, e.k)} setting up`);
     }
     for (const b of cl.buildings) {
@@ -203,8 +219,11 @@ export class Overlay {
     }
     const sel = c.sel, groupOf = new Map<number, number>();
     for (const [n, ids] of c.groups) for (const id of ids) groupOf.set(id, n);
+    const lockOf = new Map<number, number>(); for (const u of cl.units) if (u.lock > 0 && u.target) lockOf.set(u.target, Math.max(lockOf.get(u.target) ?? 0, u.lock));
     for (const u of cl.units) {
       if (u.garrison) continue;
+      if (u.lock > 0) { const t = cl.unitById.get(u.target); if (t && !t.garrison) this.lockBeam(u, t, now); }
+      if (u.flags & UF.lockedOn) this.lockMark(u, u.flags & UF.lockDone ? 1 : lockOf.get(u.id) ?? 0.5 + 0.5 * Math.sin(now / 160), u.owner === c.me, now);
       const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
       if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
       if (isHero(u.kind)) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), top = this.P(u.x, u.y + 4.2, u.z); g.beginPath(); g.ellipse(base.x, base.y + 2, 24, 11, 0, 0, 6.283); g.strokeStyle = u.stealth ? 'rgba(255,211,77,.35)' : '#ffd34d'; g.lineWidth = 2; g.stroke(); this.text('♛', top.x, top.y, '#ffd34d', 14); }
@@ -215,7 +234,8 @@ export class Overlay {
       const bw = isInf(u.kind) ? 26 : 34, gn = groupOf.get(u.id);
       this.bar(p.x, p.y, bw, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
       if (selected && gn !== undefined) this.pill(String(gn), p.x + bw / 2 + 9, p.y, '#9ff0b4', 9);
-      if (selected && u.deploy) this.pill(u.deploy === 1 ? 'SETTING UP' : 'DEPLOYED', p.x, p.y - 6, '#ffd34d', 9, -1, true);
+      if (selected && u.deploy) this.pill(u.deploy === 1 ? 'SETTING UP' : u.lock >= 0 ? 'LOCK-ON' : 'DEPLOYED', p.x, p.y - 6, '#ffd34d', 9, -1, true);
+      if (selected && u.flags & UF.tandem) this.pill('TANDEM', p.x, p.y - 6, '#ff9a3c', 9, -1, true);
     }
 
     if (c.cursor) this.pill(c.cursor.text, c.cursor.x + 18 + this.textW(c.cursor.text) / 2, c.cursor.y + 28, c.cursor.col, 11);

@@ -1,7 +1,7 @@
 import type { Ctx } from '../ctx';
 import type { Feedback } from './feedback';
 import type { Pointer } from './pointer';
-import { howitzersSelected, ownHq } from './rules';
+import { deployablesSelected, tandemSelected, ownHq } from './rules';
 
 const EDGE = 5;
 
@@ -25,7 +25,7 @@ export class CameraRig {
   update(dt: number, held: Set<string>, edge: Pointer | null) {
     const c = this.ctx, k = held; let rx = 0, fz = 0;
     if (k.has('arrowleft')) rx -= 1; if (k.has('arrowright')) rx += 1; if (k.has('arrowup')) fz += 1; if (k.has('arrowdown')) fz -= 1;
-    if (k.has('w')) fz += 1; if (k.has('d') && !howitzersSelected(c)) rx += 1; if (k.has('s') && !c.sel.size) fz -= 1;
+    if (k.has('w')) fz += 1; if (k.has('d') && !deployablesSelected(c) && !tandemSelected(c)) rx += 1; if (k.has('s') && !c.sel.size) fz -= 1;
     if (k.has('a') && c.mode !== 'attackMove' && c.sel.size === 0) rx -= 1;
     if (edge && edge.x >= 0) { if (edge.x <= EDGE) rx -= 1; if (edge.x >= innerWidth - EDGE) rx += 1; if (edge.y <= EDGE) fz += 1; if (edge.y >= innerHeight - EDGE) fz -= 1; }
     if (rx || fz) this.translate(rx, fz, c.stage.zoom * 0.9 * dt * (k.has('shift') ? 2 : 1));

@@ -2,8 +2,8 @@ import { B, GRAV, isInf, type Gun, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
-import { rangeMult, rofMult, stealthed } from './abilities';
-import { boltDmg, hiddenCache, paint, paintMult, painted, stormMult } from './habits';
+import { lockedOn, rangeMult, rofMult, stealthed } from './abilities';
+import { boltDmg, habit, hiddenCache, paint, paintMult, painted, stormMult } from './habits';
 import type { World } from './world';
 
 export type Target = Unit | Building;
@@ -98,11 +98,11 @@ export function findTarget(w: World, u: Unit): Target | null {
     cands.push({ t: b, s: 55 - dist + (b.garrison.length ? 40 : 0) + (b.type === 'hq' ? 8 : 0) });
   }
   if (!cands.length) return null;
-  const direct = d.weapon !== 'shell' && u.kind !== 'heli';
+  const direct = d.weapon !== 'shell' && u.kind !== 'heli', overCover = lockedOn(w, u);
   for (let n = 0; n < 3 && cands.length; n++) {
     let bi = 0; for (let i = 1; i < cands.length; i++) if (cands[i].s > cands[bi].s) bi = i;
     const t = cands[bi].t; cands.splice(bi, 1);
-    if (!direct) return t;
+    if (!direct || (overCover && !isBuilding(t) && t.armor !== 'inf')) return t;
     const tb = isBuilding(t) ? t : null;
     if (los(w, u.x, fy, u.z, t.x, targetY(t), t.z, u.garrison, tb)) return t;
   }
@@ -123,12 +123,31 @@ export function fire(w: World, u: Unit, t: Target, moving = false) {
   const d1 = w.def(u.owner, u.kind), d0 = moving && isInf(u.kind) ? { ...d1, accuracy: d1.accuracy * w.cfg.combat.moveAccuracy } : d1, k = u.bolts ? boltDmg(w, u) : 1, d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
-  shoot(w, u.x, fireY(w, u), u.z, u.turret, t, d, u.owner, u.team, u.garrison ? 1.1 : 1, u);
+  const C = w.cfg.combat, unsteady = moving && !isInf(u.kind) && d.weapon === 'cannon' && !habit(w, u.owner, C.stabilized);
+  const heavy = u.tandem && t instanceof Unit && t.armor === 'veh'; if (heavy) u.tandem = false;
+  if (t instanceof Unit && t.armor !== 'inf' && lockedOn(w, u)) topAttack(w, u, t, d);
+  else { const p = shoot(w, u.x, fireY(w, u), u.z, u.turret, t, heavy ? { ...d, dmg: d.dmg * w.cfg.fx.tandem.dmg } : d, u.owner, u.team, u.garrison ? 1.1 : 1, u, unsteady ? C.moveScatter : 1); if (p) p.heavy = heavy; }
   paint(w, u, t);
   if (d0.suicide) w.killUnit(u, -1);
 }
 
-function shoot(w: World, x: number, ay: number, z: number, heading: number, t: Target, d0: Gun, owner: number, team: number, accBonus: number, src: Unit | null = null) {
+function topAttack(w: World, u: Unit, t: Unit, d: Gun) {
+  const y = fireY(w, u), dist = Math.hypot(t.x - u.x, t.z - u.z), T = Math.max(0.4, dist / w.cfg.abilities.lock.speed);
+  const dmg = d.dmg * w.cfg.abilities.lock.dmg * (1 + w.cfg.vet.dmg * u.rank) * paintMult(w, t, u.owner);
+  w.spawnProj({ x: u.x, y, z: u.z, vx: 0, vy: 0, vz: 0, tx: t.x, tz: t.z, ty: targetY(t), weapon: d.weapon, owner: u.owner, team: u.team, dmg, splash: d.splash, life: T, src: u, guided: { t, x0: u.x, y0: y, z0: u.z, T, apex: clamp(dist * 0.35, 8, 20) } });
+  if (w.emitFx) w.emit({ t: 'muzzle', x: u.x, y, z: u.z, h: u.turret, w: d.weapon, k: u.kind, owner: u.owner });
+}
+
+// climbs fast, cruises, then dives onto the target's roof
+function stepGuided(p: Projectile, dt: number) {
+  const g = p.guided!, h = g.t;
+  if (h.alive) { p.tx = h.x; p.tz = h.z; p.ty = targetY(h); }
+  const s = 1 - Math.max(0, p.life) / g.T, e = 2 * s - 1;
+  const x = g.x0 + (p.tx - g.x0) * s, z = g.z0 + (p.tz - g.z0) * s, y = g.y0 + (p.ty - g.y0) * s + g.apex * (1 - e * e * e * e);
+  p.vx = (x - p.x) / dt; p.vy = (y - p.y) / dt; p.vz = (z - p.z) / dt; p.x = x; p.y = y; p.z = z;
+}
+
+function shoot(w: World, x: number, ay: number, z: number, heading: number, t: Target, d0: Gun, owner: number, team: number, accBonus: number, src: Unit | null = null, spread = 1) {
   const k = (src?.rank ? 1 + w.cfg.vet.dmg * src.rank : 1) * paintMult(w, t, owner), d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
   const lead = !isBuilding(t) && d.weapon === 'flak' ? Math.hypot(t.x - x, t.z - z) / d.projSpeed / w.dt : 0;
   const [tx, ty, tz] = isBuilding(t) ? aimBlock(t, x, z) : [t.x + (t.x - t.px) * lead, targetY(t), t.z + (t.z - t.pz) * lead];
@@ -146,16 +165,17 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
     }
     return;
   }
-  const scatter = (d.weapon === 'shell' ? 0.045 : d.weapon === 'rocket' ? 0.03 : 0.015) * dist * (2 - d.accuracy) * (isBuilding(t) ? 0.5 : 1);
+  const scatter = (d.weapon === 'shell' ? 0.045 : d.weapon === 'rocket' ? 0.03 : 0.015) * dist * (2 - d.accuracy) * (isBuilding(t) ? 0.5 : 1) * spread;
   const sx = tx + w.rng.range(-scatter, scatter), sz = tz + w.rng.range(-scatter, scatter);
   const ground = w.terrain.heightAt(sx, sz);
   const flight = Math.max(0.15, Math.hypot(sx - x, sz - z) / d.projSpeed);
   const sy = isBuilding(t) ? ty : Math.max(ground, ty - 0.5);
-  w.spawnProj({
+  const p = w.spawnProj({
     x, y: ay, z, tx: sx, tz: sz, weapon: d.weapon, owner, team, dmg: d.dmg, splash: d.splash, src,
     vx: (sx - x) / flight, vz: (sz - z) / flight, vy: (sy - ay + 0.5 * GRAV * flight * flight) / flight, ty: sy, life: flight + 1.5,
   });
   if (w.emitFx) w.emit({ t: 'muzzle', x, y: ay, z, h: heading, w: d.weapon, k: src?.kind, owner });
+  return p;
 }
 
 export function fireGround(w: World, u: Unit, gx: number, gz: number) {
@@ -194,6 +214,11 @@ export function stepProjectiles(w: World, dt: number) {
   for (let n = ps.length - 1; n >= 0; n--) {
     const p = ps[n];
     p.px = p.x; p.py = p.y; p.pz = p.z;
+    if (p.guided) {
+      p.life -= dt; stepGuided(p, dt);
+      if (p.life <= 0) { ps[n] = ps[ps.length - 1]; ps.pop(); explode(w, p.tx, p.ty, p.tz, p.splash, p.dmg, p.weapon, p.owner, p.team, p.src); }
+      continue;
+    }
     p.vy -= GRAV * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt;
     let boom = p.life <= 0;
     if (!boom && p.x >= 0 && p.z >= 0 && p.x <= w.terrain.size && p.z <= w.terrain.size) {
@@ -221,7 +246,8 @@ export function explode(w: World, x: number, y: number, z: number, splash: numbe
     const d = Math.hypot(u.x - x, u.z - z), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
     if (d > reach) return;
     // measured from the hull: direct-fire rounds fuse at splash range
-    w.damageUnit(u, dmg * mult[u.armor] * (1 - 0.7 * Math.max(0, d - hull) / splash), owner, src);
+    const m = src?.kind === 'rpg' && u.armor === 'inf' ? w.cfg.combat.atVsInf : mult[u.armor];
+    w.damageUnit(u, dmg * m * (1 - 0.7 * Math.max(0, d - hull) / splash), owner, src);
   });
   for (const b of buildingsNear(w, x, z, splash + 3, nearE)) {
     const bx = b.cx - x, bz = b.cz - z, lim = splash + (b.w + b.d) * B / 2 + 3;

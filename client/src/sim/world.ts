@@ -1,6 +1,6 @@
 import { POWERS, cloneBalance, listed, type Balance, type BuildingType, type NodeId, type PowerKind, type UnitDef, type UnitKind } from './config';
 import { effectiveFor, effectiveUnits } from './factions';
-import { applyBolt, fortRubble, onBuildingLost, orderRecover, orderUnpack, packBuilding, painted, type BoltKind, type Zone } from './habits';
+import { applyBolt, loadTandem, fortRubble, onBuildingLost, orderRecover, orderUnpack, packBuilding, painted, type BoltKind, type Zone } from './habits';
 import { toggleDeploy } from './abilities';
 import { ensureConnected } from './connect';
 import type { Target } from './combat';
@@ -92,7 +92,7 @@ export class World {
 
   emit(e: GameEvent) { if (this.emitFx) this.events.push(e); }
   say(owner: number, text: string) { const p = this.players[owner]; this.chat.push({ t: this.time, owner, team: p ? p.team : -1, text }); if (this.chat.length > 30) this.chat.shift(); }
-  spawnProj(p: Omit<Projectile, 'px' | 'py' | 'pz'>) { this.projectiles.push({ ...p, px: p.x, py: p.y, pz: p.z }); }
+  spawnProj(p: Omit<Projectile, 'px' | 'py' | 'pz'>) { const q = { ...p, px: p.x, py: p.y, pz: p.z }; this.projectiles.push(q); return q; }
   schedule(delay: number, ev: Scheduled) { this.pending.push({ at: this.time + delay, ev }); }
 
   def(owner: number, kind: UnitKind): UnitDef { return unitDef(this, owner, kind); }
@@ -158,6 +158,7 @@ export class World {
   recover(ids: Unit[], wreckId: number) { orderRecover(this, ids, wreckId); }
   fortRubble(pid: number, bid: number, ids: number[]) { return fortRubble(this, pid, bid, ids); }
   bolt(pid: number, us: Unit[], k: BoltKind) { applyBolt(this, pid, us, k); }
+  loadTandem(pid: number, us: Unit[]) { loadTandem(this, pid, us); }
   pack(pid: number, bid: number) { return packBuilding(this, pid, bid); }
   unpack(pid: number, uid: number, x: number, z: number, rot = false, dir: number | null = null, yaw?: number) { orderUnpack(this, pid, uid, x, z, rot, dir, yaw); }
   isPainted(t: Unit | Building, team: number) { return painted(this, t, team); }

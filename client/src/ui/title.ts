@@ -3,7 +3,7 @@ import { cselect, slider } from './select';
 import { fullscreenButton, saveQuality, storedQuality, toggleFullscreen } from './settings';
 import { openSlots } from './saves';
 import { gfxPanel } from './gfx';
-import { keysHtml } from './keys';
+import { manualHtml } from './keys';
 import { careerHtml } from './career';
 import { musicVolume, setMusicVolume } from '../render/music';
 import { updatesPanel, VERSION } from './updates';
@@ -64,7 +64,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       if (a === 'play' || a === 'campaign') { finish(a); return; }
       if (a === 'load') { openSlots('load'); return; }
       if (a === 'career') { show(panel.dataset.v === 'career' ? null : 'Service Record', careerHtml(), 'career'); return; }
-      if (a === 'controls') { show(panel.dataset.v === 'controls' ? null : 'Field Manual', `<div class="keys">${keysHtml()}</div>`, 'controls'); return; }
+      if (a === 'controls') { show(panel.dataset.v === 'controls' ? null : 'Field Manual', `<div class="keys">${manualHtml()}</div>`, 'controls'); return; }
       if (a === 'credits') {
         if (panel.dataset.v === 'credits') { show(null); return; }
         void fetch(import.meta.env.BASE_URL + 'CREDITS.md').then((r) => r.text()).then((md) => show('Credits', `<div class="credits">${creditsHtml(md)}</div>`, 'credits'));

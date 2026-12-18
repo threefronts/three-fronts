@@ -1,6 +1,6 @@
 import type { Quality } from '../../render/stage';
 import { factionOf, type Ctx } from '../ctx';
-import { keysHtml } from '../keys';
+import { manualHtml } from '../keys';
 import { cselect, slider } from '../select';
 import { fullscreenButton, objectivesOn, saveObjectives, saveQuality } from '../settings';
 import { openSlots } from '../saves';
@@ -22,7 +22,7 @@ export class PauseMenu {
       <div class="opts"><button class="ghost" data-a="save">SAVE GAME</button><button class="ghost" data-a="load">LOAD GAME</button></div>
       <div class="opts"><div><label>Graphics</label><div id="mq"></div></div><div><label>Sound</label><div id="mv"></div></div><div><label>Music</label><div id="mm"></div></div></div>
       <div class="opts"><button class="ghost" data-o="obj"></button></div>
-      <button class="ghost danger" data-a="quit">ABANDON MISSION</button></div><div class="keys">${keysHtml(fac?.id ?? '-')}</div></div>`;
+      <button class="ghost danger" data-a="quit">ABANDON MISSION</button></div><div class="keys">${manualHtml(fac?.id ?? '-')}</div></div>`;
     const mq = el.querySelector('#mq')!;
     const dq = () => mq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), c.stage.quality, (v) => { c.stage.setQuality(v as Quality); saveQuality(v as Quality); dq(); }));
     el.querySelector('#mv')!.replaceChildren(slider(c.sfx.volume, (v) => c.sfx.setVolume(v)));

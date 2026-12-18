@@ -439,10 +439,10 @@ export class Fx {
     const pr = c.projs, tn = c.paused ? 0 : ((performance.now() - c.projAt) / 1000) * c.speed;
     for (let i = 0; i < pr.length; i += P_STRIDE) {
       // a Scud missile burns at its tail, half a missile behind the projectile point
-      const ms = pr[i + 7] === 1, back = ms ? SCUD_TAIL / (Math.hypot(pr[i + 3], pr[i + 4], pr[i + 5]) || 1) : 0, sz = ms ? 2 : 1;
+      const ms = pr[i + 7] === 1, hv = pr[i + 7] === 3, back = ms ? SCUD_TAIL / (Math.hypot(pr[i + 3], pr[i + 4], pr[i + 5]) || 1) : 0, sz = ms ? 2 : hv ? 1.6 : 1;
       const x = pr[i] + pr[i + 3] * (tn - back), y = pr[i + 1] + pr[i + 4] * (tn - back), z = pr[i + 2] + pr[i + 5] * (tn - back), w = pr[i + 6];
       if (w === 4) { this.glow.spawn(x, y, z, 0, 0, 0, 0.07, 0.8, 0.5, [1, 0.8, 0.5, 0.6], [1, 0.4, 0.1, 0]); continue; }
-      this.glow.spawn(x, y, z, 0, 0, 0, 0.06, ms ? 2.4 : w === 3 ? 1.3 : 0.8, 0.5, [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
+      this.glow.spawn(x, y, z, 0, 0, 0, 0.06, ms ? 2.4 : hv ? 1.9 : w === 3 ? 1.3 : 0.8, 0.5, hv ? [1, 0.55, 0.2, 1] : [1, 0.85, 0.5, 0.9], [1, 0.4, 0.1, 0]);
       if (w !== 0) { const vx = pr[i + 3], vy = pr[i + 4], vz = pr[i + 5], rk = w === 2 || ms, n = Math.min(10, Math.ceil(Math.hypot(vx, vy, vz) * dt / (rk ? 0.45 : 0.3))); for (let k = 0; k < n; k++) { const f = ((k + Math.random()) / n) * dt; this.smoke.spawn(x - vx * f, y - vy * f, z - vz * f, 0, rk ? 0.35 : 0.2, 0, (rk ? 2.2 + Math.random() * 0.8 : 1.2 + Math.random() * 0.3) * (ms ? 1.6 : 1), 0.6 * sz * (rk ? 1 : 0.75), (rk ? 2.4 : 1.4) * sz, rk ? [0.78, 0.77, 0.75, 0.42] : [0.62, 0.62, 0.62, 0.2], rk ? [0.7, 0.7, 0.7, 0] : [0.62, 0.62, 0.62, 0], 0.98); } }
     }
     for (const wr of c.wrecks) {

@@ -63,8 +63,8 @@ export const TREE: Record<string, [NodeId, 1 | 2 | 3][]> = {
   dominion: [['vetRifles', 1], ['frenzy', 1], ['smoke', 1], ['flare', 1], ['barrage', 2], ['conscript', 2], ['carpet', 3]],
   militia: [['reveal', 1], ['hardened', 1], ['bounty', 1], ['flare', 1], ['ambush', 2], ['promote', 2], ['storm', 3], ['scud', 3]],
 };
-export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic';
-export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'], chinook: ['deploy'] };
+export type AbilityId = 'horde' | 'deploy' | 'aura' | 'warcry' | 'stealth' | 'medic' | 'lock';
+export const ABILITIES: Partial<Record<UnitKind, AbilityId[]>> = { squad: ['horde'], rpg: ['horde', 'lock'], sniper: ['horde'], howitzer: ['deploy'], titan: ['aura'], dragon: ['warcry'], phantom: ['stealth'], medic: ['medic'], chinook: ['deploy'] };
 const INF: UnitKind[] = ['squad', 'rpg', 'sniper'], VEH: UnitKind[] = ['tank', 'howitzer', 'jeep', 'aa', 'apc', 'ironside', 'hunter', 'vbied'];
 const each = (ks: UnitKind[], m: UnitMods) => Object.fromEntries(ks.map((k) => [k, m])) as FactionMods['units'];
 export interface UpgradeDef { name: string; desc: string; cost: number; time: number; building: BuildingType; icon: string; requires?: string; faction?: string; mods: FactionMods; hosts?: Partial<Record<string, BuildingType>> }
@@ -107,10 +107,10 @@ export const DEFAULT_BALANCE = {
   vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
   terrain: { waterLevel: 2.4, heightRangeBonus: 0.3, craterScale: 0.4 },
   garrison: { rangeBonus: 1.35, blockCasualty: 6, collapseDamage: 0.8 },
-  combat: { moveAccuracy: 0.45, friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
+  combat: { moveAccuracy: 0.45, moveScatter: 5, atVsInf: 0.4, stabilized: 'aegis', friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
   dmgMult: {
     rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
-    cannon: { inf: 1.35, veh: 1, air: 0.12, bld: 1 },
+    cannon: { inf: 1, veh: 1, air: 0.12, bld: 1 },
     rocket: { inf: 0.6, veh: 1.25, air: 0.5, bld: 0.9 },
     shell: { inf: 1.1, veh: 0.8, air: 0, bld: 1.6 },
     bomb: { inf: 1.2, veh: 1, air: 0, bld: 2 },
@@ -186,7 +186,7 @@ export const DEFAULT_BALANCE = {
     smuggler: { name: 'Smuggler Routes', desc: 'Each market +$3/s.', cost: 600, time: 30, building: 'market', icon: 'market', faction: 'militia', mods: { marketIncome: 3 } },
     triage: { name: 'Advanced Triage', desc: 'Medics heal 60% faster.', cost: 500, time: 25, building: 'barracks', icon: 'medic', faction: 'aegis', mods: { heal: 1.6 } },
   } as Record<string, UpgradeDef>,
-  abilities: { horde: { radius: 20, min: 5, rof: 0.15, faction: 'dominion' }, deploy: { setup: 2, range: 0.25 }, aura: { radius: 16, heal: 0.03 }, warcry: { radius: 20 }, stealth: { calm: 3 }, medic: { radius: 10, heal: 0.035, n: 3, seek: 28, xp: 0.5 } },
+  abilities: { horde: { radius: 20, min: 5, rof: 0.15, faction: 'dominion' }, deploy: { setup: 2, range: 0.25 }, lock: { faction: 'aegis', time: 2, dmg: 1.4, range: 0.3, speed: 30 }, aura: { radius: 16, heal: 0.03 }, warcry: { radius: 20 }, stealth: { calm: 3 }, medic: { radius: 10, heal: 0.035, n: 3, seek: 28, xp: 0.5 } },
   transport: { capacity: 4, ejectDmg: 0.5, chinook: 8, jeep: 1 },
   hero: { respawn: 60, rebuildCost: 0.75, xp: 2 },
   points: {
@@ -227,6 +227,7 @@ export const DEFAULT_BALANCE = {
     farm: { base: 1, step: 60, max: 6 },
     speaker: { radius: 22, heal: 0.01, morale: 0.3, cap: 3 },
     scrap: { radius: 7, rate: 1.5, wreck: 0.1, rubble: 30 },
+    tandem: { cost: 15, dmg: 2 },
     bolts: { armor: 40, armorHp: 0.3, rockets: 50, rocketsDmg: 0.25, turbo: 30, turboSpeed: 0.2 },
     pack: { unpack: 8 },
     cache: { radius: 14, heal: 0.02, ambush: 3, trigger: 18 },
