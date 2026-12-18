@@ -170,7 +170,7 @@ export const DEFAULT_BALANCE = {
     hardened: { name: 'Hardened Rounds', desc: 'Infantry +15% damage.', cost: 400, time: 25, building: 'barracks', icon: 'squad', mods: { units: each(INF, { dmg: 1.15 }) } },
     massprod: { name: 'Mass Production', desc: 'Infantry 10% cheaper and faster to train.', cost: 700, time: 35, building: 'hq', icon: 'barracks', mods: { units: each(INF, { cost: 0.9, time: 0.9 }) } },
     fieldrepair: { name: 'Field Repair', desc: 'Units repair twice as fast near the HQ and helipads.', cost: 500, time: 25, building: 'hq', icon: 'builder', mods: { repairRate: 2 } },
-    plating: { name: 'Reactive Plating', desc: 'Combat vehicles +20% HP.', cost: 900, time: 40, building: 'factory', icon: 'tank', mods: { units: each(VEH, { hp: 1.2 }) } },
+    plating: { name: 'Reactive Plating', desc: 'Combat vehicles +20% HP.', cost: 900, time: 40, building: 'techlab', icon: 'tank', mods: { units: each(VEH, { hp: 1.2 }) } },
     overdrive: { name: 'Overdrive Engines', desc: 'Vehicles +10% speed.', cost: 700, time: 30, building: 'factory', icon: 'jeep', mods: { units: each([...VEH, 'truck', 'builder'], { speed: 1.1 }) } },
     supplylines: { name: 'Supply Lines', desc: 'Trucks and workers haul 20% more per trip.', cost: 400, time: 20, building: 'supplycenter', icon: 'truck', mods: { truckLoad: 1.2 } },
     convoys: { name: 'Armored Convoys', desc: 'Trucks and workers +40% HP and +15% speed.', cost: 700, time: 30, building: 'supplycenter', icon: 'truck', requires: 'supplylines', mods: { units: { truck: { hp: 1.4, speed: 1.15 }, worker: { hp: 1.4, speed: 1.15 } } } },

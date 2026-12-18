@@ -16,6 +16,8 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
 };
 const CITY_POOL: Record<string, { count: number; biomes?: Biome[] }> = { house: { count: 5, biomes: ['desert'] }, apartment: { count: 3 }, shop: { count: 3 } };
 const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
+// [height share from the top, min normal.y]: antennas push the default band above the roof, so the HQ paints its whole upper block (balcony walls included)
+const TEAM: Record<string, [number, number]> = { hq_aegis: [0.52, -1] };
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
   ...Object.entries(CITY_POOL).flatMap(([t, p]) => (p.count === 1 ? [t] : Array.from({ length: p.count }, (_, i) => `${t}_${i}`))),
@@ -29,21 +31,26 @@ export function buildingModels(): BuildingModels {
 }
 
 export interface Footprint { w: number; d: number; floors: number }
-export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; lod(name: string): THREE.BufferGeometry | undefined; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
+export interface BuildingModels { names: string[]; geo(name: string): THREE.BufferGeometry; map(name: string): THREE.Texture | null; lod(name: string): THREE.BufferGeometry | undefined; foot(name: string): Footprint; pick(type: string, faction: Faction | null, biome: Biome, id: number): string | null }
 
 async function build(): Promise<BuildingModels> {
   const gltf = await loadGlb('buildings');
   gltf.scene.updateMatrixWorld(true);
-  const geos = new Map<string, THREE.BufferGeometry>(), feet = new Map<string, Footprint>();
+  const geos = new Map<string, THREE.BufferGeometry>(), feet = new Map<string, Footprint>(), maps = new Map<string, THREE.Texture>();
   for (const node of gltf.scene.children) {
     const parts: THREE.BufferGeometry[] = [];
-    node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
-    geos.set(node.name, teamTop(mergeGeometries(parts)!, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
+    node.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh) return;
+      const m = o as THREE.Mesh, map = (m.material as THREE.MeshStandardMaterial).map;
+      parts.push(painted(m)); if (map) maps.set(node.name, map);
+    });
+    geos.set(node.name, teamTop(mergeGeometries(parts)!, ...(TEAM[node.name.replace(/_lod$/, '')] ?? [0.3, SLOPED_ROOF_UP]))); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
   return {
     names: [...geos.keys()].filter((n) => !n.endsWith('_lod')),
     geo: (name) => geos.get(name)!,
+    map: (name) => maps.get(name) ?? null,
     lod: (name) => geos.get(`${name}_lod`),
     foot: (name) => feet.get(name)!,
     pick(type, faction, biome, id) {
@@ -62,7 +69,7 @@ const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return
 function painted(mesh: THREE.Mesh) {
   const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).toNonIndexed(), n = g.attributes.position.count;
   const baked = g.attributes.color;
-  for (const k of Object.keys(g.attributes)) if (!['position', '_cell'].includes(k)) g.deleteAttribute(k);
+  for (const k of Object.keys(g.attributes)) if (!['position', '_cell', 'uv'].includes(k)) g.deleteAttribute(k);
   g.computeVertexNormals();
   const c = (mesh.material as THREE.MeshStandardMaterial).color, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) col.set(baked ? [c.r * baked.getX(i), c.g * baked.getY(i), c.b * baked.getZ(i)] : [c.r, c.g, c.b], i * 3);
@@ -76,10 +83,12 @@ const STATE_GLSL = `
   varying float vDmg; varying float vMaskB; varying vec3 vTeamB; varying vec3 vObjB;
   bool cellAlive(out float dmg) { vec4 s = texelFetch(uState, ivec2(int(_cell + 0.5), gl_InstanceID), 0); dmg = s.g; return s.r > 0.5; }`;
 
-function material(state: THREE.DataTexture) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
+function material(state: THREE.DataTexture, map: THREE.Texture | null) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide, map });
   m.onBeforeCompile = (s) => {
     s.uniforms.uState = { value: state };
+    // the floor slab under textured models carries UV (-4, -4): no texture there
+    if (map) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if (vMapUv.x > -2.0) {\n#include <map_fragment>\n}');
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${STATE_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { float d; bool ok = cellAlive(d); vDmg = d; vMaskB = aMask; vTeamB = aTeamB; vObjB = position; if (!ok) transformed = vec3(0.0); }`);
@@ -111,12 +120,12 @@ export interface BuildingInstance extends Footprint { cx: number; cz: number; ba
 
 class Layer {
   mesh: THREE.InstancedMesh; state: Uint8Array; tex: THREE.DataTexture; team: THREE.InstancedBufferAttribute; n = 0;
-  constructor(scene: THREE.Scene, readonly full: THREE.BufferGeometry, readonly low: THREE.BufferGeometry | undefined, cap: number, readonly foot: Footprint) {
+  constructor(scene: THREE.Scene, readonly full: THREE.BufferGeometry, readonly low: THREE.BufferGeometry | undefined, cap: number, readonly foot: Footprint, map: THREE.Texture | null) {
     this.state = new Uint8Array(MAX_CELLS * cap * 4);
     this.tex = new THREE.DataTexture(this.state, MAX_CELLS, cap, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter;
     this.team = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); full.setAttribute('aTeamB', this.team); low?.setAttribute('aTeamB', this.team);
-    this.mesh = new THREE.InstancedMesh(full, material(this.tex), cap); this.mesh.customDepthMaterial = depthMaterial(this.tex);
+    this.mesh = new THREE.InstancedMesh(full, material(this.tex, map), cap); this.mesh.customDepthMaterial = depthMaterial(this.tex);
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; scene.add(this.mesh);
   }
 }
@@ -125,7 +134,7 @@ export class BuildingLayers {
   private layers = new Map<string, Layer>(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private turn = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
   private at = new THREE.Vector3(); private size = new THREE.Vector3();
   constructor(scene: THREE.Scene, models: BuildingModels) {
-    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), models.lod(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64, models.foot(name)));
+    for (const name of models.names) this.layers.set(name, new Layer(scene, models.geo(name), models.lod(name), name.startsWith('house') || name.startsWith('apartment') || name.startsWith('shop') ? 160 : 64, models.foot(name), models.map(name)));
   }
   begin() { for (const l of this.layers.values()) l.n = 0; }
   setLod(far: boolean) { for (const l of this.layers.values()) if (l.low) l.mesh.geometry = far ? l.low : l.full; }
