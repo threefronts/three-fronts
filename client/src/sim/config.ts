@@ -107,7 +107,7 @@ export const DEFAULT_BALANCE = {
   vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
   terrain: { waterLevel: 2.4, heightRangeBonus: 0.3, craterScale: 0.4 },
   garrison: { rangeBonus: 1.35, blockCasualty: 6, collapseDamage: 0.8 },
-  combat: { moveAccuracy: 0.45, moveScatter: 5, atVsInf: 0.4, stabilized: 'aegis', friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
+  combat: { moveAccuracy: 0.45, moveScatter: 5, atVsInf: 0.4, crush: 2, stabilized: 'aegis', friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
   dmgMult: {
     rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
     cannon: { inf: 1, veh: 1, air: 0.12, bld: 1 },

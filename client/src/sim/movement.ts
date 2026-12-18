@@ -230,6 +230,20 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
     if (Math.hypot(nx - u.x, nz - u.z) < spd * dt * 0.25) { u.stuck += dt; if (u.stuck > 4) { if (o.type === 'unload') w.unloadApc([u]); o.type = 'idle'; u.stuck = 0; } } else u.stuck = 0;
   }
   u.x = nx; u.z = nz;
+  if (ground && !isInf(u.kind)) crush(w, u, dt);
+}
+
+// a moving vehicle runs over enemy infantry under its hull; own and allied infantry step out of its way unharmed
+function crush(w: World, u: Unit, dt: number) {
+  const r = hullR(w, u) * 0.8;
+  w.hash.each<Unit>(u.x, u.z, r, (e) => {
+    if (!e.alive || !isInf(e.kind)) return;
+    const ex = e.x - u.x, ez = e.z - u.z, ed = Math.hypot(ex, ez);
+    if (ed >= r) return;
+    if (e.team !== u.team) { w.damageUnit(e, e.maxHp * w.cfg.combat.crush * dt, u.owner, u); return; }
+    const [dx, dz] = ed > 0.01 ? [ex / ed, ez / ed] : [-Math.sin(u.heading), Math.cos(u.heading)], nx = u.x + dx * r, nz = u.z + dz * r;
+    if (!w.nav.isBlocked(clsOf(e), nx, nz)) { e.x = nx; e.z = nz; }
+  });
 }
 
 export function placeY(w: World, u: Unit, dt: number) {

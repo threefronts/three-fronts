@@ -63,3 +63,22 @@ describe('anti-tank teams vs infantry', () => {
     expect((a.maxHp - a.hp) / (b.maxHp - b.hp)).toBeCloseTo(w.cfg.combat.atVsInf / w.cfg.dmgMult.rocket.inf);
   });
 });
+
+describe('vehicles run over infantry', () => {
+  const lane = () => {
+    const w = new World([{ name: 'a', human: true, team: 0, faction: 'aegis' }, { name: 'b', human: true, team: 0, faction: 'dominion' }, { name: 'c', human: true, team: 1, faction: 'militia' }], 3, cloneBalance(), 'valley');
+    w.emitFx = false; const x = w.size / 2, z = w.size / 2, tank = w.spawnUnit('tank', 0, x, z); tank.cd = 1e9;
+    return { w, x, z, tank };
+  };
+  it('crushes enemy infantry it drives over', () => {
+    const { w, x, z, tank } = lane(), foe = w.spawnUnit('squad', 2, x + 14, z);
+    foe.cd = 1e9; w.orderMove([tank], x + 30, z); run(w, 6);
+    expect(foe.alive ? foe.hp / foe.maxHp : 0).toBeLessThan(0.5);
+  });
+  it('pushes own and allied infantry aside unharmed', () => {
+    const { w, x, z, tank } = lane(), own = w.spawnUnit('squad', 0, x + 10, z), ally = w.spawnUnit('squad', 1, x + 18, z);
+    w.orderMove([tank], x + 30, z); run(w, 15);
+    for (const s of [own, ally]) { expect(s.alive).toBe(true); expect(s.hp).toBe(s.maxHp); }
+    expect(Math.hypot(tank.x - (x + 30), tank.z - z)).toBeLessThan(3);
+  });
+});

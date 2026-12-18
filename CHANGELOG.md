@@ -4,6 +4,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Moving vehicles run over enemy infantry. Your own and allied infantry step out of the way unharmed.
 - New models for the USA Paladin, the Chinese rocket artillery, AA tank, ATGM carrier, scout jeep and APC, and the MEC car bomb. China no longer borrows the US Humvee and MRAP.
 - The MEC light tank is now an old, rusted tank that no longer looks like the other factions' tanks.
 - The MEC HQ is now a desert kasbah.

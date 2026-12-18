@@ -17,6 +17,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`, M = CFG.fx.morale, L = CFG
 export const CONCEPTS: [string, string, string?][] = [
   ['Firing on the move', `Infantry hit ${pct(1 - CFG.combat.moveAccuracy)} less often while moving. Tank cannons scatter widely on the move, so stop to shoot at long range`],
   ['High ground', `Firing downhill adds up to ${pct(CFG.terrain.heightRangeBonus)} range; firing uphill costs range`],
+  ['Running over', 'Moving vehicles crush enemy infantry under their tracks and wheels. Your own and allied infantry step aside'],
   ['Garrisons', `Infantry in buildings get ${pct(CFG.garrison.rangeBonus - 1)} more range. Wrecked buildings collapse and hurt everyone inside`],
   ['Veterancy', `Kills earn ranks: each rank adds ${pct(CFG.vet.dmg)} damage, ${pct(CFG.vet.hp)} HP and ${pct(CFG.vet.rof)} fire rate`],
   ['Night', `Vision drops to ${pct(CFG.cycle.nightVision)} at night. Flares bring back daylight vision`],
