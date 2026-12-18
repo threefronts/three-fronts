@@ -13,11 +13,11 @@ SRC, OUT, *PREVIEW = sys.argv[sys.argv.index('--') + 1:]
 
 # name: (source id, building type)
 MODELS = {
-    'hq_aegis': ('HQ1', 'hq'), 'hq_dominion': ('HQ5', 'hq'), 'hq_militia': ('BARR3', 'hq'),
+    'hq_aegis': ('HQ1', 'hq'), 'hq_dominion': ('HQ5', 'hq'), 'hq_militia': ('HQ6', 'hq'),
     'barracks': ('BARR2', 'barracks'), 'factory': ('FACT5', 'factory'),
     'radar_militia': ('TOWER3', 'radar'), 'bunker': ('BUNK4', 'bunker'), 'helipad': ('PAD5', 'helipad'), 'flak': ('FLAK1', 'flak'),
     'house_0': ('MEHOUSE1', 'house'), 'house_1': ('MEHOUSE2', 'house'), 'house_2': ('MEHOUSE3', 'house'),
-    'house_3': ('MEHOUSE4', 'house'), 'house_4': ('MEHOUSE6', 'house'),
+    'house_3': ('MEHOUSE4', 'house'), 'house_4': ('MEHOUSE6', 'house'), 'house_5': ('EUHOUSE1', 'house'), 'house_6': ('EUHOUSE2', 'house'),
     'apartment_0': ('APART3', 'apartment'), 'apartment_1': ('APART4', 'apartment'), 'apartment_2': ('APART5', 'apartment'),
     'shop_0': ('SHOP8', 'shop'), 'shop_1': ('SHOP5', 'shop'), 'shop_2': ('SHOP6', 'shop'),
 }
@@ -36,9 +36,12 @@ TEXTURE = {'hq_aegis': 1024}
 # exponent on the linear texture: lifts dark paint that reads as black on the shaded side under the bluish sky light
 LIFT = {'hq_aegis': 0.7}
 # models stretched to fill the whole footprint instead of keeping their proportions (a square store on a 4 x 2 lot)
-STRETCH = {'shop_0'}
+STRETCH = {'shop_0', 'house_5', 'house_6'}
+# keep only the source faces over this box (shares of its x and y extent, before fit turns it) and drop the flat ground: the
+# desert fortress's kasbah without its walled sand yard
+CROP = {'hq_militia': (0.40, 0.88, 0.43, 0.95)}
 # models whose walls are open single-sided sheets: voxel remesh drops those, so they are thickened first
-SOLIDIFY = {'hq_aegis'}
+SOLIDIFY = {'hq_aegis', 'hq_militia'}
 # the floor slab has no texture: it gets this UV and the renderer skips the map below u = -2
 NO_UV = (-4, -4)
 ONLY = set(filter(None, os.environ.get('ONLY', '').split(',')))
@@ -161,6 +164,16 @@ def fit(o, W, D, stretch=False):
     set_verts(o, (v - c) * (np.array([sx, sy, s]) if stretch else s) * np.array([1, 1, VSCALE]))
 
 
+def crop(o, x0, x1, y0, y1):
+    import bmesh
+    v = verts(o); lo, ext, z0, H = v.min(0), v.max(0) - v.min(0), v[:, 2].min(), np.ptp(v[:, 2])
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    def drop(f):
+        c = (np.array(f.calc_center_median()[:]) - lo) / ext
+        return not (x0 < c[0] < x1 and y0 < c[1] < y1) or (c[2] < 0.03 and f.normal.z > 0.9)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if drop(f)], context='FACES'); bm.to_mesh(o.data); bm.free()
+
+
 def add_floor(o, rgb, top=0.3):
     # top clears the 0.225 m apron in worldView
     import bmesh
@@ -206,7 +219,8 @@ for name, (src_id, btype) in MODELS.items():
     if not os.path.exists(os.path.join(SRC, src_id + '.glb')): print('MISSING', name, src_id); continue
     W, D, F, FH = FOOT[btype]
     o = load(src_id); islands = uv_islands(o.data) if name in TEXTURE else None; sample = texture_sampler(o, islands)
-    L = max(o.dimensions)
+    if name in CROP: crop(o, *CROP[name])
+    L = float(np.ptp(verts(o), 0).max())
     if name in SOLIDIFY: apply_mod(o, 'SOLIDIFY', thickness=L / VOXELS_PER_LENGTH.get(src_id, 260) * 2, offset=0)
     apply_mod(o, 'REMESH', mode='VOXEL', voxel_size=L / VOXELS_PER_LENGTH.get(src_id, 260))
     apply_mod(o, 'SMOOTH', factor=0.5, iterations=4)

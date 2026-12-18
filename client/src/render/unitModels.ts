@@ -6,7 +6,7 @@ import { X } from './models';
 // Parts: aPart 0 plain, 1/2 legs, 3/4 arms+rifle, 5 recoiling barrel, 6 track belt, 7 glass, 8 bare metal, 9 red light, 10 green light, 11 head/tail light, 13 crane arm, 14 spinning wheel (aPiv = axle x,y + radius), 15 rotary barrels (aPiv.yz axis), 16 howitzer spade (hinge xy), 17 telescoping outrigger (aPiv = side, hinge y, z), 19 team stripe (aPiv.xy = band bottom, top)
 // aMask: 0 = vertex colour, (0,1) = camo surface tinted toward team by mask, 1 = team colour
 export type P = { g: THREE.BufferGeometry; c: number; m?: number; p?: number; v?: [number, number, number] };
-export const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, CANVAS = 0x5f5b40, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
+export const CAMO = 0x808080, CAMO_D = 0x6c6c6c, TRACK = 0x1d1d1c, WHEEL = 0x2b2d2b, METAL = 0x45484b, DARK = 0x1e2022, TAN = 0x7a6a4a, SKIN = 0xb58a6a, GLASS = 0x0b1620, LIGHT = 0xfff0c8, ORANGE = 0xd9871c;
 
 export function B(w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g;
@@ -57,43 +57,7 @@ export function tracks(out: P[], L: number, W: number, wheels: number, skirt: bo
   }
 }
 
-export function howitzerHull() {
-  const L = 4.0, W = 2.4, o: P[] = [];
-  tracks(o, L, W, 6, false);
-  o.push(
-    { g: X([[-1.9, 0.28], [1.75, 0.28], [1.95, 0.62], [1.95, 0.84], [-1.9, 0.84]], W - 1.0), c: CAMO_D, m: 0.25 },
-    { g: X([[-1.9, 0.8], [1.9, 0.8], [1.9, 1.04], [-1.9, 1.14]], W - 0.4), c: CAMO, m: 0.3 },
-    { g: B(0.9, 0.1, W - 0.2, L / 2 - 0.35, 0.9, 0, 0, 0, -0.5), c: CAMO, m: 0.3 },
-    { g: B(1.1, 0.7, 1.0, 1.15, 1.5, 0.62), c: CAMO, m: 0.3 }, { g: B(0.06, 0.28, 0.8, 1.71, 1.62, 0.62), c: GLASS, p: 7 }, { g: B(0.8, 0.04, 0.9, 1.1, 1.87, 0.62), c: CAMO, m: 1 },
-    { g: C(0.85, 0.2, -0.2, 1.25, 0, 'y', 16), c: DARK },
-    { g: B(1.4, 0.06, W, -1.35, 1.17, 0), c: 0x3a3d33 },
-    { g: B(0.07, 0.5, 0.06, -2.0, 1.43, 1.1), c: DARK }, { g: B(0.07, 0.5, 0.06, -2.0, 1.43, -1.1), c: DARK }, { g: B(1.3, 0.05, 0.05, -1.35, 1.68, 1.1), c: DARK }, { g: B(1.3, 0.05, 0.05, -1.35, 1.68, -1.1), c: DARK },
-    ...[0.6, -0.6].flatMap((z) => [{ g: B(0.1, 1.04, 0.75, -L / 2 - 0.3, 0.43, z, 0, 0, -0.62), c: DARK, p: 16, v: [-L / 2, 0.85, 0] as [number, number, number] }, { g: B(0.5, 0.06, 0.8, -L / 2 - 0.62, 0.03, z), c: METAL, p: 16, v: [-L / 2, 0.85, 0] as [number, number, number] }]),
-    ...[1, -1].flatMap((s) => [{ g: B(0.14, 1.08, 0.14, -0.9, 0.5, s * 1.45, -s * 0.59), c: METAL, p: 17, v: [s, 0.95, s * 1.15] as [number, number, number] }, { g: B(0.42, 0.08, 0.42, -0.9, 0.04, s * 1.75), c: DARK, p: 17, v: [s, 0.95, s * 1.15] as [number, number, number] }]),
-    { g: B(0.5, 0.35, 0.7, -1.1, 1.38, -0.75), c: TAN }, { g: B(0.5, 0.35, 0.5, -1.1, 1.38, 0.8), c: 0x3f4a2a },
-    { g: B(0.07, 0.1, 0.16, L / 2 - 0.05, 1.0, 0.85), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, L / 2 - 0.05, 1.0, -0.85), c: LIGHT, p: 11 },
-    { g: B(0.12, 0.12, 0.5, -L / 2 - 0.25, 1.0, 0.82), c: 0x9a8a50 }, { g: C(0.07, 0.9, -L / 2 + 0.3, 0.9, 1.25, 'y', 8), c: DARK }, { g: C(0.07, 0.9, -L / 2 + 0.3, 0.9, -1.25, 'y', 8), c: DARK },
-  );
-  for (const s of [1, -1]) for (let i = 0; i < 4; i++) o.push({ g: C(0.09, 0.45, -1.55 + i * 0.22, 1.42, s * 0.75, 'y', 8), c: 0x9a8a50 });
-  return build(o, 0, 1.4);
-}
 
-export function howitzerGun() {
-  const o: P[] = [
-    { g: X([[-0.5, -0.2], [0.8, -0.2], [0.8, 0.14], [-0.5, 0.2]], 0.52), c: CAMO_D, m: 0.3 },
-    { g: X([[-0.3, -0.4], [0.5, -0.4], [0.5, 0.36], [-0.3, 0.36]], 0.08).translate(0, 0, 0.3), c: CAMO, m: 0.3 },
-    { g: X([[-0.3, -0.4], [0.5, -0.4], [0.5, 0.36], [-0.3, 0.36]], 0.08).translate(0, 0, -0.38), c: CAMO, m: 0.3 },
-    { g: C(0.13, 4.0, 2.5, 0.0, 0, 'x', 14), c: METAL, p: 5 }, { g: C(0.17, 0.5, 0.75, 0.0, 0, 'x', 12), c: 0x3c4330, p: 5 },
-    { g: C(0.16, 0.5, 4.2, 0.0, 0, 'x', 12), c: 0x3c4330, p: 5 },
-    { g: C(0.25, 0.34, 4.55, 0, 0, 'x', 12), c: DARK, p: 5 }, { g: C(0.25, 0.1, 4.8, 0, 0, 'x', 12), c: DARK, p: 5 }, { g: C(0.07, 0.02, 4.81, 0, 0, 'x', 10), c: 0x000000, p: 5 },
-    { g: B(0.55, 0.42, 0.42, -0.45, 0, 0), c: METAL, p: 5 },
-    { g: C(0.065, 1.5, 0.75, 0.22, 0.14, 'x', 8), c: METAL, p: 8 }, { g: C(0.065, 1.5, 0.75, 0.22, -0.14, 'x', 8), c: METAL, p: 8 },
-    { g: C(0.08, 0.9, 0.3, -0.25, 0.3, 'x', 8), c: DARK }, { g: C(0.08, 0.9, 0.3, -0.25, -0.3, 'x', 8), c: DARK },
-    { g: B(0.07, 0.85, 1.5, 1.05, 0.12, 0, 0, 0, 0.12), c: CAMO, m: 0.3 }, { g: B(0.1, 0.1, 1.2, 1.05, 0.55, 0), c: CAMO, m: 1 },
-    { g: B(0.45, 0.14, 0.7, -0.9, -0.55, 0.6), c: METAL, p: 8 }, { g: B(0.45, 0.14, 0.7, -0.9, -0.55, -0.6), c: METAL, p: 8 },
-  ];
-  return build(o, -0.6, 0.4, 0.75);
-}
 
 export function rotorDisc() {
   return new THREE.CircleGeometry(3.9, 40).rotateX(-Math.PI / 2);
@@ -309,36 +273,7 @@ export function rotorMaterial() {
   return m;
 }
 
-export function aaHull() {
-  const L = 3.6, W = 2.3, o: P[] = [];
-  tracks(o, L, W, 4, true);
-  o.push(
-    { g: X([[-1.7, 0.28], [1.5, 0.28], [1.8, 0.6], [1.8, 0.78], [-1.7, 0.78]], W - 1.0), c: CAMO_D, m: 0.25 },
-    { g: X([[-1.75, 0.76], [1.75, 0.76], [1.75, 1.0], [-1.75, 1.0]], W - 0.4), c: CAMO, m: 0.3 },
-    ...[-0.5, -0.2, 0.1, 0.4].map((z) => ({ g: B(0.8, 0.04, 0.12, -1.2, 1.02, z), c: DARK })),
-    { g: C(0.08, 0.4, -1.6, 1.2, 0.6, 'y', 10), c: DARK }, { g: C(0.08, 0.4, -1.6, 1.2, -0.6, 'y', 10), c: DARK },
-    { g: B(0.6, 0.3, 0.6, 0.6, 1.15, -0.4), c: TAN }, { g: B(0.6, 0.24, 0.6, -0.2, 1.12, 0.45), c: CANVAS },
-    { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 0.9, 0.6), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.16, L / 2 - 0.1, 0.9, -0.6), c: LIGHT, p: 11 },
-    { g: B(0.08, 0.08, 0.12, -L / 2 - 0.02, 0.92, 0.7), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.12, -L / 2 - 0.02, 0.92, -0.7), c: 0xff2010, p: 9 },
-  );
-  return build(o, 0, 1.2);
-}
 
-export function aaTurret() {
-  const o: P[] = [
-    { g: C(0.78, 0.14, 0, -0.2, 0, 'y', 16), c: DARK },
-    { g: X([[-0.6, -0.2], [0.6, -0.2], [0.6, 0.2], [0.2, 0.36], [-0.6, 0.36]], 1.2), c: CAMO, m: 0.3 },
-    { g: B(0.9, 0.5, 1.3, -1.0, 0.0, 0), c: CAMO_D, m: 0.3 },
-    { g: B(0.6, 0.5, 0.7, 0.75, 0.12, 0), c: CAMO, m: 0.3 },
-    { g: B(0.3, 0.16, 0.2, -0.3, 0.5, 0.5), c: GLASS, p: 7 },
-    { g: C(0.05, 0.3, -0.3, 0.4, -0.5, 'y', 6), c: DARK }, { g: B(0.5, 0.2, 0.2, -0.5, 0.2, 0.7), c: 0x2e3024 },
-    { g: B(0.5, 0.2, 0.2, -0.5, 0.2, -0.7), c: 0x2e3024 },
-  ];
-  for (const z of [-0.22, 0.22]) for (const y of [0.06, 0.26]) {
-    o.push({ g: C(0.05, 3.0, 1.9, y, z, 'x', 8), c: METAL, p: 5, v: [0.5, 0.16, 1] }, { g: C(0.07, 0.14, 3.35, y, z, 'x', 8), c: DARK, p: 5, v: [0.5, 0.16, 1] });
-  }
-  return build(o, -0.3, 0.5, 0.7);
-}
 
 export function ironsideHull() {
   const L = 4.3, W = 2.75, o: P[] = [];
@@ -379,64 +314,8 @@ export function ironsideTurret() {
   return build(o, -0.3, 0.6, 0.7);
 }
 
-export function hunterHull() {
-  const o: P[] = [];
-  for (const s of [1, -1]) for (const x of [1.3, 0.0, -1.3]) wheel(o, 0.42, 0.34, x, 0.42, s * 1.02, 12);
-  o.push(
-    { g: X([[-1.95, 0.45], [1.6, 0.45], [2.1, 0.82], [2.1, 0.96], [1.5, 1.36], [-1.95, 1.36]], 1.82), c: CAMO, m: 0.3 },
-    { g: X([[-1.85, 1.32], [1.3, 1.32], [1.0, 1.5], [-1.85, 1.5]], 1.52), c: CAMO_D, m: 0.3 },
-    { g: B(0.32, 0.14, 1.25, 1.58, 1.2, 0, 0, 0, 0.62), c: GLASS, p: 7 },
-    { g: B(0.75, 0.05, 0.85, 0.55, 1.53, 0), c: CAMO, m: 1 },
-    { g: B(0.07, 0.1, 0.18, 2.12, 0.9, 0.68), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.18, 2.12, 0.9, -0.68), c: LIGHT, p: 11 },
-    { g: B(0.08, 0.08, 0.14, -1.98, 1.15, 0.72), c: 0xff2010, p: 9 }, { g: B(0.08, 0.08, 0.14, -1.98, 1.15, -0.72), c: 0xff2010, p: 9 },
-    { g: B(0.55, 0.25, 0.28, -0.75, 1.05, 1.04), c: TAN }, { g: B(0.55, 0.25, 0.28, -0.75, 1.05, -1.04), c: 0x4b5232 },
-  );
-  return build(o, 0, 1.55);
-}
 
-export function hunterTurret() {
-  const o: P[] = [
-    { g: C(0.55, 0.14, -0.25, -0.05, 0, 'y', 14), c: DARK },
-    { g: B(0.75, 0.42, 0.78, -0.25, 0.2, 0), c: CAMO_D, m: 0.3 },
-    { g: B(0.32, 0.32, 0.36, 0.12, 0.54, 0), c: DARK },
-    { g: B(0.04, 0.18, 0.24, 0.29, 0.56, 0), c: GLASS, p: 7 },
-    { g: B(0.55, 0.04, 0.55, -0.25, 0.43, 0), c: CAMO, m: 1 },
-  ];
-  for (const s of [1, -1]) {
-    o.push({ g: B(0.28, 0.62, 0.14, -0.22, 0.48, s * 0.48), c: METAL, p: 8 });
-    for (const y of [0.42, 0.76]) {
-      const tube = C(0.14, 1.85, 0, 0, 0, 'x', 10);
-      tube.rotateZ(0.24); tube.translate(0.12, y, s * 0.74);
-      const cap = C(0.12, 0.14, 0, 0, 0, 'x', 10);
-      cap.rotateZ(0.24); cap.translate(1.04, y + 0.22, s * 0.74);
-      o.push({ g: tube, c: CAMO, m: 0.25, p: 5 }, { g: cap, c: 0xc03224, p: 5 });
-    }
-  }
-  return build(o, -0.1, 0.95, 0.7);
-}
 
-export function vbiedModel() {
-  const o: P[] = [];
-  for (const s of [1, -1]) for (const x of [1.05, -1.05]) wheel(o, 0.38, 0.32, x, 0.38, s * 0.92, 10);
-  o.push(
-    { g: B(3.4, 0.26, 1.56, 0, 0.46, 0), c: DARK },
-    { g: X([[-1.65, 0.58], [1.15, 0.58], [1.72, 0.84], [1.72, 1.02], [-1.65, 1.02]], 1.82), c: 0x8a7d68 },
-    { g: X([[0.05, 1.0], [1.05, 1.0], [0.78, 1.72], [0.05, 1.72]], 1.74), c: 0x7b705d },
-    { g: B(0.75, 0.06, 1.66, 0.42, 1.75, 0), c: CAMO, m: 1 },
-    { g: B(0.05, 0.55, 1.5, 0.92, 1.38, 0, 0, 0, 0.36), c: GLASS, p: 7 },
-    ...[0, 1, 2].map((i) => ({ g: B(0.06, 0.06, 1.58, 0.98 - i * 0.05, 1.2 + i * 0.17, 0, 0, 0, 0.36), c: METAL, p: 8 })),
-    { g: B(0.24, 0.38, 1.98, 1.82, 0.68, 0), c: DARK },
-    { g: B(0.07, 0.1, 0.22, 1.74, 0.9, 0.64), c: LIGHT, p: 11 }, { g: B(0.07, 0.1, 0.22, 1.74, 0.9, -0.64), c: LIGHT, p: 11 },
-    { g: B(0.06, 0.1, 0.2, -1.68, 0.92, 0.7), c: 0xff2010, p: 9 }, { g: B(0.06, 0.1, 0.2, -1.68, 0.92, -0.7), c: 0xff2010, p: 9 },
-    { g: B(1.65, 0.42, 0.08, -0.82, 1.22, 0.88), c: 0x6a604e }, { g: B(1.65, 0.42, 0.08, -0.82, 1.22, -0.88), c: 0x6a604e },
-    { g: B(0.08, 0.42, 1.82, -1.64, 1.22, 0), c: 0x6a604e },
-    { g: C(0.28, 0.78, -0.45, 1.38, 0.4, 'y', 10), c: 0xb82c1c }, { g: C(0.28, 0.78, -0.45, 1.38, -0.4, 'y', 10), c: 0xa82818 },
-    { g: C(0.28, 0.78, -1.12, 1.38, 0.35, 'y', 10), c: 0xc44820 }, { g: B(0.55, 0.48, 0.62, -1.12, 1.26, -0.35), c: ORANGE },
-    { g: B(0.62, 0.34, 0.7, -0.78, 1.72, 0), c: 0xd9a224 },
-    { g: B(0.22, 0.22, 0.22, -0.78, 1.98, 0), c: 0xff2210, p: 9 },
-  );
-  return build(o, 0, 2.0);
-}
 
 // Origin sits 1.58 above the wheel bottoms; the rear ramp is a separate mesh hinged at CHINOOK_HINGE.
 export const CHINOOK_GEAR = 1.58, CHINOOK_HINGE: [number, number] = [-4.0, -0.8], CHINOOK_ROTORS: [number, number][] = [[3.9, 1.88], [-4.0, 2.6]], CHINOOK_RAMP_OPEN = 1.25;

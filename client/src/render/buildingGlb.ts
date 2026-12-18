@@ -14,11 +14,15 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
   radar: { militia: 'radar_militia' },
   barracks: { any: 'barracks' }, factory: { any: 'factory' }, bunker: { any: 'bunker' }, helipad: { any: 'helipad' }, flak: { any: 'flak' },
 };
-const CITY_POOL: Record<string, { count: number; biomes?: Biome[] }> = { house: { count: 5, biomes: ['desert'] }, apartment: { count: 3 }, shop: { count: 3 } };
+const series = (type: string, from: number, n: number) => Array.from({ length: n }, (_, i) => `${type}_${from + i}`);
+// neutral models per biome ('*' = any); a type or biome without a list keeps the procedural building
+const CITY_POOL: Record<string, Record<Biome, string[]>> = {
+  house: { desert: series('house', 0, 5), temperate: series('house', 5, 2) }, apartment: { '*': series('apartment', 0, 3) }, shop: { '*': series('shop', 0, 3) },
+};
 const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
-  ...Object.entries(CITY_POOL).flatMap(([t, p]) => (p.count === 1 ? [t] : Array.from({ length: p.count }, (_, i) => `${t}_${i}`))),
+  ...Object.values(CITY_POOL).flatMap((p) => Object.values(p).flat()),
 ];
 
 let loading: Promise<BuildingModels> | null = null, ready: BuildingModels | null = null;
@@ -55,9 +59,9 @@ async function build(): Promise<BuildingModels> {
     pick(type, faction, biome, id) {
       const f = FACTION_MODEL[type];
       if (f) { const n = (faction && f[faction]) ?? f.any; return n && has(n) ? n : null; }
-      const pool = CITY_POOL[type];
-      if (!pool || (pool.biomes && !pool.biomes.includes(biome))) return null;
-      const n = pool.count === 1 ? type : `${type}_${Math.floor(hash(id * 7.31) * pool.count) % pool.count}`;
+      const pool = CITY_POOL[type], list = pool && (pool[biome] ?? pool['*']);
+      if (!list) return null;
+      const n = list[Math.floor(hash(id * 7.31) * list.length) % list.length];
       return has(n) ? n : null;
     },
   };

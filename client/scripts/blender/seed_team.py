@@ -9,6 +9,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 SRC, *KEYS = sys.argv[sys.argv.index('--') + 1:]
+LOW_POLY = 100000
 UP, DIRS = Vector((0, 0, 1)), [Vector(d) for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
 
 
@@ -70,6 +71,10 @@ RULES = {
     'HQ1': lambda m: m.rim(0.40, 0.475),
     'HQ5': lambda m: m.border(roof(m, 0.5), 0.07),
     'BARR3': lambda m: m.border(roof(m, 0.5), 0.07),
+    'HQ6': lambda m: m.border(roof(m, 0.7), 0.05),  # the kasbah roofs (buildings_glb.py CROP)
+    # neutral houses: the whole roof shows who garrisons them, as on the other neutral buildings
+    'EUHOUSE1': lambda m: roof(m, 0.45, 0.3),
+    'EUHOUSE2': lambda m: roof(m, 0.45, 0.3),
     'BARR2': lambda m: roof(m, 0.6, 0.3),
     'FACT5': lambda m: roof(m, 0.955, 0.3),
     'BUNK4': lambda m: roof(m, 0.8, 0.7),
@@ -80,6 +85,14 @@ RULES = {
     'M1A2_Abrams': lambda m: m.side_line(0.40, 0.48) | m.muzzle(0.38, 0.6),
     'Shadow_Vanguard': lambda m: m.side_line(0.37, 0.45) | m.muzzle(0.52, 0.62),
     'Military_Tank_': lambda m: m.side_line(0.40, 0.48) | m.muzzle(0.65, 0.9),
+    'Rustbound_Battle_Tank': lambda m: m.side_line(0.36, 0.45) | m.muzzle(0.55, 0.8),
+    'Tunguska': lambda m: m.side_line(0.38, 0.43),
+    'AI_Tank_2026': lambda m: m.side_line(0.36, 0.44),
+    'M109A6': lambda m: m.side_line(0.25, 0.33, ax=0),  # lies along Y (vehicles_glb.py yaw)
+    'Mlrs_2026': lambda m: m.side_line(0.33, 0.40),
+    'Armored_Sentinel': lambda m: m.side_line(0.36, 0.44),
+    'Voxel_Military_Jeep': lambda m: m.side_line(0.45, 0.53),
+    'zhiguli': lambda m: m.side_line(0.33, 0.40),
     # helicopters: a line along both flanks of the fuselage and tail boom, like the cars
     'Steel_Viper': lambda m: m.side_line(0.42, 0.5),
     'Combat_Helicopter': lambda m: m.side_line(0.38, 0.46),
@@ -118,6 +131,10 @@ for key in KEYS or RULES:
         with bpy.context.temp_override(active_object=o, selected_editable_objects=meshes): bpy.ops.object.join()
     for x in list(bpy.data.objects):
         if x is not o: bpy.data.objects.remove(x)
+    if len(o.data.polygons) < LOW_POLY:
+        # big source triangles make a jagged stripe: split them so the band follows its height limits
+        with bpy.context.temp_override(active_object=o, object=o):
+            bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.subdivide(number_cuts=3); bpy.ops.object.mode_set(mode='OBJECT')
     team = RULES[key](Model(o))
     o.data.materials.append(bpy.data.materials.new('team')); slot = len(o.data.materials) - 1
     for i in np.flatnonzero(team): o.data.polygons[i].material_index = slot

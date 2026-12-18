@@ -72,13 +72,13 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 |---|---|---|
 | USA tank | Tank (M1A2 Abrams) | https://www.meshy.ai/posts/tank-01a240a4-f2dc-71ee-a7f9-fefc39de3aef |
 | China tank | Shadow Vanguard | https://www.meshy.ai/posts/matte-gray-battle-tank-01a1fb3b-4b9a-77b6-9e89-04784d69f113 |
-| MEC tank | T90 | https://www.meshy.ai/posts/t90-01a26e71-21ad-7044-9f41-5a064cf14319 |
+| MEC tank | Rusted Military Battle Tank | https://www.meshy.ai/posts/rusted-military-battle-tank-01a1ee2d-f506-7471-9cf0-3b95c107e2a3 |
 | USA attack helicopter | Steel Viper | https://www.meshy.ai/posts/re6-attack-helicopter-01a1d422-9cdb-7583-a48e-4f018f712628 |
 | China attack helicopter | Combat Helicopter Model Reference | https://www.meshy.ai/posts/heli-01a27037-6c1f-701e-b4b1-77f58083f1d5 |
 | MEC attack helicopter | Desert Camouflage Attack Helicopter | https://www.meshy.ai/posts/tan-desert-camouflage-attack-helicopter-01a2233c-feef-7212-a8f1-29a6702d3d64 |
 | MEC Scud launcher | Desert Sentinel | https://www.meshy.ai/posts/01a1efda-a2cc-7789-b3c2-1ef5715aa0ba |
-| APC (USA, China) | 8x8 MRAP Armored Vehicle | https://www.meshy.ai/posts/01a230f3-e8a0-7776-8ab3-5643df89705b |
-| Humvee (USA, China) | humvee tourelle | https://www.meshy.ai/posts/humvee-tourelle-01a046ea-4948-7653-942e-a74bc9572259 |
+| USA APC | 8x8 MRAP Armored Vehicle | https://www.meshy.ai/posts/01a230f3-e8a0-7776-8ab3-5643df89705b |
+| USA Humvee | humvee tourelle | https://www.meshy.ai/posts/humvee-tourelle-01a046ea-4948-7653-942e-a74bc9572259 |
 | Technical (MEC) | a rusty Toyota-type pickup truck | https://www.meshy.ai/posts/01988dcd-1bb1-7c76-9d56-74cbbfb5934b |
 | Cargo and troop truck | Военный Урал | https://www.meshy.ai/posts/Military-cargo-truck-01a0136b-39b4-7535-be72-b2ae058f7931 |
 | Bulldozer | Bulldozer Majesty | https://www.meshy.ai/posts/0199486d-e5d8-7816-873c-855c079aec20 |
@@ -87,6 +87,13 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | China and MEC bomber | B-52 style bomber | https://www.meshy.ai/posts/019d1197-7c7f-79f2-87db-4c8b87a7b4c9 |
 | Spy drone | KH-101 | https://www.meshy.ai/posts/01a07a51-fab9-7128-9488-dcc2e362cb97 |
 | Paradrop cargo plane | C-130 Hercules | https://www.meshy.ai/posts/019e740e-df3a-7bff-93df-6f517bf66469 |
+| USA Paladin | M109A6 Paladin Artillery | https://www.meshy.ai/posts/M109A6-PALADIN-ARTILLERY-01a092ce-1472-7012-8b24-e1b187ea424c |
+| China rocket artillery | Tactical 6x6 MLRS Truck | https://www.meshy.ai/posts/tactical-6x6-mlrs-truck-01a263b0-dc47-76e4-9419-81fa7d5b1892 |
+| China AA | Russian Anti-Aircraft Tank | https://www.meshy.ai/posts/russian-anti-aircraft-tank-01a25843-300c-74dd-8b03-67f3ae8c67a5 |
+| China ATGM carrier | Camouflaged Combat Tank | https://www.meshy.ai/posts/camouflaged-combat-tank-01a25bb9-e1fa-7509-ae72-0c37457297be |
+| China scout jeep | uaz | https://www.meshy.ai/posts/uaz-01a0ee58-699d-7675-91bf-4b18a286d879 |
+| China APC | Btr90 | https://www.meshy.ai/posts/btr90-01a1bec5-5d1b-72c1-b3ab-c82c76aa3033 |
+| MEC car bomb | 2104 | https://www.meshy.ai/posts/2104-01a1bff6-7f83-75ba-a35b-70842c7f3e75 |
 
 `models/buildings.glb` is built by `scripts/blender/buildings_glb.py` from Meshy community models (CC0 1.0), remeshed, smoothed, decimated, with the texture baked into vertex colours, and cut along the game's building cell grid:
 
@@ -94,7 +101,7 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 |---|---|---|
 | USA HQ | HQ1 | https://www.meshy.ai/posts/01a1e26a-5943-7681-93c3-fbb87b27bed1 |
 | China HQ | HQ5 | https://www.meshy.ai/posts/01a1c952-3f9a-7669-8448-e7eccd7d4581 |
-| MEC HQ | BARR3 | https://www.meshy.ai/posts/01a1d12e-edf1-7208-bc3b-32422cd4325c |
+| MEC HQ | Desert Fortress | https://www.meshy.ai/posts/desert-fortress-01a23a6d-b4a9-73a3-9e6f-58e359d98d8f |
 | Barracks | BARR2 | https://www.meshy.ai/posts/01a233e4-9e4d-75c3-99b8-9fc7c09d719a |
 | Factory | FACT5 | https://www.meshy.ai/posts/01a24e00-1466-77ac-ace5-11040a4b8208 |
 | MEC sentry post | TOWER3 | https://www.meshy.ai/posts/01a22205-b628-7139-8259-4f538eb67809 |
@@ -106,6 +113,8 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | House 3 | MEHOUSE3 | https://www.meshy.ai/posts/01a1b132-fc33-75c7-950a-94401071a235 |
 | House 4 | MEHOUSE4 | https://www.meshy.ai/posts/01a1fa2d-34c6-74f2-a13d-4e77715ecc95 |
 | House 5 | MEHOUSE6 | https://www.meshy.ai/posts/01a1fa2d-348e-7700-87b4-8e195db82cde |
+| House 6 | Brick House | https://www.meshy.ai/posts/brick-house-01a046f6-1d58-75ad-aa03-c751fb2b7b80 |
+| House 7 | Abandoned Farmhouse | https://www.meshy.ai/posts/019f9f7d-e3cc-7022-8d46-f9457d968081 |
 | Apartment 1 | APART3 | https://www.meshy.ai/posts/01a1c51b-cfe6-750f-9964-2d52f6e6a59b |
 | Apartment 2 | APART4 | https://www.meshy.ai/posts/01a0a8b8-6202-72ee-ae3e-62f656b50207 |
 | Apartment 3 | APART5 | https://www.meshy.ai/posts/01a1e517-bb82-7216-8659-244fa1283b53 |

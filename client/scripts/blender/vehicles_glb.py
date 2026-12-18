@@ -1,6 +1,6 @@
 # Builds public/models/vehicles.glb from Meshy community models (CC0).
 # blender -b --factory-startup --python scripts/blender/vehicles_glb.py -- <meshy vehicle dir> <out.glb> [preview dir]
-# Models whose source is missing from the dir are kept as they are in an existing <out.glb>.
+# Models whose source is missing from the dir (or not in ONLY=name,...) are kept as they are in an existing <out.glb>.
 # Game frame (Blender side): forward +X, up +Z, ground at z = 0; glTF export turns +Z into +Y.
 import bpy, sys, os, glob, math, re
 import numpy as np
@@ -11,12 +11,20 @@ from team import mark_team, team_lookup
 
 SRC, OUT, *PREVIEW = sys.argv[sys.argv.index('--') + 1:]
 
-# deck/ring are fractions of the source model (height, length/width); the barrel points to -X in every source file
+# hull + turret models, exported as <name>_hull and <name>_turret. deck/ring are fractions of the source model (height, length/width);
+# the barrel points to -X in the source, after turning it by yaw degrees; barrel_w is the half width of the barrel band (share of the
+# width); 'elevate' marks the barrel faces with a "barrel" material that the renderer raises around barrelX/Y (turret frame)
 TANKS = {
-    'aegis': dict(file='*M1A2_Abrams*', width=2.6, deck=0.5, ring_x=0.15, ring_r=0.52, barrel_z=(0.38, 0.6)),
-    'dominion': dict(file='*Shadow_Vanguard*', width=2.8, deck=0.47, ring_x=0.05, ring_r=0.4, barrel_z=(0.52, 0.62)),
-    'militia': dict(file='*Military_Tank*', width=2.6, deck=0.62, ring_x=0.0, ring_r=0.42, barrel_z=(0.65, 0.9)),
+    'tank_aegis': dict(file='*M1A2_Abrams*', width=2.6, deck=0.5, ring_x=0.15, ring_r=0.52, barrel_z=(0.38, 0.6)),
+    'tank_dominion': dict(file='*Shadow_Vanguard*', width=2.8, deck=0.47, ring_x=0.05, ring_r=0.4, barrel_z=(0.52, 0.62)),
+    'tank_militia': dict(file='*Rustbound_Battle_Tank*', width=2.4, deck=0.45, ring_x=0.1, ring_r=0.45, barrel_z=(0.5, 0.75)),
+    'how_aegis': dict(file='*M109A6*', yaw=-90, width=2.4, deck=0.4, ring_x=0.1, ring_r=0.5, barrel_z=(0.42, 0.62), elevate=True),
+    'aa_dominion': dict(file='*Tunguska*', width=2.4, deck=0.48, ring_x=-0.02, ring_r=0.6, barrel_z=(0.5, 0.75), barrel_w=0.5, elevate=True),
+    'hunter': dict(file='*AI_Tank_2026*', width=2.5, deck=0.58, ring_x=0.07, ring_r=0.55, barrel_z=(0.55, 0.8)),
 }
+# multiple rocket launcher: the pod (behind gun_from of the length, above bed of the height) is laid flat on the bed and hinged at
+# its rear, pointing forward; the renderer raises it around that hinge like the Scud erector
+MLRS = dict(file='*Mlrs_2026*', length=6.0, gun_from=0.5, bed=0.4)
 HELIS = {
     'aegis': dict(file='*Steel_Viper*', length=7.6, cut=0.2),
     'dominion': dict(file='*Combat_Helicopter*', length=7.6, cut=0.3),
@@ -30,12 +38,15 @@ RIGID = {
     'apc': ('*Mrap_Armored*', 'length', 4.7, 11000, True), 'jeep_aegis': ('*humvee_beige*', 'length', 3.8, 11000, True), 'jeep_militia': ('*rusty_Toyota*', 'length', 3.8, 9600, True),
     'truck': ('*Military_cargo_truck*', 'length', 5.0, 11000, True), 'dozer': ('*Bulldozer_Majesty*', 'length', 4.2, 12800, True), 'bomber_aegis': ('*B_2_Spirit*', 'span', 17.0, 4800, False), 'bomber': ('*b52*', 'span', 16.0, 6400, False),
     'drone': ('*Silent_Sentinel*', 'span', 8.0, 4000, False), 'cargo': ('*C_130*', 'span', 18.0, 6400, False),
+    'jeep_dominion': ('*Voxel_Military_Jeep*', 'length', 3.5, 11000, True), 'apc_dominion': ('*Armored_Sentinel*', 'length', 5.4, 11000, True),
+    'vbied': ('*zhiguli*', 'length', 3.4, 9600, True),
 }
 # the busy bulldozer reads cleaner coarse, the thin rusted pickup panels shred fine
 VOXELS_PER_LENGTH = {'jeep_aegis': 300, 'jeep_militia': 200, 'truck': 300, 'dozer': 160}
 YAW = {'jeep_militia': -90}
 HULL_TRIS, TURRET_TRIS, HELI_TRIS, MISSILE_TRIS = 11000, 4800, 11000, 2400
 LOD_SHARE = 0.3
+ONLY = set(filter(None, os.environ.get('ONLY', '').split(',')))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -47,10 +58,10 @@ def material(name, rgb):
     return m
 
 
-def has(pattern): return bool(glob.glob(os.path.join(SRC, pattern + '.glb')))
+def has(pattern, name): return (not ONLY or name in ONLY) and bool(glob.glob(os.path.join(SRC, pattern + '.glb')))
 
 
-def load(pattern):
+def load(pattern, yaw=0):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=glob.glob(os.path.join(SRC, pattern + '.glb'))[0])
     new = [o for o in bpy.data.objects if o not in before]
@@ -61,6 +72,7 @@ def load(pattern):
         with bpy.context.temp_override(active_object=o, selected_editable_objects=meshes): bpy.ops.object.join()
     for x in new:
         if x is not o and x.name in bpy.data.objects: bpy.data.objects.remove(x)
+    if yaw: o.data.transform(Matrix.Rotation(math.radians(yaw), 4, 'Z'))
     return o
 
 
@@ -137,21 +149,20 @@ def split(o, select):
 
 
 out = []
-for fac, t in TANKS.items():
-    if not has(t['file']): continue
-    o = load(t['file']); sample = texture_sampler(o)
+for key, t in TANKS.items():
+    if not has(t['file'], key): continue
+    o = load(t['file'], t.get('yaw', 0)); sample = texture_sampler(o)
     v = verts(o); remesh(o, (v[:, 0].max() - v[:, 0].min()) / 260)
     v = verts(o); W = v[:, 1].max() - v[:, 1].min(); H = v[:, 2].max() - v[:, 2].min(); z0 = v[:, 2].min()
     L = v[:, 0].max() - v[:, 0].min(); x0 = v[:, 0].min()
     deck, ring = z0 + t['deck'] * H, np.array([t['ring_x'], (v[:, 1].max() + v[:, 1].min()) / 2])
     bz = (z0 + t['barrel_z'][0] * H, z0 + t['barrel_z'][1] * H)
-    def is_turret(c):
-        inside = np.hypot(*(c[:2] - ring)) < t['ring_r'] * W
-        barrel = c[0] < ring[0] - 0.3 * W and bz[0] < c[2] < bz[1] and abs(c[1] - ring[1]) < 0.1 * W
-        return (c[2] > deck and inside) or barrel
+    def is_barrel(c): return c[0] < ring[0] - 0.3 * W and bz[0] < c[2] < bz[1] and abs(c[1] - ring[1]) < t.get('barrel_w', 0.1) * W
+    def is_turret(c): return (c[2] > deck and np.hypot(*(c[:2] - ring)) < t['ring_r'] * W) or is_barrel(c)
     turret = split(o, is_turret); hull = o
-    for part, tris, name in ((hull, HULL_TRIS, f'tank_{fac}_hull'), (turret, TURRET_TRIS, f'tank_{fac}_turret')):
+    for part, tris, name in ((hull, HULL_TRIS, f'{key}_hull'), (turret, TURRET_TRIS, f'{key}_turret')):
         simplify(part, tris); drop_specks(part); bake(part, sample, name); part.name = name
+    if t.get('elevate'): mark_team(turret, lambda c: is_barrel(np.array(c[:])), 'barrel')
     s = t['width'] / W
     # pivot = turret ring centre at deck height; hull keeps ground at 0 with the ring over the origin
     for part in (hull, turret):
@@ -159,11 +170,15 @@ for fac, t in TANKS.items():
         set_verts(part, np.stack([-pv[:, 0], -pv[:, 1], pv[:, 2]], 1) * s)
     tv = verts(turret); tv[:, 2] -= (deck - z0) * s; set_verts(turret, tv)
     hull['turretY'] = round(float((deck - z0) * s), 3)
+    if t.get('elevate'):
+        slot = next(i for i, m in enumerate(turret.data.materials) if m.name.startswith('barrel'))
+        bv = tv[[vi for p in turret.data.polygons if p.material_index == slot for vi in p.vertices]]
+        turret['barrelX'], turret['barrelY'] = round(float(bv[:, 0].min()), 3), round(float(np.median(bv[:, 2])), 3)
     out += [hull, turret]
-    print('TANK', fac, 'hull', len(hull.data.polygons), 'turret', len(turret.data.polygons), 'turretY', hull['turretY'])
+    print('TANK', key, 'hull', len(hull.data.polygons), 'turret', len(turret.data.polygons), 'turretY', hull['turretY'], {k: turret[k] for k in ('barrelX', 'barrelY') if k in turret})
 
 for fac, h in HELIS.items():
-    if not has(h['file']): continue
+    if not has(h['file'], f'heli_{fac}'): continue
     o = load(h['file']); sample = texture_sampler(o)
     v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
     top = v[:, 2].max()
@@ -183,7 +198,7 @@ for fac, h in HELIS.items():
     out.append(o)
     print('HELI', fac, len(o.data.polygons), 'tail', o['tailX'], o['tailY'], 'bbox', pv.min(0).round(2), pv.max(0).round(2))
 
-if has(SCUD['file']):
+if has(SCUD['file'], 'scud_hull'):
     o = load(SCUD['file']); sample = texture_sampler(o)
     v = verts(o); L = v[:, 0].max() - v[:, 0].min(); x0, z0, H = v[:, 0].min(), v[:, 2].min(), v[:, 2].max() - v[:, 2].min()
     # cut before the remesh, which would fuse the missile to its erector; the missile's open shell would not survive a remesh of its own
@@ -206,8 +221,27 @@ if has(SCUD['file']):
     out += [o, gun, missile]
     print('SCUD', len(o.data.polygons), len(gun.data.polygons), len(missile.data.polygons), 'gun', o['gunX'], o['gunY'])
 
+if has(MLRS['file'], 'how_dominion_hull'):
+    o = load(MLRS['file']); sample = texture_sampler(o)
+    v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300)
+    v = verts(o); x0, z0, H = v[:, 0].min(), v[:, 2].min(), v[:, 2].max() - v[:, 2].min()
+    gun = split(o, lambda c: c[0] > x0 + MLRS['gun_from'] * L and c[2] > z0 + MLRS['bed'] * H)
+    for part, tris, name in ((o, HULL_TRIS, 'how_dominion_hull'), (gun, TURRET_TRIS, 'how_dominion_gun')):
+        simplify(part, tris); drop_specks(part); bake(part, sample, name); part.name = name
+    # the pod's long axis in the side plane; turn it level about its centre, then rest it on the bed, its rear end over the hinge
+    gv = verts(gun); xz = gv[:, [0, 2]] - gv[:, [0, 2]].mean(0); ax = np.linalg.svd(xz, full_matrices=False)[2][0]; ax = ax if ax[0] > 0 else -ax; a = math.atan2(ax[1], ax[0])
+    c, sn = math.cos(a), math.sin(a); xz = xz @ np.array([[c, -sn], [sn, c]])
+    hinge = np.array([v[:, 0].max(), (v[:, 1].max() + v[:, 1].min()) / 2, z0 + MLRS['bed'] * H])
+    gv[:, 0], gv[:, 2] = xz[:, 0] - xz[:, 0].max() + hinge[0], xz[:, 1] - xz[:, 1].min() + hinge[2]
+    s = MLRS['length'] / L; ctr = np.array([(v[:, 0].max() + v[:, 0].min()) / 2, hinge[1], z0])
+    hv = verts(o) - ctr; set_verts(o, np.stack([-hv[:, 0], -hv[:, 1], hv[:, 2]], 1) * s)
+    gv -= hinge; set_verts(gun, np.stack([-gv[:, 0], -gv[:, 1], gv[:, 2]], 1) * s)
+    o['gunX'] = round(float(-(hinge[0] - ctr[0]) * s), 3); o['gunY'] = round(float((hinge[2] - z0) * s), 3)
+    out += [o, gun]
+    print('MLRS', len(o.data.polygons), len(gun.data.polygons), 'gun', o['gunX'], o['gunY'])
+
 for name, (src_id, axis, size, tris, ground) in RIGID.items():
-    if not has(src_id): continue
+    if not has(src_id, name): continue
     o = load(f'{src_id}'); sample = texture_sampler(o)
     v = verts(o); L = (v.max(0) - v.min(0)).max()
     remesh(o, L / VOXELS_PER_LENGTH.get(name, 260))
@@ -224,7 +258,7 @@ for name, (src_id, axis, size, tris, ground) in RIGID.items():
     print('RIGID', name, len(o.data.polygons), (v.max(0) - v.min(0)).round(2), {k: o[k] for k in ('gunX', 'gunY') if k in o})
 
 # Chinook: both rotor sets removed; hubs aligned to CHINOOK_ROTORS (front (3.9, 1.88), rear (-4.0, 2.6)) in unitModels.ts
-if has('*Chinook*'):
+if has('*Chinook*', 'chinook'):
     o = load('*Chinook*'); sample = texture_sampler(o)
     v = verts(o); L = v[:, 0].max() - v[:, 0].min(); remesh(o, L / 300); v = verts(o)
     top, H = v[:, 2].max(), v[:, 2].max() - v[:, 2].min(); x0, x1 = v[:, 0].min(), v[:, 0].max()
@@ -264,11 +298,12 @@ if PREVIEW:
     cam.data.type = 'ORTHO'; scene.render.engine = 'BLENDER_WORKBENCH'; scene.display.shading.color_type = 'MATERIAL'; scene.display.shading.show_cavity = True
     scene.render.resolution_x = 520; scene.render.resolution_y = 360; scene.render.image_settings.media_type = 'IMAGE'; scene.render.image_settings.file_format = 'PNG'
     for o in out: o.hide_render = True
-    groups = [[o for o in out if o.name.startswith(f'tank_{f}')] for f in TANKS] + [[o for o in out if o.name == f'heli_{f}'] for f in HELIS]
+    groups = [[o for o in out if o.name in (f'{k}_hull', f'{k}_turret')] for k in TANKS] + [[o for o in out if o.name == f'heli_{f}'] for f in HELIS]
+    groups += [[o for o in out if o.name.startswith('how_dominion')]] + [[o] for o in out if o.name in RIGID]
     for g in filter(None, groups):
         for o in g: o.hide_render = False
-        turret = next((o for o in g if o.name.endswith('turret')), None)
-        if turret: turret.location = (0, 0, g[0]['turretY'] + 0.6)
+        turret = next((o for o in g if o.name.endswith(('turret', '_gun'))), None)
+        if turret: turret.location = (g[0].get('gunX', 0), 0, g[0].get('turretY', g[0].get('gunY', 0)) + 0.6)
         for k, (az, el) in enumerate(((-0.7, 0.45), (-math.pi / 2, 0.0))):
             cam.location = (12 * math.cos(az) * math.cos(el), 12 * math.sin(az) * math.cos(el), 12 * math.sin(el) + 1)
             cam.rotation_euler = (math.pi / 2 - el, 0, az + math.pi / 2); cam.data.ortho_scale = 9

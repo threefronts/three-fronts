@@ -1,7 +1,7 @@
 import { E, X } from './models';
 import {
   B, C, CAMO, CAMO_D, DARK, GLASS, LIGHT, METAL, ORANGE, TAN,
-  build, tracks, wheel, type P,
+  build, wheel, type P,
 } from './unitModels';
 
 export type FactionKey = 'aegis' | 'dominion' | 'militia';
@@ -14,39 +14,7 @@ const SIDES = [1, -1] as const;
 
 const mirrored = (make: (s: Side) => P): P[] => [make(1), make(-1)];
 
-export function howitzerHullDominion() {
-  const o: P[] = [];
-  tracks(o, 4.6, 2.65, 6, true);
-  o.push(
-    { g: X([[-2.15, 0.36], [1.9, 0.36], [2.25, 0.82], [2.25, 1.25], [-2.15, 1.25]], 2.15), c: CAMO, m: 0.32 },
-    { g: X([[0.45, 1.22], [2.15, 1.22], [1.95, 1.98], [0.45, 1.98]], 2.05), c: CAMO_D, m: 0.32 },
-    { g: B(0.06, 0.42, 1.55, 2.07, 1.66, 0, 0, 0, 0.24), c: GLASS, p: 7 },
-    { g: B(0.9, 0.05, 1.3, 1.15, 2.0, 0), c: CAMO, m: 1 },
-    { g: C(0.75, 0.24, -0.85, 1.38, 0, 'y', 16), c: DARK },
-    { g: B(0.18, 0.75, 2.1, -2.32, 0.55, 0), c: METAL, p: 16, v: [-2.18, 0.9, 0] },
-    ...mirrored((s) => ({ g: B(0.08, 0.1, 0.18, 2.26, 1.05, 0.8 * s), c: LIGHT, p: 11 })),
-  );
-  return build(o, 0, 2.05);
-}
 
-export function howitzerGunDominion() {
-  const o: P[] = [
-    { g: B(0.9, 0.36, 1.2, -0.25, -0.1, 0), c: DARK },
-    { g: B(2.65, 0.92, 1.48, -0.1, 0.48, 0), c: CAMO, m: 0.34 },
-    { g: B(2.7, 0.1, 1.54, -0.1, 0.96, 0), c: CAMO, m: 1 },
-    { g: B(0.14, 0.86, 1.4, -1.46, 0.48, 0), c: DARK },
-  ];
-  for (let r = 0; r < 3; r++) {
-    for (let k = 0; k < 4; k++) {
-      const y = 0.22 + r * 0.26, z = -0.45 + k * 0.3;
-      o.push(
-        { g: C(0.11, 2.8, 0.02, y, z, 'x', 8), c: METAL, p: 8 },
-        { g: C(0.09, 0.08, 1.42, y, z, 'x', 8, 0.02), c: 0xc84020 },
-      );
-    }
-  }
-  return build(o, -0.3, 1.05, 0.7);
-}
 
 export function aaHullAegis() {
   const o: P[] = [];

@@ -13,9 +13,9 @@ def team_lookup(o):
     return lambda point: bool(flags[bvh.find_nearest(point)[2]])
 
 
-def mark_team(o, is_team):
+def mark_team(o, is_team, name='team'):
     # a copy of the body material, so textured models keep their map on team faces
     if not is_team: return
-    me = o.data; m = me.materials[0].copy(); m.name = 'team'; me.materials.append(m); slot = len(me.materials) - 1
+    me = o.data; m = me.materials[0].copy(); m.name = name; me.materials.append(m); slot = len(me.materials) - 1
     for p in me.polygons:
         if is_team(p.center): p.material_index = slot

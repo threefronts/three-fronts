@@ -11,6 +11,7 @@ const ROUNDED_TURRET = /_turret$|_gun$|_missile$/, BARREL = /_turret$|_gun$/, LO
 export const VEHICLE_MODELS = [
   ...FACTIONS.flatMap((f) => [`tank_${f}_hull`, `tank_${f}_turret`, `heli_${f}`]),
   'scud_hull', 'scud_gun', 'scud_missile', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
+  ...['how_aegis', 'aa_dominion', 'hunter'].flatMap((k) => [`${k}_hull`, `${k}_turret`]), 'how_dominion_hull', 'how_dominion_gun', 'jeep_dominion', 'apc_dominion', 'vbied',
 ];
 
 let loading: Promise<Vehicles> | null = null, ready: Vehicles | null = null;
@@ -28,6 +29,7 @@ async function build(): Promise<Vehicles> {
     const meshes: THREE.Mesh[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     const g = shadeByHeight(mergeGeometries(meshes.map(painted))!), base = node.name.replace(LOD_SUFFIX, '');
+    if (node.userData.barrelX !== undefined) markBarrel(g, meshes, node.userData.barrelX, node.userData.barrelY);
     if (markSourceTeam(g, meshes)) geos.set(node.name, g);
     else { const striped = SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : teamStripe(g, ROUNDED_TURRET.test(base) ? Infinity : node.userData.turretY); geos.set(node.name, BARREL.test(base) ? teamMuzzle(striped) : striped); }
     metas.set(node.name, node.userData as Record<string, number>);
@@ -118,14 +120,24 @@ export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_
   return g;
 }
 
-// faces of meshes whose material is named team* (marked in the source model, see scripts/blender/team.py); false when there are none
-export function markSourceTeam(g: THREE.BufferGeometry, meshes: THREE.Mesh[]) {
+function facesOf(meshes: THREE.Mesh[], material: string) {
   const faces: number[] = []; let o = 0;
   for (const m of meshes) {
     const n = m.geometry.index?.count ?? m.geometry.attributes.position.count;
-    if ((m.material as THREE.Material).name.startsWith('team')) for (let i = 0; i < n; i += 3) faces.push(o + i);
+    if ((m.material as THREE.Material).name.startsWith(material)) for (let i = 0; i < n; i += 3) faces.push(o + i);
     o += n;
   }
+  return faces;
+}
+
+// faces of meshes whose material is named team* (marked in the source model, see scripts/blender/team.py); false when there are none
+export function markSourceTeam(g: THREE.BufferGeometry, meshes: THREE.Mesh[]) {
+  const faces = facesOf(meshes, 'team');
   if (faces.length) markTeam(g, faces);
   return faces.length > 0;
+}
+
+// barrel* faces recoil and elevate around the trunnion (x, y) in the shader, like the procedural barrels (aPart 5)
+function markBarrel(g: THREE.BufferGeometry, meshes: THREE.Mesh[], x: number, y: number) {
+  for (const i of facesOf(meshes, 'barrel')) for (let k = 0; k < 3; k++) { g.attributes.aPart.setX(i + k, 5); g.attributes.aPiv.setXYZ(i + k, x, y, 0); }
 }
