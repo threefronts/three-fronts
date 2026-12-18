@@ -6,7 +6,7 @@ import type { Bridge } from '../sim/bridges';
 import type { Camp, MissionInfo } from '../campaign/run';
 import type { Report } from './report';
 
-export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook'];
+export const KINDS: UnitKind[] = ['squad', 'tank', 'howitzer', 'heli', 'builder', 'truck', 'rpg', 'jeep', 'aa', 'sniper', 'titan', 'dragon', 'phantom', 'apc', 'medic', 'ironside', 'hunter', 'vbied', 'convoy', 'worker', 'chinook', 'bomber'];
 export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as const;
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market', 'uplink', 'recoverybay', 'farm', 'speaker', 'cache'] as const;
 export const U_STRIDE = 18, W_STRIDE = 10, P_STRIDE = 8, BI_STRIDE = 13, PT_STRIDE = 7;

@@ -158,7 +158,8 @@ export interface Ghost { type: string; gx: number; gz: number; cx?: number; cz?:
 type Sink = { bm: THREE.InstancedMesh; bA: THREE.InstancedBufferAttribute[]; pan: PanelTiles; roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }>; n: number };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number; m?: number[][] };
-export const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), AIR = new Set(['heli', 'chinook']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
+const BOMBER_LIFT = 3, BOMBER_SCALE = 0.35;
+export const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), AIR = new Set(['heli', 'chinook', 'bomber']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
 
 // distant mesas/hills so the battlefield reads as part of a region instead of a slab; kept low and 30+ units out so they never hide the playable edge
 function horizon(size: number, biome: string, col: number) {
@@ -328,6 +329,7 @@ export class WorldView {
     mkU('ironsideHull', ironsideHull(), 120, hullM); mkU('ironsideTurret', ironsideTurret(), 120, topM); mkU('wIronsideHull', ironsideHull(), 32, hullM); mkU('wIronsideTurret', ironsideTurret(), 32, topM);
     mkU('hunterHull', hunterHull(), 120, hullM); mkU('hunterTurret', hunterTurret(), 120, topM); mkU('wHunterHull', hunterHull(), 32, hullM);
     mkU('vbied', vbiedModel(), 120, hullM);
+    mkU('bomber_aegis', vh.geo('bomber_aegis'), 8, topM); mkU('bomber', vh.geo('bomber'), 8, topM);
     this.aura = new THREE.InstancedMesh(new THREE.RingGeometry(0.96, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), 64);
     this.aura.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); this.aura.count = 0; this.aura.frustumCulled = false; this.aura.renderOrder = 2; stage.scene.add(this.aura);
     const rc = document.createElement('canvas'); rc.width = rc.height = 128; const rx = rc.getContext('2d')!;
@@ -625,6 +627,11 @@ export class WorldView {
             const r = this.local(u.x, by, u.z, yaw, pi, ro, lx * k, ly * k, 0), j = cnt.heliRotor++;
             this.anim(this.I.heliRotor, j, n ? -st.rp : st.rp + 0.4, st.rpm, 0, 0); this.put(this.I.heliRotor, j, r.x, r.y, r.z, yaw, pi + (n ? 0 : 0.05), ro, uc, 1.4 * k);
           });
+          break;
+        }
+        case 'bomber': {
+          const bk = fk === 'aegis' ? 'bomber_aegis' : 'bomber', i = cnt[bk]++;
+          this.put(this.I[bk], i, u.x, u.y + BOMBER_LIFT, u.z, yaw, 0, 0, uc, BOMBER_SCALE); this.anim(this.I[bk], i, 0, 1, fac, 0);
           break;
         }
         case 'convoy': {

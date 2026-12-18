@@ -1,4 +1,4 @@
-import { NODES, type NodeId, type PowerKind } from '../../sim/config';
+import { NODES, SORTIES, type NodeId, type PowerKind } from '../../sim/config';
 import { powerRequires } from '../../sim/factions';
 import { nodeLock, sparePicks, treeOf } from '../../sim/world/general';
 import { classic, costMult, factionOf, nameOf, type Ctx } from '../ctx';
@@ -62,8 +62,8 @@ export class GeneralPanel {
     const mine = c.client.buildings.filter((x) => x.owner === c.me && x.state === 0 && x.construct >= 1), cdMul = costMult(c)?.powerCooldown ?? 1;
     for (const [id, b] of this.quick) {
       const has = picks.includes(id); setStyleIfChanged(b, 'display', has ? '' : 'none'); if (!has) continue;
-      const k = id as PowerKind, cd = me.cd?.[k] ?? 0, req = powerRequires(fid, k, classic(c)), lock = !mine.some((x) => x.type === req);
-      b.dataset.lock = lock ? `Requires ${nameOf(c, req)}` : ''; b.classList.toggle('locked', lock); b.classList.toggle('active', c.mode === id);
+      const k = id as PowerKind, cd = me.cd?.[k] ?? 0, req = [powerRequires(fid, k, classic(c)), ...(SORTIES.includes(k) ? ['hq' as const] : [])].find((t) => !mine.some((x) => x.type === t)), lock = !!req;
+      b.dataset.lock = req ? `Requires ${nameOf(c, req)}` : ''; b.classList.toggle('locked', lock); b.classList.toggle('active', c.mode === id);
       b.disabled = cd > 0 || lock || me.defeated; setStyleIfChanged(b.querySelector('.cd') as HTMLElement, 'height', `${Math.min(1, cd / (c.cfg.powers[k].cooldown * cdMul)) * 100}%`);
     }
     for (const [id, b] of this.cards) {

@@ -10,7 +10,7 @@ import { advanceConstruction } from './construction';
 import { measureGatherRate, stepEconomy, stepPoints } from './economy';
 import { ejectUnit, tunnels } from './garrison';
 import { resolveScheduled } from './damage';
-import { stepLifts } from './powers';
+import { stepLifts, stepSorties } from './powers';
 import { deploy, produce } from './production';
 import { stepResearch } from './research';
 import { checkVictory } from './victory';
@@ -19,10 +19,10 @@ import { stepVision } from './vision';
 const fairUnitOrderReversed = (tick: number) => (Math.imul(tick, 0x9e3779b1) >>> 31) === 1;
 
 export function tick(w: World, dt: number) {
-  w.time += dt; w.tickN++; w.nav.budget = 2;
+  w.time += dt; w.dt = dt; w.tickN++; w.nav.budget = 2;
   indexUnits(w);
   firePending(w);
-  stepLifts(w);
+  stepLifts(w); stepSorties(w);
   for (const a of w.ais) a.update(dt);
   adoptTunnelGarrisons(w);
   idleTrucksHarvest(w);

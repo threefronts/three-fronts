@@ -4,6 +4,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Carpet Bombing and Strafing Run now send a real bomber or attack helicopter from the map edge nearest your HQ instead of appearing over the target. It can be shot down, which stops the run, and both powers need your HQ standing.
 - The USA HQ now shows its full paint and panel detail instead of flat dark patches.
 - Fixed a desert house that broke into shards and a smeared helipad "H" when zoomed out.
 - The plain brick-box shop is now a detailed corner market.

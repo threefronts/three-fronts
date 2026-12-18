@@ -1,4 +1,4 @@
-import { isHero, type PowerKind, type UnitKind } from '../config';
+import { isHero, SORTIES, type PowerKind, type UnitKind } from '../config';
 import { bump, type Player } from '../entities';
 import { powerRequires } from '../factions';
 import { addMorale } from '../habits';
@@ -11,6 +11,7 @@ import { board, orderUnload } from './transport';
 import { spawnUnit } from './units';
 
 const NEEDS_SIGHT: PowerKind[] = ['paradrop', 'ambush', 'airlift'];
+const SORTIE_NEAR = 6;
 const LIFT_CARGO: UnitKind[] = ['squad', 'squad', 'rpg', 'rpg'], LIFT_ARRIVE = 8, LIFT_GONE = 14;
 const SECONDS_PER_DROP_TIER = 300, MAX_DROP_TIER = 3;
 const dropTier = (w: World) => Math.min(MAX_DROP_TIER, Math.floor(w.time / SECONDS_PER_DROP_TIER));
@@ -19,7 +20,7 @@ export const granted = (w: World, pid: number, kind: PowerKind) => !!w.allowed &
 
 export function canPower(w: World, pid: number, kind: PowerKind) {
   const p = w.players[pid];
-  return !!p && !p.defeated && (p.cd[kind] ?? 0) <= 0 && (granted(w, pid, kind) || (w.allows(pid, 'powers', kind) && picked(p, kind) && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish))));
+  return !!p && !p.defeated && (p.cd[kind] ?? 0) <= 0 && (granted(w, pid, kind) || (w.allows(pid, 'powers', kind) && picked(p, kind) && hasBuilding(w, pid, powerRequires(p.faction, kind, !w.skirmish)))) && (!SORTIES.includes(kind) || !!hqOf(w, pid));
 }
 
 export function usePower(w: World, pid: number, kind: PowerKind, x: number, z: number, x2 = x, z2 = z): boolean {
@@ -85,15 +86,38 @@ function flyover(w: World, pid: number, x: number, z: number, delay: number, pla
   w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * 70, z1: z + dz * 70, speed, delay: delay - 70 / speed, owner: pid, plane });
 }
 
+const hqOf = (w: World, pid: number) => w.buildings.find((b) => b.owner === pid && b.type === 'hq' && !b.dead);
+
+function edgeNear(w: World, x: number, z: number): [number, number] {
+  const S = w.size, m = 3, d = [x, S - x, z, S - z], i = d.indexOf(Math.min(...d));
+  return i === 0 ? [m, z] : i === 1 ? [S - m, z] : i === 2 ? [x, m] : [x, S - m];
+}
+
 function run(w: World, pid: number, kind: 'carpet' | 'strafe', x: number, z: number, x2: number, z2: number) {
-  const cc = w.cfg.powers[kind];
+  const cc = w.cfg.powers[kind], p = w.players[pid], hq = hqOf(w, pid), [hx, hz] = edgeNear(w, hq?.cx ?? p.baseX, hq?.cz ?? p.baseZ);
   let dx = x2 - x, dz = z2 - z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  w.emit({ t: 'bomber', x0: x - dx * 70, z0: z - dz * 70, x1: x + dx * (cc.length + 70), z1: z + dz * (cc.length + 70), speed: cc.speed, delay: cc.delay - 70 / cc.speed, owner: pid });
-  w.emit({ t: 'incoming', x: x + dx * cc.length / 2, z: z + dz * cc.length / 2, r: cc.length / 2, d: cc.delay + cc.length / cc.speed, owner: pid });
-  for (let i = 0; i < cc.bombs; i++) {
-    const s = (i / (cc.bombs - 1)) * cc.length, lat = w.rng.range(-2.5, 2.5);
-    w.schedule(cc.delay + s / cc.speed, { k: 'shell', x: x + dx * s - dz * lat, z: z + dz * s + dx * lat, dmg: cc.dmg, splash: cc.splash, w: 'bomb', pid });
+  const ex = x + dx * cc.length, ez = z + dz * cc.length, far = w.size * 2;
+  const v = spawnUnit(w, kind === 'carpet' ? 'bomber' : 'heli', pid, hx, hz); v.locked = true; v.heading = Math.atan2(z - hz, x - hx);
+  orderMove(w, [v], x, z);
+  w.sorties.push({ v, kind, x, z, dx, dz, n: 0, ox: ex + dx * far, oz: ez + dz * far, phase: 0 });
+  const eta = Math.hypot(x - hx, z - hz) / w.def(pid, v.kind).speed + cc.length / 2 / w.def(pid, v.kind).speed;
+  w.emit({ t: 'incoming', x: x + dx * cc.length / 2, z: z + dz * cc.length / 2, r: cc.length / 2, d: eta, owner: pid });
+}
+
+export function stepSorties(w: World) {
+  for (const s of w.sorties) {
+    const v = s.v, cc = w.cfg.powers[s.kind]; if (!v.alive) continue;
+    if (s.phase === 0 && Math.hypot(v.x - s.x, v.z - s.z) < SORTIE_NEAR) { orderMove(w, [v], s.x + s.dx * cc.length, s.z + s.dz * cc.length); s.phase = 1; }
+    if (s.phase === 1) {
+      const along = (v.x - s.x) * s.dx + (v.z - s.z) * s.dz;
+      for (; s.n < cc.bombs && along >= (s.n / (cc.bombs - 1)) * cc.length - SORTIE_NEAR; s.n++) {
+        const d = (s.n / (cc.bombs - 1)) * cc.length, lat = w.rng.range(-2.5, 2.5);
+        w.schedule(0.5, { k: 'shell', x: s.x + s.dx * d - s.dz * lat, z: s.z + s.dz * d + s.dx * lat, dmg: cc.dmg, splash: cc.splash, w: 'bomb', pid: v.owner });
+      }
+      if (s.n >= cc.bombs) { orderMove(w, [v], s.ox, s.oz); s.phase = 2; }
+    } else if (s.phase === 2 && v.order.type === 'idle') v.alive = false;
   }
+  w.sorties = w.sorties.filter((s) => s.v.alive);
 }
 
 function drop(w: World, pid: number, x: number, z: number, kinds: UnitKind[], delay: number) {

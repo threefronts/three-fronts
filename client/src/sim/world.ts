@@ -31,6 +31,7 @@ export { READY, type BlockReason } from './world/locks';
 export interface GameEvent { t: string; [k: string]: any }
 export interface PlayerSpec { name: string; human: boolean; team: number; faction?: string; sub?: string; slot?: number; bare?: boolean }
 export interface Lift { v: Unit; x: number; z: number; hx: number; hz: number; phase: 0 | 1 | 2 }
+export interface Sortie { v: Unit; kind: 'carpet' | 'strafe'; x: number; z: number; dx: number; dz: number; n: number; ox: number; oz: number; phase: 0 | 1 | 2 }
 export interface Ticker { update(dt: number): void }
 // Scheduled work is plain data (no closures) so pending strikes survive a save game.
 export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash: number; w: 'shell' | 'bomb'; pid: number } | { k: 'kill'; u: Unit | null } | { k: 'drop'; kind: UnitKind; pid: number; x: number; z: number; rank?: number };
@@ -38,7 +39,7 @@ export type Scheduled = { k: 'shell'; x: number; z: number; dmg: number; splash:
 export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0x22d3ee, 0xf97316, 0xec4899];
 
 export class World {
-  cfg: Balance; rng: Rng; time = 0; tickN = 0; map: MapDef; size: number;
+  cfg: Balance; rng: Rng; time = 0; dt = 1 / 30; tickN = 0; map: MapDef; size: number;
   terrain: Terrain; nav: NavGrid; hash: Hash;
   players: Player[] = []; units: Unit[] = []; buildings: Building[] = []; points: CapturePoint[] = [];
   projectiles: Projectile[] = []; markers: Marker[] = []; wrecks: Unit[] = [];
@@ -49,7 +50,7 @@ export class World {
   allowed: { pid: number; units?: string[]; buildings?: string[]; upgrades?: string[]; powers?: string[] } | null = null; autoWin = true;
   allows(pid: number, k: 'units' | 'buildings' | 'upgrades' | 'powers', id: string) { const a = this.allowed, l = a?.pid === pid ? a[k] : undefined; return !l || listed(l, id); }
   get skirmish() { return !this.allowed; }
-  campaign: { id: string; camp: Record<string, number>; s: object } | null = null; bridges: Bridge[] = []; buildingDefeat = true; lifts: Lift[] = [];
+  campaign: { id: string; camp: Record<string, number>; s: object } | null = null; bridges: Bridge[] = []; buildingDefeat = true; lifts: Lift[] = []; sorties: Sortie[] = [];
   zones: Zone[] = []; habitT = 0; kothTeam = -1; kothLeft = 180;
   gatherT = 0; pointT = 0; victT = 0; markerId = 1;
   vcell = 4; vn = 0; visN = 0; visionK = 1; vis: Uint8Array[] = []; expl: Uint8Array[] = []; visT = 99;

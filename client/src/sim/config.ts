@@ -1,7 +1,7 @@
-export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'convoy' | 'worker' | 'chinook';
+export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'convoy' | 'worker' | 'chinook' | 'bomber';
 export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper' || k === 'phantom' || k === 'medic' || k === 'worker';
 export const hasTurret = (k: UnitKind) => k === 'tank' || k === 'howitzer' || k === 'apc' || k === 'ironside' || k === 'hunter' || k === 'titan' || k === 'dragon';
-export const isAir = (k: UnitKind) => k === 'heli' || k === 'chinook';
+export const isAir = (k: UnitKind) => k === 'heli' || k === 'chinook' || k === 'bomber';
 export const canBuildWith = (k: UnitKind) => k === 'builder' || k === 'worker';
 export const UNIT_ALIAS: Partial<Record<UnitKind, UnitKind[]>> = { worker: ['builder', 'truck'] };
 export const listed = (l: readonly string[], id: string) => l.includes(id) || !!UNIT_ALIAS[id as UnitKind]?.some((a) => l.includes(a));
@@ -28,6 +28,7 @@ export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
 export const UNIT_REQUIRES: Partial<Record<UnitKind, BuildingType>> = { howitzer: 'techlab', sniper: 'techlab', titan: 'techlab', dragon: 'techlab', phantom: 'techlab', apc: 'barracks', ironside: 'techlab', hunter: 'techlab', vbied: 'techlab' };
 export type PowerKind = 'barrage' | 'carpet' | 'repair' | 'frenzy' | 'reveal' | 'storm' | 'flare' | 'scan' | 'smoke' | 'drone' | 'paradrop' | 'precision' | 'fuelair' | 'strafe' | 'conscript' | 'ambush' | 'promote' | 'scud' | 'airlift';
 export const POWERS: PowerKind[] = ['barrage', 'carpet', 'repair', 'frenzy', 'reveal', 'storm', 'flare', 'scan', 'smoke', 'drone', 'paradrop', 'precision', 'fuelair', 'strafe', 'conscript', 'ambush', 'promote', 'scud', 'airlift'];
+export const SORTIES: PowerKind[] = ['carpet', 'strafe'];
 export const POWER_REQUIRES: Record<PowerKind, BuildingType> = { barrage: 'techlab', carpet: 'helipad', repair: 'factory', frenzy: 'barracks', reveal: 'radar', storm: 'techlab', flare: 'hq', scan: 'hq', smoke: 'barracks', drone: 'hq', paradrop: 'helipad', precision: 'techlab', fuelair: 'helipad', strafe: 'helipad', conscript: 'barracks', ambush: 'hq', promote: 'hq', scud: 'techlab', airlift: 'helipad' };
 export type PerkId = 'vetTanks' | 'vetRifles' | 'hardened' | 'bounty';
 export type NodeId = PowerKind | PerkId;
@@ -41,13 +42,13 @@ export const NODES: Record<NodeId, NodeInfo> = {
   paradrop: { name: 'Paradrop', desc: '2 Ranger squads and a Javelin team drop onto a visible point. Every 5 minutes of match time adds one unit and one veterancy rank', icon: 'squad' },
   precision: { name: 'Precision Strike', desc: 'Guided missiles hit one spot. Strong against vehicles and structures.', icon: 'barrage' },
   fuelair: { name: 'Fuel-Air Bomb', desc: 'One enormous blast that cracks bases', icon: 'carpet' },
-  strafe: { name: 'Strafing Run', desc: 'Gunship pass along a line · drag to set direction', icon: 'heli' },
+  strafe: { name: 'Strafing Run', desc: 'An attack helicopter flies in from your HQ\'s map edge and strafes a line · drag to set direction · can be shot down · needs your HQ', icon: 'heli' },
   smoke: { name: 'Smoke Barrage', desc: 'Smoke hides everything inside from the enemy and blinds anything inside it', icon: 'storm' },
   vetRifles: { name: 'Red Guard Training', desc: 'Rifle squads graduate at Veteran rank', icon: 'squad', passive: true },
   frenzy: { name: 'Battle Cry', desc: 'Your units in the area fire faster for a while', icon: 'frenzy' },
   barrage: { name: 'Artillery Barrage', desc: 'Shells cover an area. Deadly to infantry.', icon: 'barrage' },
   conscript: { name: 'Conscription', desc: '3 free rifle squads muster at your barracks and Morale rises. Every 5 minutes of match time adds one unit and one veterancy rank', icon: 'barracks' },
-  carpet: { name: 'Carpet Bombing', desc: 'Bomber run along a line · drag to set direction', icon: 'carpet' },
+  carpet: { name: 'Carpet Bombing', desc: 'A bomber flies in from your HQ\'s map edge and bombs a line · drag to set direction · can be shot down · needs your HQ', icon: 'carpet' },
   reveal: { name: 'Informants', desc: 'Reveals any area for a while', icon: 'reveal' },
   hardened: { name: 'Battle-Hardened', desc: 'All units gain veterancy 50% faster', icon: 'medic', passive: true },
   ambush: { name: 'Rebel Ambush', desc: '4 fighter squads spring up at a visible point. Every 5 minutes of match time adds one unit and one veterancy rank', icon: 'cache' },
@@ -136,6 +137,7 @@ export const DEFAULT_BALANCE = {
     convoy: { cost: 0, buildTime: 0, hp: 420, speed: 3.4, turn: 2, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 34, armor: 'veh', producedBy: [], slopeMax: 0.6, eye: 2, size: 2.6 },
     worker: { cost: 100, buildTime: 6, hp: 80, speed: 5.4, turn: 8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 32, armor: 'inf', producedBy: ['hq', 'supplycenter'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
     chinook: { cost: 650, buildTime: 18, hp: 460, speed: 11, turn: 1.8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 50, armor: 'air', producedBy: ['helipad'], slopeMax: 9, eye: 0, size: 3.4 },
+    bomber: { cost: 0, buildTime: 0, hp: 600, speed: 20, turn: 2.2, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 40, armor: 'air', producedBy: [], slopeMax: 9, eye: 0, size: 4 },
     medic: { cost: 150, buildTime: 7, hp: 70, speed: 5.5, turn: 8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 36, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
   } as Record<UnitKind, UnitDef>,
   buildings: {
