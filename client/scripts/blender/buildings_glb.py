@@ -24,9 +24,11 @@ FOOT = {'hq': (5, 5, 3, 2.2), 'barracks': (5, 4, 2, 2.2), 'factory': (5, 4, 2, 2
         'flak': (2, 2, 2, 1.15), 'house': (3, 2, 2, 2.2), 'apartment': (4, 3, 4, 2.2), 'shop': (4, 2, 1, 2.2)}
 # VSCALE stretches height only: sim cells are 2 m wide but infantry are ~1.4 m tall, so true-proportioned buildings read as sheds
 CELL, FILL, VSCALE = 2.0, 0.96, 1.3
-TRI_PER_CELL = {'house': 200, 'apartment': 120, 'shop': 200}
+TRI_PER_CELL = {'house': 320, 'apartment': 190, 'shop': 320}
 # voxel divisions along the longest side; the flak lattice needs finer voxels to stay open
 VOXELS_PER_LENGTH = {'FLAK1': 360}
+# linear rgb of a slab added under models whose ground floor is open pillars, so the apron does not show through
+FLOOR = {'hq_aegis': (0.12, 0.115, 0.1)}
 ONLY = set(filter(None, os.environ.get('ONLY', '').split(',')))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -98,6 +100,16 @@ def fit(o, W, D):
     set_verts(o, (v - c) * s * np.array([1, 1, VSCALE]))
 
 
+def add_floor(o, rgb, top=0.3):
+    # top clears the 0.225 m apron in worldView
+    import bmesh
+    lo, hi = verts(o).min(0) * 0.97, verts(o).max(0) * 0.97
+    bm = bmesh.new(); bm.from_mesh(o.data); col = bm.verts.layers.float_color['Col']
+    box = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.LocRotScale(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, top / 2), None, (hi[0] - lo[0], hi[1] - lo[1], top)))
+    for v in box['verts']: v[col] = (*rgb, 1)
+    bm.to_mesh(o.data); bm.free()
+
+
 def cut_cells(o, W, D, F, FH):
     import bmesh
     bm = bmesh.new(); bm.from_mesh(o.data)
@@ -133,10 +145,11 @@ for name, (src_id, btype) in MODELS.items():
     L = max(o.dimensions)
     apply_mod(o, 'REMESH', mode='VOXEL', voxel_size=L / VOXELS_PER_LENGTH.get(src_id, 260))
     apply_mod(o, 'SMOOTH', factor=0.5, iterations=4)
-    o.data.calc_loop_triangles(); apply_mod(o, 'DECIMATE', ratio=min(1, TRI_PER_CELL.get(btype, 250) * W * D * F / len(o.data.loop_triangles)))
+    o.data.calc_loop_triangles(); apply_mod(o, 'DECIMATE', ratio=min(1, TRI_PER_CELL.get(btype, 400) * W * D * F / len(o.data.loop_triangles)))
     # colours are sampled in source space, so bake before moving the mesh
     bake(o, sample, name)
     fit(o, W, D)
+    if name in FLOOR: add_floor(o, FLOOR[name])
     cut_cells(o, W, D, F, FH)
     o.name = name; o['w'], o['d'], o['floors'], o['floorH'] = W, D, F, FH
     out.append(o)

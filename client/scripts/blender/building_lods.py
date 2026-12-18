@@ -4,7 +4,7 @@
 import bpy, sys
 
 GLB, *REST = sys.argv[sys.argv.index('--') + 1:]
-SHARE = float(REST[0]) if REST else 0.25
+SHARE = float(REST[0]) if REST else 0.3
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GLB)

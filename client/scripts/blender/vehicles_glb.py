@@ -25,15 +25,15 @@ HELIS = {
 SCUD = dict(file='*Desert_Sentinel*', length=6.6, gun_from=0.78, bed=0.13, missile_r=0.052, missile_from=0.06)
 # whole-body models: (file, fit 'length' along X or 'span' along Y, metres, triangles, ground (wheels at 0) or centred (aircraft))
 RIGID = {
-    'apc': ('*Mrap_Armored*', 'length', 4.7, 7000, True), 'jeep_aegis': ('*humvee_beige*', 'length', 3.8, 7000, True), 'jeep_militia': ('*rusty_Toyota*', 'length', 3.8, 6000, True),
-    'truck': ('*Military_cargo_truck*', 'length', 5.0, 7000, True), 'dozer': ('*Bulldozer_Majesty*', 'length', 4.2, 8000, True), 'bomber_aegis': ('*B_2_Spirit*', 'span', 17.0, 3000, False), 'bomber': ('*b52*', 'span', 16.0, 4000, False),
-    'drone': ('*Silent_Sentinel*', 'span', 8.0, 2500, False), 'cargo': ('*C_130*', 'span', 18.0, 4000, False),
+    'apc': ('*Mrap_Armored*', 'length', 4.7, 11000, True), 'jeep_aegis': ('*humvee_beige*', 'length', 3.8, 11000, True), 'jeep_militia': ('*rusty_Toyota*', 'length', 3.8, 9600, True),
+    'truck': ('*Military_cargo_truck*', 'length', 5.0, 11000, True), 'dozer': ('*Bulldozer_Majesty*', 'length', 4.2, 12800, True), 'bomber_aegis': ('*B_2_Spirit*', 'span', 17.0, 4800, False), 'bomber': ('*b52*', 'span', 16.0, 6400, False),
+    'drone': ('*Silent_Sentinel*', 'span', 8.0, 4000, False), 'cargo': ('*C_130*', 'span', 18.0, 6400, False),
 }
 # the busy bulldozer reads cleaner coarse, the thin rusted pickup panels shred fine
 VOXELS_PER_LENGTH = {'jeep_aegis': 300, 'jeep_militia': 200, 'truck': 300, 'dozer': 160}
 YAW = {'jeep_militia': 90}
-HULL_TRIS, TURRET_TRIS, HELI_TRIS, MISSILE_TRIS = 7000, 3000, 7000, 1500
-LOD_SHARE = 0.25
+HULL_TRIS, TURRET_TRIS, HELI_TRIS, MISSILE_TRIS = 11000, 4800, 11000, 2400
+LOD_SHARE = 0.3
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -236,7 +236,7 @@ if has('*Chinook*'):
         return c[2] > hub[2] - 0.07 * H and np.hypot(*(c[:2] - hub[:2])) > 0.05 * L
     rotor = split(o, is_blade)
     bpy.data.objects.remove(rotor)
-    simplify(o, 6000); drop_specks(o); bake(o, sample, 'chinook'); o.name = 'chinook'
+    simplify(o, 9600); drop_specks(o); bake(o, sample, 'chinook'); o.name = 'chinook'
     s = 7.9 / np.hypot(*(front[:2] - rear[:2])); fwd = (front[:2] - rear[:2]) / np.hypot(*(front[:2] - rear[:2]))
     v = verts(o) - front; x = v[:, 0] * fwd[0] + v[:, 1] * fwd[1]; y = -v[:, 0] * fwd[1] + v[:, 1] * fwd[0]
     set_verts(o, np.stack([x, y, v[:, 2]], 1) * s + [3.9, 0, 1.88])
