@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.9.4 - 2026-12-18
+
 - Better Model quality
 
 ## v0.9.3 - 2026-12-17
