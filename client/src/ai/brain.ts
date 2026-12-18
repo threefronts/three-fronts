@@ -195,6 +195,7 @@ export class AIPlayer implements Ticker {
 
   private spend(own: Unit[], enemies: Unit[], all: Unit[]) {
     const w = this.w, c = w.cfg.units, me = this.me;
+    if (w.time < this.def.firstWave && own.length >= this.def.minStrike * 1.5) return;
     const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0, bomber: 0 };
     if (this.def.counterBuild) {
       const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0, bomber: 0 } as Record<UnitKind, number>;
@@ -540,7 +541,7 @@ export class AIPlayer implements Ticker {
     const near = this.power(enemies.filter((e) => dist(e, target) < 50));
     if (this.mode === 'gather') {
       const stale = w.time > 600 && w.time - this.launchedAt > 300;
-      const ok = main.length + w.units.filter((u) => u.ride?.owner === this.pid).length >= (stale ? 6 : def.minStrike * this.prof.strike) && (stale || pow >= near * (w.time > 480 ? 1 : def.attackRatio * this.prof.ratio));
+      const ok = w.time >= def.firstWave && main.length + w.units.filter((u) => u.ride?.owner === this.pid).length >= (stale ? 6 : def.minStrike * this.prof.strike) && (stale || pow >= near * (w.time > 480 ? 1 : def.attackRatio * this.prof.ratio));
       const ph = !ok && this.diff === 'hard' ? S.find((u) => u.kind === 'phantom') : undefined, tun = ph && w.buildings.filter((b) => b.type === 'tunnel' && b.owner === this.pid && b.done && !b.dead && canEnter(ph, b, w)).sort((a, b) => dist({ x: a.cx, z: a.cz }, stage) - dist({ x: b.cx, z: b.cz }, stage))[0];
       if (ph && tun) { this.tasks.set(ph.id, { type: 'garrison', b: tun }); w.orderGarrison([ph], tun); }
       this.go(S.filter((u) => u.kind !== 'heli' && !(u === ph && tun)), stage.x, stage.z, true);

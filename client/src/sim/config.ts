@@ -94,7 +94,7 @@ export interface BuildingDef { w: number; d: number; floors: number; blockHp: nu
 export interface AiDef {
   think: number; attackRatio: number; minStrike: number; garrison: boolean; powers: boolean;
   coordinates: boolean; markers: boolean; counterBuild: boolean; retreat: boolean; heightPlay: boolean;
-  captureSquads: number; sloppy: number; push: number; income: number; build: number;
+  captureSquads: number; sloppy: number; push: number; income: number; build: number; firstWave: number;
 }
 
 export const DEFAULT_BALANCE = {
@@ -233,9 +233,9 @@ export const DEFAULT_BALANCE = {
     cache: { radius: 14, heal: 0.02, ambush: 3, trigger: 18 },
   },
   ai: {
-    easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45 },
-    medium: { think: 2, attackRatio: 1.6, minStrike: 12, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.12, push: 420, income: 0.9, build: 1.1 },
-    hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, sloppy: 0, push: 300, income: 1, build: 1 },
+    easy: { think: 6.5, attackRatio: 2.5, minStrike: 6, garrison: false, powers: false, coordinates: false, markers: false, counterBuild: false, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.55, push: 1100, income: 0.65, build: 1.45, firstWave: 450 },
+    medium: { think: 3.5, attackRatio: 2, minStrike: 9, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: false, heightPlay: false, captureSquads: 1, sloppy: 0.3, push: 700, income: 0.8, build: 1.25, firstWave: 360 },
+    hard: { think: 1, attackRatio: 1.5, minStrike: 14, garrison: true, powers: true, coordinates: true, markers: true, counterBuild: true, retreat: true, heightPlay: true, captureSquads: 1, sloppy: 0, push: 300, income: 1, build: 1, firstWave: 0 },
   } as Record<Difficulty, AiDef>,
 };
 
