@@ -43,15 +43,19 @@ class Model:
             return any(self.bvh.ray_cast(o, d)[0] is None and off_roof(d) for d in DIRS if d.dot(n) > -0.3)
         return self.ray(f'rim{lo}{hi}', outer)
 
-    def side_line(self, lo, hi, ax=1):
-        # stripe along the flanks (facing ±Y, or ±X for sources lying sideways): outward faces in the [lo, hi] height share with nothing beside them
-        cand = (np.abs(self.n[:, ax]) > 0.6) & (self.s[:, 2] > lo) & (self.s[:, 2] < hi); out = np.zeros(len(cand), bool)
+    def side_line(self, lo, hi, ax=1, up=0.6, outer=0):
+        # stripe along the flanks (facing ±Y, or ±X for sources lying sideways): outward faces in the [lo, hi] height share with nothing beside them;
+        # up raises how square to the side a face must be, outer keeps only faces this close to the widest point of the band (not inner deck walls)
+        band = (self.s[:, 2] > lo) & (self.s[:, 2] < hi); off = self.s[:, ax] - 0.5; edge = np.where(off < 0, off[band].min(), off[band].max())
+        cand = (np.abs(self.n[:, ax]) > up) & band & (off / edge >= outer); out = np.zeros(len(cand), bool)
         for i in np.flatnonzero(cand): d = Vector((0, 0, 0)); d[ax] = np.sign(self.n[i, ax]); out[i] = self.bvh.ray_cast(self.origin(i), d)[0] is None
         return out
 
-    def muzzle(self, lo, hi, length=0.05):
-        # barrel tip: the barrel points to -X in every tank source
-        return (self.s[:, 0] < length) & (self.s[:, 2] > lo) & (self.s[:, 2] < hi)
+    def muzzle(self, lo, hi, length=0.05, ax=0, w=1):
+        # barrel tip: the barrel points to -X (or -Y with ax=1); the tip is the far end of what lies in the barrel's height band
+        # (and within w of the centre line), so guns that stop short of the hull front (AA) still get theirs
+        band = (self.s[:, 2] > lo) & (self.s[:, 2] < hi) & (np.abs(self.s[:, 1 - ax] - 0.5) < w)
+        return band & (self.s[:, ax] < self.s[band, ax].min() + length)
 
     def border(self, faces, width):
         # faces within width (share of their own footprint) of the outline of the given faces
@@ -86,14 +90,14 @@ RULES = {
     'M1A2_Abrams': lambda m: m.side_line(0.40, 0.48) | m.muzzle(0.38, 0.6),
     'Shadow_Vanguard': lambda m: m.side_line(0.37, 0.45) | m.muzzle(0.52, 0.62),
     'Military_Tank_': lambda m: m.side_line(0.40, 0.48) | m.muzzle(0.65, 0.9),
-    'Rustbound_Battle_Tank': lambda m: m.side_line(0.36, 0.45) | m.muzzle(0.55, 0.8),
-    'Tunguska': lambda m: m.side_line(0.38, 0.43),
-    'AI_Tank_2026': lambda m: m.side_line(0.36, 0.44),
-    'M109A6': lambda m: m.side_line(0.25, 0.33, ax=0),  # lies along Y (vehicles_glb.py yaw)
-    'Mlrs_2026': lambda m: m.side_line(0.33, 0.40),
-    'Armored_Sentinel': lambda m: m.side_line(0.36, 0.44),
-    'Voxel_Military_Jeep': lambda m: m.side_line(0.45, 0.53),
-    'zhiguli': lambda m: m.side_line(0.33, 0.40),
+    'Rustbound_Battle_Tank': lambda m: m.side_line(0.40, 0.48, up=0.8, outer=0.75) | m.muzzle(0.55, 0.8),
+    'Tunguska': lambda m: m.side_line(0.38, 0.43, up=0.8, outer=0.9) | m.muzzle(0.58, 0.7, 0.08),
+    'AI_Tank_2026': lambda m: m.side_line(0.36, 0.41, up=0.8, outer=0.9) | m.muzzle(0.72, 0.84, 0.08, w=0.12),
+    'M109A6': lambda m: m.side_line(0.26, 0.31, ax=0, up=0.8, outer=0.9) | m.muzzle(0.35, 0.6, 0.04, ax=1),  # lies along Y (vehicles_glb.py yaw)
+    'Mlrs_2026': lambda m: m.side_line(0.42, 0.48, up=0.8, outer=0.85),
+    'Armored_Sentinel': lambda m: m.side_line(0.38, 0.45, up=0.8, outer=0.9),
+    'Voxel_Military_Jeep': lambda m: m.side_line(0.45, 0.52, up=0.8, outer=0.9),
+    'zhiguli': lambda m: m.side_line(0.33, 0.40, up=0.8, outer=0.9),
     # helicopters: a line along both flanks of the fuselage and tail boom, like the cars
     'Steel_Viper': lambda m: m.side_line(0.42, 0.5),
     'Combat_Helicopter': lambda m: m.side_line(0.38, 0.46),

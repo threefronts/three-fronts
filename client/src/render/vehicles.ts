@@ -124,13 +124,13 @@ function facesOf(meshes: THREE.Mesh[], material: string) {
   const faces: number[] = []; let o = 0;
   for (const m of meshes) {
     const n = m.geometry.index?.count ?? m.geometry.attributes.position.count;
-    if ((m.material as THREE.Material).name.startsWith(material)) for (let i = 0; i < n; i += 3) faces.push(o + i);
+    if ((m.material as THREE.Material).name.includes(material)) for (let i = 0; i < n; i += 3) faces.push(o + i);
     o += n;
   }
   return faces;
 }
 
-// faces of meshes whose material is named team* (marked in the source model, see scripts/blender/team.py); false when there are none
+// faces of meshes whose material name holds "team" (team*, team_barrel; marked in the source model, see scripts/blender/team.py); false when there are none
 export function markSourceTeam(g: THREE.BufferGeometry, meshes: THREE.Mesh[]) {
   const faces = facesOf(meshes, 'team');
   if (faces.length) markTeam(g, faces);

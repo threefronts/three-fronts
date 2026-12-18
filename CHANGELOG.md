@@ -9,7 +9,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - The MEC HQ is now a desert kasbah.
 - Temperate maps get brick, stone and farm houses.
 - Neutral houses, shops and apartments show the map's roof colours instead of grey until someone garrisons them.
-- The new vehicles carry player colour as a stripe along their sides, like the other vehicles. The Paladin and AA tank barrels rise when they aim.
+- The new vehicles carry player colour as one straight stripe along each side. The new tanks, Paladin, AA tank and ATGM carrier also have player-coloured gun tips. The Paladin and AA tank barrels rise when they aim.
 
 ## v0.9.5 - 2026-12-18
 

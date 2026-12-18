@@ -121,7 +121,21 @@ def drop_specks(o, share=0.005):
     bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(o.data); bm.free()
 
 
+def straight_stripe(o, is_team):
+    # a narrow source stripe lands on few, large decimated faces as wedges: cut the mesh at the stripe's lower and upper edge (from the
+    # flank faces under it) so only the faces between the cuts take it; parts without a flank stripe (turret tips) keep the plain lookup
+    import bmesh
+    side = [p.center.z for p in o.data.polygons if abs(p.normal.y) > 0.5 and is_team(p.center)]
+    if len(side) < 8: return is_team
+    lo, hi = np.percentile(side, [10, 90])
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for z in (lo, hi): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    bm.to_mesh(o.data); bm.free()
+    return lambda c: lo <= c[2] <= hi and is_team(c)
+
+
 def bake(o, sample, name):
+    team = sample.team and straight_stripe(o, sample.team)
     # averaging the vertex with its faces keeps single-texel specks out of the vertex colour
     pts = [[v.co] for v in o.data.vertices]
     for p in o.data.polygons:
@@ -129,7 +143,7 @@ def bake(o, sample, name):
     rgb = np.array([np.mean([sample(q) for q in qs], 0) for qs in pts])
     o.data.materials.clear(); o.data.materials.append(material(f'{name}_Body', (1, 1, 1)))
     o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.c_[rgb, np.ones(len(rgb))].astype(np.float32).ravel())
-    mark_team(o, sample.team)
+    mark_team(o, team)
 
 
 def verts(o): return np.array([v.co[:] for v in o.data.vertices])
@@ -162,7 +176,12 @@ for key, t in TANKS.items():
     turret = split(o, is_turret); hull = o
     for part, tris, name in ((hull, HULL_TRIS, f'{key}_hull'), (turret, TURRET_TRIS, f'{key}_turret')):
         simplify(part, tris); drop_specks(part); bake(part, sample, name); part.name = name
-    if t.get('elevate'): mark_team(turret, lambda c: is_barrel(np.array(c[:])), 'barrel')
+    if t.get('elevate'):
+        # barrel faces elevate; a team tip on them becomes "team_barrel" so it keeps the player colour and moves with the barrel
+        me = turret.data; base = len(me.materials); team = {i for i, m in enumerate(me.materials) if m.name.startswith('team')}
+        for n in ('barrel', 'team_barrel'): m = me.materials[0].copy(); m.name = n; me.materials.append(m)
+        for p in me.polygons:
+            if is_barrel(np.array(p.center[:])): p.material_index = base + (p.material_index in team)
     s = t['width'] / W
     # pivot = turret ring centre at deck height; hull keeps ground at 0 with the ring over the origin
     for part in (hull, turret):
@@ -171,8 +190,7 @@ for key, t in TANKS.items():
     tv = verts(turret); tv[:, 2] -= (deck - z0) * s; set_verts(turret, tv)
     hull['turretY'] = round(float((deck - z0) * s), 3)
     if t.get('elevate'):
-        slot = next(i for i, m in enumerate(turret.data.materials) if m.name.startswith('barrel'))
-        bv = tv[[vi for p in turret.data.polygons if p.material_index == slot for vi in p.vertices]]
+        bv = tv[[vi for p in turret.data.polygons if 'barrel' in turret.data.materials[p.material_index].name for vi in p.vertices]]
         turret['barrelX'], turret['barrelY'] = round(float(bv[:, 0].min()), 3), round(float(np.median(bv[:, 2])), 3)
     out += [hull, turret]
     print('TANK', key, 'hull', len(hull.data.polygons), 'turret', len(turret.data.polygons), 'turretY', hull['turretY'], {k: turret[k] for k in ('barrelX', 'barrelY') if k in turret})
