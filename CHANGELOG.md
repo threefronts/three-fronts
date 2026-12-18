@@ -7,7 +7,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 - New models for the USA Paladin, the Chinese rocket artillery, AA tank, ATGM carrier, scout jeep and APC, and the MEC car bomb. China no longer borrows the US Humvee and MRAP.
 - The MEC light tank is now an old, rusted tank that no longer looks like the other factions' tanks.
 - The MEC HQ is now a desert kasbah.
-- Temperate maps get brick and farmhouse houses.
+- Temperate maps get brick, stone and farm houses.
 - Neutral houses, shops and apartments show the map's roof colours instead of grey until someone garrisons them.
 - The new vehicles carry player colour as a stripe along their sides, like the other vehicles. The Paladin and AA tank barrels rise when they aim.
 

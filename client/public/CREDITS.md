@@ -115,6 +115,7 @@ The meshes were refitted, re-weighted and decimated (weapons voxel-remeshed to a
 | House 5 | MEHOUSE6 | https://www.meshy.ai/posts/01a1fa2d-348e-7700-87b4-8e195db82cde |
 | House 6 | Brick House | https://www.meshy.ai/posts/brick-house-01a046f6-1d58-75ad-aa03-c751fb2b7b80 |
 | House 7 | Abandoned Farmhouse | https://www.meshy.ai/posts/019f9f7d-e3cc-7022-8d46-f9457d968081 |
+| House 8 | Rustic Stone House Model | https://www.meshy.ai/posts/rustic-stone-house-model-01a1ed3a-dd9f-75cd-8815-8efc1730cbb9 |
 | Apartment 1 | APART3 | https://www.meshy.ai/posts/01a1c51b-cfe6-750f-9964-2d52f6e6a59b |
 | Apartment 2 | APART4 | https://www.meshy.ai/posts/01a0a8b8-6202-72ee-ae3e-62f656b50207 |
 | Apartment 3 | APART5 | https://www.meshy.ai/posts/01a1e517-bb82-7216-8659-244fa1283b53 |

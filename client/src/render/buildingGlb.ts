@@ -17,7 +17,7 @@ const FACTION_MODEL: Record<string, Partial<Record<Faction, string>> & { any?: s
 const series = (type: string, from: number, n: number) => Array.from({ length: n }, (_, i) => `${type}_${from + i}`);
 // neutral models per biome ('*' = any); a type or biome without a list keeps the procedural building
 const CITY_POOL: Record<string, Record<Biome, string[]>> = {
-  house: { desert: series('house', 0, 5), temperate: series('house', 5, 2) }, apartment: { '*': series('apartment', 0, 3) }, shop: { '*': series('shop', 0, 3) },
+  house: { desert: series('house', 0, 5), temperate: series('house', 5, 3) }, apartment: { '*': series('apartment', 0, 3) }, shop: { '*': series('shop', 0, 3) },
 };
 const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
 export const BUILDING_MODELS = [

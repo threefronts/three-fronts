@@ -75,6 +75,7 @@ RULES = {
     # neutral houses: the whole roof shows who garrisons them, as on the other neutral buildings
     'EUHOUSE1': lambda m: roof(m, 0.45, 0.3),
     'EUHOUSE2': lambda m: roof(m, 0.45, 0.3),
+    'EUHOUSE3': lambda m: roof(m, 0.45, 0.3),
     'BARR2': lambda m: roof(m, 0.6, 0.3),
     'FACT5': lambda m: roof(m, 0.955, 0.3),
     'BUNK4': lambda m: roof(m, 0.8, 0.7),

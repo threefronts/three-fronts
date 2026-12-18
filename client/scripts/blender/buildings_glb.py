@@ -17,7 +17,7 @@ MODELS = {
     'barracks': ('BARR2', 'barracks'), 'factory': ('FACT5', 'factory'),
     'radar_militia': ('TOWER3', 'radar'), 'bunker': ('BUNK4', 'bunker'), 'helipad': ('PAD5', 'helipad'), 'flak': ('FLAK1', 'flak'),
     'house_0': ('MEHOUSE1', 'house'), 'house_1': ('MEHOUSE2', 'house'), 'house_2': ('MEHOUSE3', 'house'),
-    'house_3': ('MEHOUSE4', 'house'), 'house_4': ('MEHOUSE6', 'house'), 'house_5': ('EUHOUSE1', 'house'), 'house_6': ('EUHOUSE2', 'house'),
+    'house_3': ('MEHOUSE4', 'house'), 'house_4': ('MEHOUSE6', 'house'), 'house_5': ('EUHOUSE1', 'house'), 'house_6': ('EUHOUSE2', 'house'), 'house_7': ('EUHOUSE3', 'house'),
     'apartment_0': ('APART3', 'apartment'), 'apartment_1': ('APART4', 'apartment'), 'apartment_2': ('APART5', 'apartment'),
     'shop_0': ('SHOP8', 'shop'), 'shop_1': ('SHOP5', 'shop'), 'shop_2': ('SHOP6', 'shop'),
 }
@@ -36,7 +36,7 @@ TEXTURE = {'hq_aegis': 1024}
 # exponent on the linear texture: lifts dark paint that reads as black on the shaded side under the bluish sky light
 LIFT = {'hq_aegis': 0.7}
 # models stretched to fill the whole footprint instead of keeping their proportions (a square store on a 4 x 2 lot)
-STRETCH = {'shop_0', 'house_5', 'house_6'}
+STRETCH = {'shop_0', 'house_5', 'house_6', 'house_7'}
 # keep only the source faces over this box (shares of its x and y extent, before fit turns it) and drop the flat ground: the
 # desert fortress's kasbah without its walled sand yard
 CROP = {'hq_militia': (0.40, 0.88, 0.43, 0.95)}
