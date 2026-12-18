@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.10.1 - 2026-12-18
+
 - MEC no longer builds an Airdrop Zone. Its income comes from the Black Market, Scrap and supply hauling.
 - Selecting a worker together with combat units shows only the unit commands, as in Generals. The build menu appears when every selected unit can build.
 - Aiming Rebel Ambush or Paradrop shows a drop marker that turns red without vision, and the mouse cursor changes while any power is being aimed.
