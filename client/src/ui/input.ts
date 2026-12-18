@@ -1,5 +1,5 @@
 import type { ViewUnit } from '../client/client';
-import type { BuildingType } from '../sim/config';
+import { POWERS, type BuildingType, type PowerKind } from '../sim/config';
 import { UF } from '../host/protocol';
 import type { Ctx } from './ctx';
 import { CameraRig } from './input/camera';
@@ -18,7 +18,7 @@ export class Controls {
   private pointer = new Pointer();
   private feedback: Feedback; private camera: CameraRig; private selection: Selection; private commands: Commands; private placement: BuildPlacement; private hotkeys: Hotkeys;
 
-  constructor(private ctx: Ctx, canvas: HTMLElement) {
+  constructor(private ctx: Ctx, private canvas: HTMLElement) {
     this.feedback = new Feedback(ctx); this.camera = new CameraRig(ctx, this.feedback); this.selection = new Selection(ctx, this.feedback, this.camera);
     this.commands = new Commands(ctx, this.feedback, this.pointer); this.placement = new BuildPlacement(ctx, this.feedback);
     this.hotkeys = new Hotkeys(ctx, this.feedback, this.camera, this.selection);
@@ -55,6 +55,7 @@ export class Controls {
     refreshHover(c, p.x, p.y);
     const ch = cursorHint(c, p.x, p.y, this.hotkeys.held.has('control') || this.hotkeys.held.has('meta')); c.cursor = ch && { ...ch, x: p.x, y: p.y };
     c.hint = modeHint(c, this.placement.update(), this.feedback.currentNote());
+    this.canvas.style.cursor = POWERS.includes(c.mode as PowerKind) ? 'cell' : '';
   }
 
   private onDown(e: MouseEvent) {

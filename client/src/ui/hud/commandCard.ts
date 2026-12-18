@@ -87,7 +87,7 @@ export class CommandCard {
     const apcs = sel.filter((u) => u.owner === c.me && seats(c, u) > 0);
     const bolters = sel.filter((u) => u.owner === c.me && boltable(c, u.kind));
     const combatSel = sel.filter((u) => u.owner === c.me && !isLabor(u.kind));
-    const show = { build: sel.some((u) => canBuildWith(u.kind)), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0, power: true, none: false };
+    const show = { build: sel.length > 0 && sel.every((u) => canBuildWith(u.kind)), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0, power: true, none: false };
     show.none = !show.build && !show.train && !show.unit;
     for (const [g, els] of this.grp) for (const e of els) setStyleIfChanged(e, 'display', show[g as keyof typeof show] ? '' : 'none');
     const pal = paletteFor(c), skirm = !classic(c);

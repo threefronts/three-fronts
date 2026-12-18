@@ -3,7 +3,7 @@ import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
 import { floorH, isHero, isInf } from '../sim/config';
 import { UF } from '../host/protocol';
 
-const LZ_R = 8, LZ_SECS = 14;
+const LZ_R = 8, LZ_SECS = 14, LZ_LABEL: Record<string, string> = { airlift: 'LANDING ZONE', paradrop: 'DROP ZONE', ambush: 'AMBUSH POINT' };
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
 
@@ -148,7 +148,7 @@ export class Overlay {
       }
     }
     if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
-    if (c.mode === 'airlift' && c.hover.ok) { const ok = cl.seeing(c.hover.x, c.hover.z), y = cl.terrain.heightAt(c.hover.x, c.hover.z), s = this.P(c.hover.x, y + 6, c.hover.z); this.ring(c.hover.x, y, c.hover.z, LZ_R, ok ? 'rgba(90,200,255,.1)' : 'rgba(255,70,50,.1)', ok ? 'rgba(90,200,255,.9)' : 'rgba(255,70,50,.9)', 2, 40); this.pill(ok ? 'LANDING ZONE' : 'NO VISION', s.x, s.y, ok ? '#7dd3ff' : '#ff6b5a', 10); }
+    if (c.mode && LZ_LABEL[c.mode] && c.hover.ok) { const ok = cl.seeing(c.hover.x, c.hover.z), y = cl.terrain.heightAt(c.hover.x, c.hover.z), s = this.P(c.hover.x, y + 6, c.hover.z); this.ring(c.hover.x, y, c.hover.z, LZ_R, ok ? 'rgba(90,200,255,.1)' : 'rgba(255,70,50,.1)', ok ? 'rgba(90,200,255,.9)' : 'rgba(255,70,50,.9)', 2, 40); this.pill(ok ? LZ_LABEL[c.mode] : 'NO VISION', s.x, s.y, ok ? '#7dd3ff' : '#ff6b5a', 10); }
     if (c.mode === 'flare' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.flare.radius, 'rgba(255,244,190,.12)', 'rgba(255,232,140,.9)', 2, 48);
   }
 
