@@ -399,7 +399,7 @@ export class Fx {
         for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; this.glow.spawn(ev.x + Math.cos(a) * 2, gy + 0.6, ev.z + Math.sin(a) * 2, Math.cos(a) * 2, 3 + Math.random() * 3, Math.sin(a) * 2, 0.9, 0.6, 0.15, c0, [c0[0], c0[1], c0[2], 0], 0.97); }
         break;
       }
-      case 'pack': case 'unpack': case 'unpackFail': case 'bolt':
+      case 'bolt':
         this.puffs(this.smoke, ev.t === 'bolt' ? 4 : 16, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.4, ev.z, { sp: ev.t === 'bolt' ? 2 : 6, up: 0.6, life: [0.8, 2], s0: 1.2, s1: 3.6, c0: [0.5, 0.44, 0.34, 0.45], c1: [0.5, 0.44, 0.34, 0], flat: true, jit: 2 });
         if (ev.t === 'bolt') for (let i = 0; i < 8; i++) this.glow.spawn(ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 1.2, ev.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.4, 0.25, 0.05, [1, 0.85, 0.4, 1], [1, 0.4, 0.05, 0], 0.97, 14);
         break;

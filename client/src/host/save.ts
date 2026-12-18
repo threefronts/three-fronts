@@ -118,6 +118,7 @@ export function loadWorld(d: SaveData): { w: World } {
   installAI(w, d.ais.map((a) => ({ pid: a.pid as number, diff: a.diff as Difficulty })));
   const r: Refs = { u: new Map(), b: new Map(), p: new Map(), f: [] };
   const shells = <T extends { id: number }>(list: J[], proto: object, m: Map<number, T>) => list.map((o) => { const e = Object.create(proto) as T; m.set(o.id, e); return e; });
+  d.units = d.units.filter((u) => u.kind !== 'convoy'); // pack-up was removed after v0.9.5; drop convoys from older saves
   const units = shells(d.units, Unit.prototype, r.u), wrecks = shells(d.wrecks, Unit.prototype, r.u), buildings = shells(d.buildings, Building.prototype, r.b), points = shells(d.points, CapturePoint.prototype, r.p);
   const t = w.terrain, base = baseTerrain(w, d.terrain.wl), h = base.h.slice(), paved = base.paved.slice(), nav = w.nav, T = d.terrain, N = d.nav;
   t.h = unxor(h, dec(T.h, r)); t.paved = unxor(paved, dec(T.paved, r)); t.scorch = dec(T.scorch, r); t.rubble = dec(T.rubble, r); if (T.craters) t.craters = dec(T.craters, r);

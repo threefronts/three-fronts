@@ -3,7 +3,7 @@ import { classic, factionOf, paletteFor, type Ctx } from './ctx';
 import { FACTIONS } from '../sim/factions';
 import { ICONS } from './icons';
 
-export const KEYS: Record<UnitKind, string> = { squad: 'r', rpg: 't', sniper: 'n', medic: 'm', tank: 't', howitzer: 'y', jeep: 'j', aa: 'k', apc: 'c', ironside: 'v', hunter: 'n', vbied: 'b', heli: 'g', chinook: 'c', bomber: '', builder: 'b', worker: 'b', truck: 'v', titan: '⇧h', dragon: '⇧h', phantom: '⇧h', convoy: '' };
+export const KEYS: Record<UnitKind, string> = { squad: 'r', rpg: 't', sniper: 'n', medic: 'm', tank: 't', howitzer: 'y', jeep: 'j', aa: 'k', apc: 'c', ironside: 'v', hunter: 'n', vbied: 'b', heli: 'g', chinook: 'c', bomber: '', builder: 'b', worker: 'b', truck: 'v', titan: '⇧h', dragon: '⇧h', phantom: '⇧h' };
 export const BUILD_KEYS: Record<string, BuildingType> = { b: 'barracks', f: 'factory', l: 'helipad', u: 'supplycenter', t: 'techlab', c: 'turret', n: 'tunnel', r: 'radar', o: 'dropzone', m: 'market', k: 'flak', y: 'emplacement' };
 type Bind = [string, string, string?];
 export const KEY_GROUPS: [string, Bind[]][] = [
@@ -48,14 +48,13 @@ export const CONCEPTS: [string, string, string?][] = [
   ['Rubble forts', 'Builders raise forts on the rubble of destroyed buildings', 'dominion'],
   ['Scrap', 'Infantry scavenge Scrap from wrecks and rubble. Spend it on vehicle bolt-ons: armor, rockets, turbo', 'militia'],
   ['Tandem warhead', `RPG Teams spend ${n(CFG.fx.tandem.cost)} Scrap to load one warhead: the next rocket at a vehicle does ${n(`×${CFG.fx.tandem.dmg}`)} damage. It is spent when fired, so wait for a sure shot`, 'militia'],
-  ['Pack up', 'Production buildings pack into a convoy and unpack anywhere', 'militia'],
   ['Hidden caches', `Invisible until enemies come within ${n(`${CFG.fx.cache.radius}m`)}. They heal your units and spring one ambush`, 'militia'],
 ];
 const CONCEPT_ICON: Record<string, string> = {
   'Firing on the move': 'tank', 'High ground': 'highground', 'Running over': 'tread', Garrisons: 'bunker', Veterancy: 'rank', Night: 'night', Deploy: 'howitzer',
   'Stabilized cannons': 'tank', 'Javelin lock-on': 'lock', Requisition: 'supplycenter', Recovery: 'recoverybay', Painting: 'reveal',
   Morale: 'frenzy', Horde: 'squad', 'Digging in': 'emplacement', 'Rubble forts': 'builder',
-  Scrap: 'armor', 'Tandem warhead': 'rpg', 'Pack up': 'pack', 'Hidden caches': 'cache',
+  Scrap: 'armor', 'Tandem warhead': 'rpg', 'Hidden caches': 'cache',
 };
 const card = ([k, t, f]: [string, string, string?]) => `<div class="fc${f ? ` f-${f}` : ''}">${ICONS[CONCEPT_ICON[k]] ?? ''}<div><b>${k}</b><p>${t}</p></div></div>`;
 // Controls · Concepts · faction tabs without script: radio inputs ahead of the sections they show. In a match (fac set) it opens on that faction.

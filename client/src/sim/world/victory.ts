@@ -3,7 +3,7 @@ import type { World } from '../world';
 export function checkVictory(w: World) {
   for (const p of w.players) {
     if (p.defeated || !w.buildingDefeat) continue;
-    const standing = w.buildings.some((b) => b.owner === p.id && !b.dead) || w.units.some((u) => u.owner === p.id && u.alive && u.packed);
+    const standing = w.buildings.some((b) => b.owner === p.id && !b.dead);
     if (!standing) {
       p.defeated = true; w.emit({ t: 'defeat', owner: p.id });
       for (const u of w.units) if (u.owner === p.id && u.alive) w.schedule(w.rng.range(0.5, 6), { k: 'kill', u });

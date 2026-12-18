@@ -16,7 +16,7 @@ export const buildBlock = (c: Ctx, t: BuildingType) => {
   return buildLock(c, t) || ((c.client.players[c.me]?.money ?? 0) < cost ? `Need $${cost}` : '');
 };
 
-export const boltable = (c: Ctx, k: string) => !classic(c) && factionOf(c)?.id === 'militia' && !isInf(k as 'squad') && k !== 'builder' && k !== 'truck' && k !== 'convoy';
+export const boltable = (c: Ctx, k: string) => !classic(c) && factionOf(c)?.id === 'militia' && !isInf(k as 'squad') && k !== 'builder' && k !== 'truck';
 
 export const trainBuilding = (c: Ctx) => { const b = c.selB !== null ? c.client.bById.get(c.selB) : undefined; return b && b.owner === c.me && b.state === 0 && b.construct >= 1 ? b : undefined; };
 

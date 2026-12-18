@@ -113,7 +113,7 @@ export class AIPlayer implements Ticker {
       if (wr) { w.recover([idle.shift()!], wr.id); }
     }
     if (idle.length && habit(w, this.pid, 'dominion') && me.money >= 700 && w.buildings.filter((b) => b.owner === this.pid && b.type === 'bunker' && !b.dead).length < 5) {
-      const rubble = w.buildings.find((b) => b.collapsed && !b.forted && !b.packed && dist({ x: b.cx, z: b.cz }, home) < 90);
+      const rubble = w.buildings.find((b) => b.collapsed && !b.forted && dist({ x: b.cx, z: b.cz }, home) < 90);
       if (rubble) w.fortRubble(this.pid, rubble.id, [idle[0].id]);
     }
     if (habit(w, this.pid, 'militia')) {
@@ -196,9 +196,9 @@ export class AIPlayer implements Ticker {
   private spend(own: Unit[], enemies: Unit[], all: Unit[]) {
     const w = this.w, c = w.cfg.units, me = this.me;
     if (w.time < this.def.firstWave && own.length >= this.def.minStrike * 1.5) return;
-    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0, bomber: 0 };
+    const wt: Record<UnitKind, number> = { squad: 0.3, rpg: 0.12, tank: this.diff === 'hard' ? 0.4 : 0.28, heli: 0.14, howitzer: 0.1, builder: 0, truck: 0, jeep: 0.05, aa: 0, sniper: 0.05, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, worker: 0, chinook: 0, bomber: 0 };
     if (this.def.counterBuild) {
-      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, convoy: 0, worker: 0, chinook: 0, bomber: 0 } as Record<UnitKind, number>;
+      const n = { squad: 0, rpg: 0, tank: 0, heli: 0, howitzer: 0, builder: 0, truck: 0, jeep: 0, aa: 0, sniper: 0, titan: 0, dragon: 0, phantom: 0, apc: 0, medic: 0, ironside: 0, hunter: 0, vbied: 0, worker: 0, chinook: 0, bomber: 0 } as Record<UnitKind, number>;
       if (this.diff === 'hard') for (const s of Object.values(this.seen)) n[s.k]++; else for (const e of enemies) n[e.kind]++;
       n.tank += 3 * (n.titan + n.dragon); n.squad += 3 * n.phantom;
       const tot = Object.values(n).reduce((a, b) => a + b, 0) || 1;

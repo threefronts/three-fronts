@@ -86,7 +86,6 @@ export class Overlay {
       else if (mine && e.t === 'rankUp') c.controls?.flash(`Promoted to General rank ${e.rank} · pick a command power`);
       else if (e.t === 'storm' && foe) push(e.x, e.z, 'Sandstorm', 2);
       else if (mine && e.t === 'lockOn') { push(e.x, e.z, `${nameOf(c, e.k)} locked by a Javelin`, 4); if (t - this.lockWarnT > 12) { this.lockWarnT = t; c.controls?.flash(`Javelin lock on your ${nameOf(c, e.k)} · break line of sight or kill the team`); } }
-      else if (mine && e.t === 'unpack') c.controls?.flash(`${nameOf(c, e.k)} setting up`);
     }
     for (const b of cl.buildings) {
       if (b.owner !== c.me || b.state !== 0 || b.lastHit < 0) continue;

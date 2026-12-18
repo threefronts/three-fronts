@@ -13,8 +13,8 @@ import type { Controls } from './input';
 export type Mode = null | 'attackMove' | 'guard' | PowerKind | 'markA' | 'markD' | 'build';
 export interface Alert { x: number; z: number; t: number; text: string }
 export interface DebugState { showAI: boolean; showRange: boolean; showPerf: boolean; clickSpawn: boolean; spawnKind: UnitKind; spawnN: number; spawnOwner: number; showHeight: boolean }
-export interface BuildMode { type: BuildingType | null; ghost: PlaceResult | null; yaw: number; dir: number | null; anchor: { x: number; z: number } | null; convoy: number | null }
-export const idleBuild = (): BuildMode => ({ type: null, ghost: null, yaw: 0, dir: null, anchor: null, convoy: null });
+export interface BuildMode { type: BuildingType | null; ghost: PlaceResult | null; yaw: number; dir: number | null; anchor: { x: number; z: number } | null }
+export const idleBuild = (): BuildMode => ({ type: null, ghost: null, yaw: 0, dir: null, anchor: null });
 export interface Ctx {
   client: SimClient; stage: Stage; view: WorldView; fx: Fx; sfx: Sfx; controls?: Controls; me: number; spectate: boolean; cfg: Balance;
   sel: Set<number>; groups: Map<number, number[]>; selB: number | null; mode: Mode; hint: string; menuOpen: boolean;

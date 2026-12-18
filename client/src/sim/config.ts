@@ -1,4 +1,4 @@
-export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'convoy' | 'worker' | 'chinook' | 'bomber';
+export type UnitKind = 'squad' | 'tank' | 'howitzer' | 'heli' | 'builder' | 'truck' | 'rpg' | 'jeep' | 'aa' | 'sniper' | 'titan' | 'dragon' | 'phantom' | 'apc' | 'medic' | 'ironside' | 'hunter' | 'vbied' | 'worker' | 'chinook' | 'bomber';
 export const isInf = (k: UnitKind) => k === 'squad' || k === 'rpg' || k === 'sniper' || k === 'phantom' || k === 'medic' || k === 'worker';
 export const hasTurret = (k: UnitKind) => k === 'tank' || k === 'howitzer' || k === 'apc' || k === 'ironside' || k === 'hunter' || k === 'titan' || k === 'dragon';
 export const isAir = (k: UnitKind) => k === 'heli' || k === 'chinook' || k === 'bomber';
@@ -19,7 +19,6 @@ export const BUILD_GROUPS: { id: 'prod' | 'econ' | 'def'; title: string; types: 
 export const BUILDABLE: BuildingType[] = BUILD_GROUPS.flatMap((g) => g.types);
 export const CLASSIC: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'radar', 'dropzone', 'market', 'flak', 'emplacement', ...DEFENSES, 'tunnel'];
 export const FACTION_ONLY: Partial<Record<BuildingType, string>> = { tunnel: 'militia' };
-export const PACKABLE: BuildingType[] = ['barracks', 'factory', 'helipad', 'supplycenter', 'techlab', 'market'];
 export const BUILD_REQUIRES: Partial<Record<BuildingType, BuildingType[]>> = {
   tunnel: ['barracks'], factory: ['supplycenter'], helipad: ['factory'], techlab: ['factory'], radar: ['supplycenter'], dropzone: ['radar', 'techlab'], flak: ['barracks'], emplacement: ['techlab'],
   turret: ['barracks'], bunker: ['barracks'], rocketpit: ['barracks'], market: ['supplycenter', 'techlab'],
@@ -134,7 +133,6 @@ export const DEFAULT_BALANCE = {
     ironside: { cost: 1100, buildTime: 26, hp: 1100, speed: 3.3, turn: 1.8, range: 40, minRange: 0, dmg: 110, cooldown: 3.2, weapon: 'cannon', splash: 4.5, projSpeed: 55, accuracy: 0.9, vision: 46, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2.2, size: 2.7 },
     hunter: { cost: 650, buildTime: 20, hp: 240, speed: 4.6, turn: 2.4, range: 66, minRange: 8, dmg: 170, cooldown: 4.5, weapon: 'rocket', splash: 1.5, projSpeed: 70, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.55, eye: 2, size: 2.2 },
     vbied: { cost: 500, buildTime: 14, hp: 160, speed: 5.8, turn: 3, range: 4, minRange: 0, dmg: 600, cooldown: 0.5, weapon: 'rocket', splash: 6, projSpeed: 40, accuracy: 0.95, vision: 40, armor: 'veh', producedBy: ['factory'], slopeMax: 0.65, eye: 1.8, size: 2, suicide: true },
-    convoy: { cost: 0, buildTime: 0, hp: 420, speed: 3.4, turn: 2, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 34, armor: 'veh', producedBy: [], slopeMax: 0.6, eye: 2, size: 2.6 },
     worker: { cost: 100, buildTime: 6, hp: 80, speed: 5.4, turn: 8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 32, armor: 'inf', producedBy: ['hq', 'supplycenter'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
     chinook: { cost: 650, buildTime: 18, hp: 460, speed: 11, turn: 1.8, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 50, armor: 'air', producedBy: ['helipad'], slopeMax: 9, eye: 0, size: 3.4 },
     bomber: { cost: 0, buildTime: 0, hp: 600, speed: 20, turn: 2.2, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 40, armor: 'air', producedBy: [], slopeMax: 9, eye: 0, size: 4 },
@@ -229,7 +227,6 @@ export const DEFAULT_BALANCE = {
     scrap: { radius: 7, rate: 1.5, wreck: 0.1, rubble: 30 },
     tandem: { cost: 15, dmg: 2 },
     bolts: { armor: 40, armorHp: 0.3, rockets: 50, rocketsDmg: 0.25, turbo: 30, turboSpeed: 0.2 },
-    pack: { unpack: 8 },
     cache: { radius: 14, heal: 0.02, ambush: 3, trigger: 18 },
   },
   ai: {

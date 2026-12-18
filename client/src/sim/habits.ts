@@ -1,4 +1,4 @@
-import { B, PACKABLE, isHero, isInf, type BuildingType } from './config';
+import { B, isHero, isInf, type BuildingType } from './config';
 import { Building, Unit, newOrder } from './entities';
 import { buildRequires, paletteOf } from './factions';
 import { CELL } from './nav';
@@ -21,7 +21,7 @@ export function paint(w: World, src: Unit, t: Unit | Building) {
 
 export const paintMult = (w: World, t: Unit | Building, owner: number) => (habit(w, owner, 'aegis') && painted(w, t, w.players[owner].team) ? 1 + w.cfg.fx.paint.dmg : 1);
 
-const unrecoverable = new Set(['heli', 'chinook', 'vbied', 'convoy']);
+const unrecoverable = new Set(['heli', 'chinook', 'vbied']);
 export const recoverable = (w: World, wreck: Unit) =>
   !wreck.alive && !isHero(wreck.kind) && !unrecoverable.has(wreck.kind) && habit(w, wreck.owner, 'aegis') && (wreck.recover > 0 || wreck.wreckT < w.cfg.fx.recovery.window);
 
@@ -103,7 +103,7 @@ export function farmIncome(w: World, b: Building) {
 
 export function fortRubble(w: World, pid: number, bid: number, ids: number[]): Building | null {
   const b = w.bById.get(bid), p = w.players[pid];
-  if (!b || !p || p.defeated || !b.collapsed || b.forted || b.packed || !habit(w, pid, 'dominion') || !paletteOf(p.faction).includes('bunker')) return null;
+  if (!b || !p || p.defeated || !b.collapsed || b.forted || !habit(w, pid, 'dominion') || !paletteOf(p.faction).includes('bunker')) return null;
   if (buildRequires(p.faction, 'bunker').some((r) => !w.has(pid, r))) return null;
   const d = w.cfg.buildings.bunker, cost = Math.round(d.cost * p.eff.buildCost * w.cfg.fx.fort.cost);
   if (p.money < cost) return null;
@@ -130,7 +130,7 @@ function stepMorale(w: World, dt: number) {
   }
 }
 
-export const boltable = (w: World, u: Unit) => u.alive && !isInf(u.kind) && u.kind !== 'builder' && u.kind !== 'truck' && u.kind !== 'convoy' && !u.garrison && habit(w, u.owner, 'militia');
+export const boltable = (w: World, u: Unit) => u.alive && !isInf(u.kind) && u.kind !== 'builder' && u.kind !== 'truck' && !u.garrison && habit(w, u.owner, 'militia');
 export const boltCost = (w: World, k: BoltKind) => w.cfg.fx.bolts[k];
 
 export function applyBolt(w: World, pid: number, us: Unit[], k: BoltKind) {
@@ -153,47 +153,6 @@ export function loadTandem(w: World, pid: number, us: Unit[]) {
 }
 export const boltDmg = (w: World, u: Unit) => (u.bolts & BOLT.rockets ? 1 + w.cfg.fx.bolts.rocketsDmg : 1);
 export const boltSpeed = (w: World, u: Unit) => (u.bolts & BOLT.turbo ? 1 + w.cfg.fx.bolts.turboSpeed : 1);
-
-export const canPack = (w: World, b: Building) =>
-  b.owner >= 0 && b.done && !b.dead && PACKABLE.includes(b.type) && !b.garrison.length && w.time - b.lastHit > 5 && habit(w, b.owner, 'militia');
-
-export function packBuilding(w: World, pid: number, bid: number): Unit | null {
-  const b = w.bById.get(bid), p = w.players[pid];
-  if (!b || b.owner !== pid || !canPack(w, b)) return null;
-  for (const q of b.queue) p.money += q.paid ?? w.unitCost(pid, q.kind);
-  b.queue = []; w.cancelResearch(pid, bid);
-  driveAway(w, b);
-  const u = w.spawnUnit('convoy', pid, b.cx, b.cz); u.packed = b.type;
-  w.emit({ t: 'pack', x: b.cx, z: b.cz, owner: pid, k: b.type });
-  return u;
-}
-
-function driveAway(w: World, b: Building) {
-  b.alive.fill(0); b.hp.fill(0); b.aliveCount = 0; b.collapsed = true; b.packed = true; b.forted = true; b.dirty = true;
-  const NC = w.nav.nc;
-  for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const c = (b.gz / CELL + j) * NC + b.gx / CELL + i; w.nav.top[c] = -1e9; w.nav.bld[c] = -1; w.nav.touch(c); }
-  w.navDirty = true;
-}
-
-export function orderUnpack(w: World, pid: number, uid: number, x: number, z: number, rot: boolean, dir: number | null, yaw?: number) {
-  const u = w.units.find((v) => v.id === uid && v.owner === pid && v.alive && v.kind === 'convoy');
-  if (!u?.packed) return;
-  w.orderMove([u], x, z); u.unpackAt = { x, z, rot, dir, yaw };
-}
-
-function tryUnpack(w: World, u: Unit) {
-  const at = u.unpackAt!, type = u.packed as BuildingType, d0 = w.cfg.buildings[type];
-  const hasYaw = at.yaw !== undefined && Number.isFinite(at.yaw), useRot = !hasYaw && at.rot, angle = hasYaw ? at.yaw! : 0;
-  const d = useRot ? { w: d0.d, d: d0.w } : d0;
-  if (Math.hypot(at.x - u.x, at.z - u.z) > 9) return;
-  u.unpackAt = null;
-  const r = checkPlacement(w.buildEnv(), d.w, d.d, at.x, at.z, angle);
-  if (!r.ok) { w.emit({ t: 'unpackFail', x: u.x, z: u.z, owner: u.owner }); if (w.players[u.owner].human) w.say(u.owner, `[CELL OPS] Cannot unpack here: ${r.reason}`); return; }
-  const p = w.players[u.owner], b = w.addBuilding(type, u.owner, p.team, r.cx, r.cz, useRot, angle);
-  b.construct = 0; b.buildTime = w.cfg.fx.pack.unpack; b.selfBuild = true; b.hp.fill(b.level); if (at.dir !== null) b.dir = at.dir; else if (hasYaw) b.dir = angle + Math.PI / 2;
-  u.alive = false; u.hp = 0;
-  w.navDirty = true; w.emit({ t: 'unpack', x: b.cx, z: b.cz, owner: u.owner, k: type });
-}
 
 export const hiddenCache = (w: World, b: Building, team: number) => b.type === 'cache' && b.team !== team && !enemyNear(w, b, team, w.cfg.fx.cache.radius);
 function enemyNear(w: World, b: Building, team: number, r: number) {
@@ -237,13 +196,12 @@ export function stormMult(w: World, u: Unit, k: 'vision' | 'range') {
 export function onUnitKilled(w: World, u: Unit, by: number) {
   const cost = w.def(u.owner, u.kind).cost, v = w.players[u.owner], M = w.cfg.fx.morale;
   u.recover = 0; u.scrap = isInf(u.kind) ? 0 : Math.round(cost * w.cfg.fx.scrap.wreck);
-  if (habit(w, u.owner, 'aegis') && u.kind !== 'convoy') v.reqLost += cost;
+  if (habit(w, u.owner, 'aegis')) v.reqLost += cost;
   if (habit(w, u.owner, 'dominion')) addMorale(w, u.owner, -cost * M.loss);
   if (by >= 0 && by !== u.owner && habit(w, by, 'dominion')) addMorale(w, by, cost * M.kill);
 }
 
 export function onBuildingLost(w: World, b: Building) {
-  if (b.packed) return;
   b.scrap = w.cfg.fx.scrap.rubble;
   if (b.owner >= 0 && habit(w, b.owner, 'dominion')) addMorale(w, b.owner, -w.cfg.fx.morale.building);
 }
@@ -261,7 +219,6 @@ export function stepHabits(w: World, dt: number) {
     if (!u.alive || !dom[u.owner] || !isInf(u.kind)) continue;
     if (u.garrison || u.ride || Math.abs(u.x - u.px) + Math.abs(u.z - u.pz) > 1e-3) u.stillT = 0; else u.stillT += dt;
   }
-  for (const u of w.units) if (u.alive && u.unpackAt && u.kind === 'convoy') tryUnpack(w, u);
   for (const b of w.buildings) if (b.type === 'recoverybay' && b.done && !b.dead && b.owner >= 0) salvage(w, b, dt);
   w.zones = w.zones.filter((z) => z.until > w.time);
 

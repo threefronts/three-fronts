@@ -218,7 +218,7 @@ export class Sfx {
         case 'rankUp': if (e.owner === me) this.cue('ui_confirm', 1, 1.2, 'rankUp', 1000); break;
         case 'flare': this.at('rocket', e.x, e.z, 0.6, 1.5, 'flare', 500); break;
         case 'ambush': this.at('rifle', e.x, e.z, 1.2, 0.9, 'ambush', 200); this.at('expl_small', e.x, e.z, 0.7); break;
-        case 'pack': case 'unpack': case 'salvaged': case 'recovered': this.at('ratchet', e.x, e.z, 0.8, 0.9, e.t, 400); break;
+        case 'salvaged': case 'recovered': this.at('ratchet', e.x, e.z, 0.8, 0.9, e.t, 400); break;
         case 'bolt': this.at('hammer', e.x, e.z, 0.9, 1.1); break;
         case 'requisition': if (e.owner === me) this.cue('cash', 1, 0.9, 'requisition', 5000); break;
         case 'surge': if (e.owner === me) this.cue('rumble', 0.7, 1.3, 'surge', 5000); break;

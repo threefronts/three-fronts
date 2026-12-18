@@ -10,7 +10,7 @@ import { setStyleIfChanged, setTextIfChanged } from './dom';
 import { BOLTS, boltable, buildBlock, buildLock, occupants, trainBuilding } from './rules';
 import type { Tooltip } from './tooltip';
 
-const SHORT: Record<string, string> = { hold: 'Hold', guard: 'Guard', scatter: 'Scatter', uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', unpack: 'Unpack', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
+const SHORT: Record<string, string> = { hold: 'Hold', guard: 'Guard', scatter: 'Scatter', uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
 
 export class CommandCard {
   private btns = new Map<string, HTMLButtonElement>();
@@ -46,7 +46,6 @@ export class CommandCard {
     this.btn('unload', 'Evacuate', 'U', 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && seats(ctx, u)) ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } });
     this.btn('tandem', 'Tandem Warhead', 'D', 'rockets', () => ctx.client.send({ c: 'tandem', pid: ctx.me, ids: [...ctx.sel] }));
     for (const [k, name] of BOLTS) this.btn(k, name, '', k, () => ctx.client.send({ c: 'bolt', pid: ctx.me, ids: this.boltTargets(k), k }));
-    this.btn('unpack', 'Unpack', '', 'pack', () => this.startUnpack());
     prod.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); this.orderSep = prod.lastElementChild as HTMLElement;
     this.btn('hold', 'Hold Position', 'J', 'markD', () => ctx.client.send({ c: 'hold', ids: [...ctx.sel] }));
     this.btn('guard', 'Guard', 'G', 'bunker', () => (ctx.mode = 'guard'));
@@ -76,10 +75,6 @@ export class CommandCard {
     return v ? [v.id] : [];
   }
 
-  startUnpack() {
-    const c = this.ctx, v = c.client.units.find((u) => c.sel.has(u.id) && u.owner === c.me && u.kind === 'convoy' && u.packed); if (!v) return;
-    c.build.convoy = v.id; c.build.type = v.packed as BuildingType; c.mode = 'build'; c.build.ghost = null; c.build.anchor = null; c.build.dir = null;
-  }
 
   update() {
     const c = this.ctx, cl = c.client, me = cl.players[c.me]!, fac = factionOf(c);
@@ -90,9 +85,9 @@ export class CommandCard {
     const sel = cl.units.filter((u) => c.sel.has(u.id)), tb = trainBuilding(c), em = costMult(c);
     const hz = sel.filter((u) => deployable(c, u)), lifts = hz.filter((u) => u.kind === 'chinook');
     const apcs = sel.filter((u) => u.owner === c.me && seats(c, u) > 0);
-    const bolters = sel.filter((u) => u.owner === c.me && boltable(c, u.kind)), convoys = sel.filter((u) => u.owner === c.me && u.kind === 'convoy');
+    const bolters = sel.filter((u) => u.owner === c.me && boltable(c, u.kind));
     const combatSel = sel.filter((u) => u.owner === c.me && !isLabor(u.kind));
-    const show = { build: sel.some((u) => canBuildWith(u.kind)), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0 || convoys.length > 0, power: true, none: false };
+    const show = { build: sel.some((u) => canBuildWith(u.kind)), train: !!tb, unit: combatSel.length > 0 || hz.length > 0 || apcs.length > 0 || bolters.length > 0, power: true, none: false };
     show.none = !show.build && !show.train && !show.unit;
     for (const [g, els] of this.grp) for (const e of els) setStyleIfChanged(e, 'display', show[g as keyof typeof show] ? '' : 'none');
     const pal = paletteFor(c), skirm = !classic(c);
@@ -133,9 +128,8 @@ export class CommandCard {
     const db = this.btns.get('deploy')!; setStyleIfChanged(db, 'display', hz.length ? '' : 'none'); const setting = hz.some((u) => u.deploy === 1), dl2 = lifts.length === hz.length ? (setting ? 'Landing' : lifts.every((u) => u.deploy === 2) ? 'Take Off' : 'Land') : hz.every((u) => isJavelin(c, u)) ? (setting ? 'Bracing' : hz.every((u) => u.deploy === 2) ? 'Stand Down' : 'Lock On') : setting ? 'Setting Up' : hz.length && hz.every((u) => u.deploy === 2) ? 'Pack Up' : 'Deploy';
     db.classList.toggle('active', hz.some((u) => u.deploy > 0)); setTextIfChanged(db.querySelector('.n .ln') as HTMLElement, dl2); setTextIfChanged(db.querySelector('.n .sn') as HTMLElement, dl2);
     const tdm = sel.filter((u) => tandemCapable(c, u)), tb2 = this.btns.get('tandem')!, tNeed = tdm.filter((u) => !(u.flags & UF.tandem)).length;
-    setStyleIfChanged(this.orderSep, 'display', combatSel.length && (hz.length || apcs.length || tdm.length || bolters.length || convoys.length) ? '' : 'none');
+    setStyleIfChanged(this.orderSep, 'display', combatSel.length && (hz.length || apcs.length || tdm.length || bolters.length) ? '' : 'none');
     setStyleIfChanged(tb2, 'display', tdm.length ? '' : 'none'); setTextIfChanged(tb2.querySelector('.c') as HTMLElement, `${c.cfg.fx.tandem.cost} ⚙`); setTextIfChanged(tb2.querySelector('.q') as HTMLElement, tNeed ? '' : '✔'); tb2.disabled = !tNeed || me.scrap < c.cfg.fx.tandem.cost;
     for (const [k, , bit] of BOLTS) { const b = this.btns.get(k)!, cost = c.cfg.fx.bolts[k]; setStyleIfChanged(b, 'display', bolters.length ? '' : 'none'); setTextIfChanged(b.querySelector('.c') as HTMLElement, `${cost} ⚙`); const need = bolters.filter((u) => !(u.flags & bit)).length; setTextIfChanged(b.querySelector('.q') as HTMLElement, need ? '' : '✔'); b.disabled = !need || me.scrap < cost; }
-    setStyleIfChanged(this.btns.get('unpack')!, 'display', convoys.length ? '' : 'none');
   }
 }

@@ -1,6 +1,6 @@
 import { POWERS, cloneBalance, listed, type Balance, type BuildingType, type NodeId, type PowerKind, type UnitDef, type UnitKind } from './config';
 import { effectiveFor, effectiveUnits } from './factions';
-import { applyBolt, loadTandem, fortRubble, onBuildingLost, orderRecover, orderUnpack, packBuilding, painted, type BoltKind, type Zone } from './habits';
+import { applyBolt, loadTandem, fortRubble, onBuildingLost, orderRecover, painted, type BoltKind, type Zone } from './habits';
 import { toggleDeploy } from './abilities';
 import { ensureConnected } from './connect';
 import type { Target } from './combat';
@@ -159,8 +159,6 @@ export class World {
   fortRubble(pid: number, bid: number, ids: number[]) { return fortRubble(this, pid, bid, ids); }
   bolt(pid: number, us: Unit[], k: BoltKind) { applyBolt(this, pid, us, k); }
   loadTandem(pid: number, us: Unit[]) { loadTandem(this, pid, us); }
-  pack(pid: number, bid: number) { return packBuilding(this, pid, bid); }
-  unpack(pid: number, uid: number, x: number, z: number, rot = false, dir: number | null = null, yaw?: number) { orderUnpack(this, pid, uid, x, z, rot, dir, yaw); }
   isPainted(t: Unit | Building, team: number) { return painted(this, t, team); }
   buildingIncome(b: Building) { return buildingIncome(this, b); }
 

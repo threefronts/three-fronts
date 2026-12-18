@@ -3,7 +3,7 @@ import type { Ctx } from '../ctx';
 import type { Feedback } from './feedback';
 import { myTeam, ownHq } from './rules';
 
-export const cancelMode = (c: Ctx) => { c.mode = null; c.carpet = null; c.build.ghost = null; c.build.anchor = null; c.build.dir = null; c.build.convoy = null; };
+export const cancelMode = (c: Ctx) => { c.mode = null; c.carpet = null; c.build.ghost = null; c.build.anchor = null; c.build.dir = null; };
 
 export function releaseMode(c: Ctx, fb: Feedback, shift: boolean): boolean {
   const h = c.hover;

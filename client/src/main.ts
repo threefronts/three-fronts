@@ -86,7 +86,6 @@ function createCtx(client: SimClient, cfg: Balance, stage: Stage, spectate: bool
     pings: [], box: null, carpet: null, recentAlerts: [], build: idleBuild(), rosterOpen: false,
     startBuild(t) {
       if (DEFENSES.includes(t)) t = factionOf(ctx)?.defense ?? t;
-      ctx.build.convoy = null;
       const why = buildBlock(ctx, t); if (why) { ctx.controls?.flash(why); return; }
       ctx.build = { ...idleBuild(), type: t }; ctx.mode = 'build';
     },

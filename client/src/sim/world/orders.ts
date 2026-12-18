@@ -16,7 +16,7 @@ export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove
       o.waypoints.push([fx, fz]);
       return;
     }
-    release(w, u, x, z); u.deployT = -1; u.unpackAt = null;
+    release(w, u, x, z); u.deployT = -1;
     o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null; o.waypoints = [];
     o.fx = fx; o.fz = fz;
     o.field = isAir(u.kind) ? null : w.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
@@ -40,7 +40,7 @@ export function orderHold(us: Unit[]) {
 
 export function orderGuard(w: World, us: Unit[], x: number, z: number, target: Unit | Building | null = null) {
   us.forEach((u, i) => {
-    release(w, u, x, z); u.deployT = -1; u.unpackAt = null;
+    release(w, u, x, z); u.deployT = -1;
     const r = 2.6 * Math.sqrt(i), a = i * 2.4;
     const o = u.order; o.type = 'guard'; o.x = x; o.z = z; o.target = target; o.building = null; o.waypoints = [];
     o.fx = clamp(x + Math.cos(a) * r, 3, w.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, w.size - 3);
@@ -52,7 +52,7 @@ export function orderScatter(w: World, us: Unit[]) {
   if (!us.length) return;
   const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length;
   us.forEach((u, i) => {
-    release(w, u, u.x, u.z); u.deployT = -1; u.unpackAt = null;
+    release(w, u, u.x, u.z); u.deployT = -1;
     const dx = u.x - cx, dz = u.z - cz, len = Math.hypot(dx, dz);
     const ang = len > 0.4 ? Math.atan2(dz, dx) : (i / us.length) * Math.PI * 2;
     const tx = clamp(u.x + Math.cos(ang) * 10, 3, w.size - 3), tz = clamp(u.z + Math.sin(ang) * 10, 3, w.size - 3);

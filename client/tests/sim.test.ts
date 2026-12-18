@@ -114,16 +114,6 @@ describe('maps & construction', () => {
     for (let i = 0; i < 30 * 2; i++) w.step(1 / 30);
     expect(p.defeated).toBe(true);
   });
-  it('a player whose last building is packed into a convoy stays alive until the convoy dies', () => {
-    const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0)!;
-    const convoy = w.spawnUnit('convoy', 0, hq.cx, hq.cz); convoy.packed = 'factory';
-    expect(w.sellBuilding(0, hq.id)).toBe(true);
-    for (let i = 0; i < 30 * 2; i++) w.step(1 / 30);
-    expect(p.defeated).toBe(false);
-    convoy.alive = false;
-    for (let i = 0; i < 30 * 2; i++) w.step(1 / 30);
-    expect(p.defeated).toBe(true);
-  });
   it('enforces building prerequisites: factory needs a Supply Center, techlab needs a factory', () => {
     const w = mk(), p = w.players[0], hq = w.buildings.find((x) => x.owner === 0)!; p.money = 1e5;
     expect(w.placeBuilding(0, 'factory', hq.cx - 22, hq.cz)).toBeNull();

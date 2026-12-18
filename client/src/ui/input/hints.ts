@@ -23,7 +23,7 @@ const MODE_HINTS: Record<string, string> = {
 };
 
 export function modeHint(c: Ctx, blocked: string, note: string) {
-  if (c.mode === 'build') return blocked || (c.build.ghost && !c.build.ghost.ok ? c.build.ghost.reason : c.build.convoy !== null ? 'Unpack: click & hold to rotate · release to set up · Esc cancel' : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel');
+  if (c.mode === 'build') return blocked || (c.build.ghost && !c.build.ghost.ok ? c.build.ghost.reason : 'Place building: click · hold & drag to rotate to any angle · Shift keeps placing · Esc cancel');
   return (c.mode && MODE_HINTS[c.mode]) || note;
 }
 

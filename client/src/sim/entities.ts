@@ -19,7 +19,6 @@ export class Unit {
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
   paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0; cloak = false; locked = false; lockT = 0; lockId = -1; tandem = false;
-  packed: BuildingType | null = null; unpackAt: { x: number; z: number; rot: boolean; dir: number | null; yaw?: number } | null = null;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
     this.px = x; this.pz = z; this.scan = (this.id * 0.6180339887) % 1;
@@ -31,7 +30,7 @@ export class Building {
   gx: number; gz: number; baseY: number;
   hp: Float32Array; alive: Uint8Array; maxBlockHp: number; aliveCount: number; total: number;
   garrison: Unit[] = []; queue: { kind: UnitKind; t: number; paid?: number }[] = []; research: { id: string; t: number } | null = null;
-  paintT = -99; paintTeam = -1; doneT = -1; selfBuild = false; repeat = false; charges = 0; scrap = 0; forted = false; packed = false; salvT = 0;
+  paintT = -99; paintTeam = -1; doneT = -1; selfBuild = false; repeat = false; charges = 0; scrap = 0; forted = false; salvT = 0;
   collapseT = -1; collapsed = false; dirty = true; lastHit = -99; lastBy = -1; construct = 1; buildTime = 0; crew = 0; cd = 0; aim = 0; dir: number | null = null; yaw = 0; rally: { x: number; z: number } | null = null;
   constructor(public type: BuildingType, public owner: number, public team: number, public cx: number, public cz: number,
     public w: number, public d: number, public floors: number, blockHp: number, public capacity: number, yaw = 0) {

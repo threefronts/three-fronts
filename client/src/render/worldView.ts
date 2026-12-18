@@ -635,11 +635,6 @@ export class WorldView {
           this.put(this.I[bk], i, u.x, u.y + BOMBER_LIFT, u.z, yaw, 0, 0, uc, BOMBER_SCALE); this.anim(this.I[bk], i, 0, 1, fac, 0);
           break;
         }
-        case 'convoy': {
-          const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt.truck++;
-          this.put(this.I.truck, i, u.x, u.y, u.z, yaw, pi, ro, uc, 1.3); this.anim(this.I.truck, i, st.d, st.mv, fac, 0);
-          break;
-        }
         case 'builder': case 'truck': case 'jeep': {
           const mk = u.kind === 'jeep' && fk !== 'aegis' ? `jeep_${fk}` : u.kind;
           const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt[mk]++, work = u.kind === 'builder' && st.mv < 0.2 && sites.some((b) => Math.abs(b.cx - u.x) < b.w * 2 + 6 && Math.abs(b.cz - u.z) < b.d * 2 + 6) ? 1 : 0;
@@ -681,7 +676,7 @@ export class WorldView {
       else if (w.kind === 'apc') W(this.I[fk === 'aegis' ? 'wApc' : `wApc_${fk}`], w.x, w.y, w.z, yaw, 0.03, 0.1);
       else if (w.kind === 'ironside') { W(this.I.wIronsideHull, w.x, w.y, w.z, yaw, 0.04, 0.05); W(this.I.wIronsideTurret, w.x - 0.3, w.y + 1.45, w.z, yaw + 0.9 + (w.id % 5) * 0.3, 0.12, 0.2); }
       else if (w.kind === 'hunter') W(this.I.wHunterHull, w.x, w.y, w.z, yaw, 0.03, 0.1);
-      else if (w.kind === 'truck' || w.kind === 'jeep' || w.kind === 'vbied' || w.kind === 'convoy') W(this.I.wTruck, w.x, w.y, w.z, yaw, -0.04, 0.12);
+      else if (w.kind === 'truck' || w.kind === 'jeep' || w.kind === 'vbied') W(this.I.wTruck, w.x, w.y, w.z, yaw, -0.04, 0.12);
       else if (!INF.has(w.kind)) { W(this.I.wTankHull, w.x, w.y, w.z, yaw, 0.04, 0.05); W(this.I.wTankTurret, w.x - 0.3, w.y + 1.35, w.z, yaw + 0.8 + (w.id % 5) * 0.3, 0.1, 0.2); }
     }
     PROP_TIME.value = now / 1000;

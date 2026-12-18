@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { installAI, AIPlayer } from '../ai/brain';
-import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_AUX_SLOT, U_FLAGS_SLOT, U_LOCK_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
+import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_FLAGS_SLOT, U_LOCK_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
 import { World } from '../sim/world';
 import { Building, Unit } from '../sim/entities';
 import { deployed, lockedOn, stealthed } from '../sim/abilities';
@@ -81,7 +81,6 @@ function snapshot(world: World): Snap {
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
       | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0) | (targeted.has(u.id) ? UF.lockedOn : 0) | (locked.has(u.id) ? UF.lockDone : 0) | (u.tandem && (viewer < 0 || u.team === viewer) ? UF.tandem : 0);
-    units[o + U_AUX_SLOT] = u.packed ? BTYPES.indexOf(u.packed as never) : -1;
     units[o + U_LOCK_SLOT] = lockedOn(world, u) ? Math.min(1, u.lockT / world.cfg.abilities.lock.time) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
@@ -96,7 +95,7 @@ function snapshot(world: World): Snap {
     binfo[o + 7] = b.aim; binfo[o + 8] = b.rally && b.team === viewer ? b.rally.x : -1; binfo[o + 9] = b.rally && b.team === viewer ? b.rally.z : -1;
     binfo[o + 10] = b.health;
     binfo[o + 11] = b.owner >= 0 && b.done ? world.buildingIncome(b) : 0;
-    binfo[o + 12] = (b.repeat && ownView(b) ? 1 : 0) | (b.charges > 0 && ownView(b) ? 2 : 0) | (viewer >= 0 && painted(world, b, viewer) ? 4 : 0) | (b.forted || b.packed ? 8 : 0) | (b.scrap > 0 ? 16 : 0);
+    binfo[o + 12] = (b.repeat && ownView(b) ? 1 : 0) | (b.charges > 0 && ownView(b) ? 2 : 0) | (viewer >= 0 && painted(world, b, viewer) ? 4 : 0) | (b.forted ? 8 : 0) | (b.scrap > 0 ? 16 : 0);
     if (b.queue.length && ownView(b)) queues.push({ id: b.id, q: b.queue.map((q) => ({ kind: q.kind, t: q.t })) });
     if (b.research && ownView(b)) research.push({ id: b.id, r: b.research.id, t: b.research.t });
     if (b.dirty) {
@@ -169,8 +168,6 @@ function handle(c: Cmd) {
     case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
     case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
     case 'tandem': w.loadTandem(c.pid, ids(w, c.ids)); break;
-    case 'pack': w.pack(c.pid, c.bid); break;
-    case 'unpack': w.unpack(c.pid, c.uid, c.x, c.z, !!c.rot, c.dir ?? null, c.yaw); break;
     case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;
     case 'marker': w.addMarker(c.pid, c.kind, c.x, c.z); break;
     case 'cfg': w.cfg = c.cfg; w.refreshDefs(); w.terrain.waterLevel = c.cfg.terrain.waterLevel; break;
