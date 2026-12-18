@@ -7,7 +7,7 @@ export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: 
 const TEAM_BAND = 0.22, TEAM_UP = 0.8, STRIPE_SIDE = 0.35, STRIPE_FLAT = 0.75, STRIPE_FROM = 0.4, STRIPE_TO = 0.9, STRIPE_H = 0.18, STRIPE_MIN = 0.3, STRIPE_MAX = 0.45;
 const FACTIONS = ['aegis', 'dominion', 'militia'];
 const SEEN_FROM_ABOVE = ['bomber_aegis', 'bomber', 'drone', 'cargo'];
-const ROUNDED_TURRET = /_turret$|_gun$|_missile$/, LOD_SUFFIX = /_lod$/;
+const ROUNDED_TURRET = /_turret$|_gun$|_missile$/, BARREL = /_turret$|_gun$/, LOD_SUFFIX = /_lod$/;
 export const VEHICLE_MODELS = [
   ...FACTIONS.flatMap((f) => [`tank_${f}_hull`, `tank_${f}_turret`, `heli_${f}`]),
   'scud_hull', 'scud_gun', 'scud_missile', 'apc', 'jeep_aegis', 'jeep_militia', 'truck', 'dozer', 'chinook', 'bomber_aegis', 'bomber', 'drone', 'cargo',
@@ -28,7 +28,8 @@ async function build(): Promise<Vehicles> {
     const parts: THREE.BufferGeometry[] = [];
     node.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(painted(o as THREE.Mesh)); });
     const g = shadeByHeight(mergeGeometries(parts)!), base = node.name.replace(LOD_SUFFIX, '');
-    geos.set(node.name, SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : ROUNDED_TURRET.test(base) ? g : teamStripe(g, node.userData.turretY));
+    const striped = SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : teamStripe(g, ROUNDED_TURRET.test(base) ? Infinity : node.userData.turretY);
+    geos.set(node.name, BARREL.test(base) ? teamMuzzle(striped) : striped);
     metas.set(node.name, node.userData as Record<string, number>);
   }
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
@@ -59,8 +60,14 @@ function shadeByHeight(g: THREE.BufferGeometry) {
 }
 
 const UNIT_SHADER_NEUTRAL_GREY = 0.2158;
-function markTeam(g: THREE.BufferGeometry, i: number) {
-  for (let k = 0; k < 3; k++) { g.attributes.aMask.setX(i + k, 1); g.attributes.color.setXYZ(i + k, UNIT_SHADER_NEUTRAL_GREY, UNIT_SHADER_NEUTRAL_GREY, UNIT_SHADER_NEUTRAL_GREY); }
+const faceLum = (g: THREE.BufferGeometry, i: number) => { const c = g.attributes.color; let s = 0; for (let k = 0; k < 3; k++) s += 0.299 * c.getX(i + k) + 0.587 * c.getY(i + k) + 0.114 * c.getZ(i + k); return s / 3; };
+// keeps each face's paint/AO brightness relative to the painted area's mean, so team colour shades like the model instead of a flat decal
+function markTeam(g: THREE.BufferGeometry, faces: number[]) {
+  const mean = faces.reduce((s, i) => s + faceLum(g, i), 0) / Math.max(1, faces.length);
+  for (const i of faces) {
+    const v = UNIT_SHADER_NEUTRAL_GREY * Math.min(1.2, Math.max(0.65, faceLum(g, i) / Math.max(1e-3, mean)));
+    for (let k = 0; k < 3; k++) { g.attributes.aMask.setX(i + k, 1); g.attributes.color.setXYZ(i + k, v, v, v); }
+  }
 }
 
 // the shader colours only the aPiv.xy height band of these faces, so stripe edges stay straight across coarse faces
@@ -91,12 +98,22 @@ export function teamStripe(g: THREE.BufferGeometry, hullDeckY = Infinity) {
   return g;
 }
 
+// barrels point along x; the muzzle is the far end of whichever side reaches further from the pivot
+function teamMuzzle(g: THREE.BufferGeometry, tip = 0.07) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!, p = g.attributes.position, d = max.x > -min.x ? 1 : -1, end = d > 0 ? max.x : min.x, from = end - d * tip * (max.x - min.x), faces: number[] = [];
+  for (let i = 0; i < p.count; i += 3) if (Math.min(d * p.getX(i), d * p.getX(i + 1), d * p.getX(i + 2)) >= d * from) faces.push(i);
+  markTeam(g, faces);
+  return g;
+}
+
 export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_UP) {
   g.computeBoundingBox();
-  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, cut = max.y - band * (max.y - min.y);
+  const { min, max } = g.boundingBox!, p = g.attributes.position, nrm = g.attributes.normal, cut = max.y - band * (max.y - min.y), faces: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
     const up = nrm.getY(i) > minUp && nrm.getY(i + 1) > minUp && nrm.getY(i + 2) > minUp, high = Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > cut;
-    if (up && high) markTeam(g, i);
+    if (up && high) faces.push(i);
   }
+  markTeam(g, faces);
   return g;
 }

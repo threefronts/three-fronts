@@ -248,8 +248,10 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
             vec3 camo = mix(mix(c0, c1, a), c2, b);
             float seam = 1.0 - 0.14 * (step(0.95, fract(vObj.x * 1.15)) + step(0.95, fract(vObj.z * 1.15)) + step(0.96, fract(vObj.y * 1.6))) * 0.5;
             base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade * seam;
-          } else if (vMask >= 0.99) base = vTeam.rgb * shade * 0.9;
-          if (part > 18.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = vTeam.rgb * 0.9;
+          }
+          vec3 teamPaint = mix(vTeam.rgb, vec3(dot(vTeam.rgb, vec3(0.299,0.587,0.114))), 0.18) * 0.78;
+          if (vMask >= 0.99) base = teamPaint * shade;
+          if (part > 18.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = teamPaint * 1.1;
           if (part > 5.5 && part < 6.5) {
             float sc = vObj.y > 0.45 ? -vAnim.x : vAnim.x; base *= 0.55 + 0.8*step(0.45, fract((vObj.x + sc)*4.5)); gRough = 0.9;
           }
@@ -284,7 +286,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
         #endif`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRough >= 0.0) roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (gMetal >= 0.0) metalnessFactor = gMetal;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float fres = pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 3.4); vec3 baseRim = mix(vec3(0.11, 0.12, 0.14), vec3(0.07, 0.1, 0.16), uNight) * step(0.5, vTeam.a); totalEmissiveRadiance += gEm + (baseRim + gRim) * fres + gHeat * smoothstep(0.35, 0.8, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))); }');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float fres = pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 2.6); vec3 baseRim = (mix(vec3(0.11, 0.12, 0.14), vec3(0.07, 0.1, 0.16), uNight) + vTeam.rgb * 0.3) * step(0.5, vTeam.a); totalEmissiveRadiance += gEm + (baseRim + gRim) * fres + gHeat * smoothstep(0.35, 0.8, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))); }');
   };
   return m;
 }

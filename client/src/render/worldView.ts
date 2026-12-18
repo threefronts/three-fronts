@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SimClient, ViewUnit } from '../client/client';
 import { BTYPES, P_STRIDE, UF } from '../host/protocol';
-import { buildingMaterial, ghostify, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
+import { buildingMaterial, ghostify, inkScenery, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { SPOT, SPOTS, updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
 import { cloneBalance, floorH, GRAV } from '../sim/config';
 import { daylight } from '../sim/daycycle';
+import { Rng } from '../sim/rng';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import { BridgeView } from './bridges';
 import * as BM from './buildingModels';
@@ -159,6 +160,23 @@ const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
 type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number; m?: number[][] };
 export const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), AIR = new Set(['heli', 'chinook']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
 
+// distant mesas/hills so the battlefield reads as part of a region instead of a slab; kept low and 30+ units out so they never hide the playable edge
+function horizon(size: number, biome: string, col: number) {
+  const desert = biome === 'desert', n = Math.round(size / 6), rnd = new Rng(77);
+  const geo = desert ? new THREE.CylinderGeometry(0.82, 1, 1, 7).translate(0, 0.5, 0) : new THREE.IcosahedronGeometry(1, 1).scale(1, 0.5, 1);
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.82), roughness: 1, flatShading: true });
+  mat.onBeforeCompile = inkScenery;
+  const mesh = new THREE.InstancedMesh(geo, mat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) {
+    const side = i % 4, t = rnd.range(-0.1, 1.1) * size, out = rnd.range(30, 140), w = rnd.range(14, 46);
+    const x = side === 0 ? t : side === 1 ? t : side === 2 ? -out : size + out, z = side === 0 ? -out : side === 1 ? size + out : t;
+    m.compose(new THREE.Vector3(x, -1.2, z), q.setFromAxisAngle(up, rnd.next() * 6.28), new THREE.Vector3(w, rnd.range(4, 9 + out * 0.04), w * rnd.range(0.6, 1)));
+    mesh.setMatrixAt(i, m);
+  }
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export class WorldView {
   noise = makeNoiseTexture(); tex: THREE.DataTexture; terrain: THREE.Group; water: THREE.Mesh; waterMat: THREE.ShaderMaterial;
   city: CityBake | null; pts: PointView; puffs: Puffs; private main: Sink; private ghost: Sink; private ghostKey = ''; private ghostOk = true; private heads: [number, number, number, number, string][] = []; private bldEm: number[] = []; private emDirty = true; private lampN = 0;
@@ -210,6 +228,7 @@ export class WorldView {
     const skirtCol = client.biome === 'desert' ? 0xa88a62 : client.biome === 'urban' ? 0x6a6e68 : 0x56653e;
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2).translate(SIZE / 2, -1, SIZE / 2), new THREE.MeshStandardMaterial({ color: skirtCol, roughness: 1 }));
     stage.scene.add(skirt);
+    stage.scene.add(horizon(SIZE, client.biome, skirtCol));
 
     const bg = new THREE.BoxGeometry(1, 1, 1), cap = 24000, att = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
     this.bTeam = att(4); this.bInfo = att(4); this.bBlk = att(4); this.bPc = att(3);

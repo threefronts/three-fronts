@@ -13,6 +13,7 @@ interface Tile { key: number; mesh: THREE.InstancedMesh; plants: Plant[] }
 const MODELS = ['pine', 'oak', 'birch', 'bush', 'rock', 'cactus', 'palm'] as const;
 const GEO: Record<(typeof MODELS)[number], () => THREE.BufferGeometry> = { pine: BM.treePine, oak: BM.treeOak, birch: BM.treeBirch, bush: BM.bush, rock: BM.rock, cactus: BM.cactus, palm: BM.palm };
 const SHADOW = new Set(['pine', 'oak', 'birch', 'palm', 'cactus']);
+const FOOT = [0.4, 0.4, 0.3, 1.0, 1.2, 0.9, 0.4], CELL = 6;
 
 export class Vegetation {
   private plants: Plant[] = []; private tiles: Tile[] = []; private mat = withFog(vegMaterial()); private depth = vegDepthMaterial((this.mat as any).userData.uTime); private checkAt = 0; private ver = -1; private bCount = 0;
@@ -45,7 +46,17 @@ export class Vegetation {
     const c = this.client, t = c.terrain, S = c.size, rng = new Rng(38), f = makeNoise(902).fbm, biome = c.biome;
     const area = (S * S) / (256 * 256), blocked = openSite(c);
     const hqs = c.buildings.filter((b) => b.type === 'hq');
-    const add = (m: number, x: number, z: number, s: number) => this.plants.push({ m, x, z, y: t.heightAt(x, z), s, yaw: rng.next() * 6.28, alive: true });
+    const grid = new Map<number, Plant[]>(), cell = (x: number, z: number) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+    const free = (m: number, x: number, z: number, s: number) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of grid.get(cell(x + i * CELL, z + j * CELL)) ?? [])
+        if (Math.hypot(o.x - x, o.z - z) < FOOT[m] * s + FOOT[o.m] * o.s) return false;
+      return true;
+    };
+    const add = (m: number, x: number, z: number, s: number) => {
+      if (!free(m, x, z, s)) return;
+      const p = { m, x, z, y: t.heightAt(x, z), s, yaw: rng.next() * 6.28, alive: true }, k = cell(x, z);
+      this.plants.push(p); grid.get(k)?.push(p) ?? grid.set(k, [p]);
+    };
     const tries = Math.round((biome === 'urban' ? 3800 : biome === 'desert' ? 5200 : 7500) * area);
     for (let n = 0; n < tries; n++) {
       const x = rng.range(6, S - 6), z = rng.range(6, S - 6), h = t.heightAt(x, z), k = t.pavedAt(x, z);
@@ -56,8 +67,9 @@ export class Vegetation {
         else if (r < 0.1) add(3, x, z, 0.7 + rng.next() * 0.6); else if (r < 0.13) add(4, x, z, 0.8 + rng.next() * 1.4);
       } else if (biome === 'desert') {
         const oasis = h < t.waterLevel + 2.6;
+        const clump = Math.min(1, Math.max(0, (d + 0.05) / 0.3)), rocks = 0.02 + 0.3 * clump;
         if (oasis && r < 0.5) add(6, x, z, 0.9 + rng.next() * 0.4);
-        else if (!oasis && r < 0.09) add(5, x, z, 0.7 + rng.next() * 0.7); else if (!oasis && r < 0.2) add(4, x, z, 0.7 + rng.next() * 1.8);
+        else if (!oasis && r < rocks) add(4, x, z, 0.7 + rng.next() * 1.8); else if (!oasis && r < rocks + 0.04 + 0.1 * clump) add(5, x, z, 0.7 + rng.next() * 0.7);
       } else if (r < 0.16 && d > -0.1) add(r < 0.07 ? 1 : 3, x, z, 0.8 + rng.next() * 0.5);
     }
   }

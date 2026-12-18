@@ -36,7 +36,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
       .replace('#include <common>', `#include <common>
         ${TERR_FETCH}
         uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; uniform int uBiome; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
-        float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0; vec3 gLampC = vec3(0.0);
+        float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0; vec3 gLampC = vec3(0.0), gInkT = vec3(0.3,0.32,0.4);
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
         // ~2.5px ink line where a blend mask crosses 0.5; thinner lines shimmer as the camera moves
@@ -65,6 +65,10 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           if (uBiome == 1) {
             float rip = sandRip(vXZ).x;
             vec3 sand = mix(vec3(0.55,0.41,0.22), vec3(0.63,0.49,0.28), smoothstep(0.4,0.6,n2.g)) * (0.95 + 0.06*rip + 0.03*n3.g) * (0.92 + 0.16*dh);
+            float dune = smoothstep(-0.6, 0.9, sin(dot(vXZ, vec2(0.8, 0.6))*0.05 + macroB*7.0 + nw.x*4.0));
+            sand *= mix(0.88, 1.06, dune) * mix(0.93, 1.05, macro);
+            float gravel = smoothstep(0.58, 0.72, macroB + nw.y*0.3);
+            sand = mix(sand, mix(vec3(0.44,0.37,0.27), vec3(0.52,0.44,0.32), n2.g), gravel*0.55);
             gDirt = 0.35;
             vec3 strata = mix(vec3(0.36,0.17,0.09), vec3(0.58,0.32,0.17), smoothstep(0.3,0.7, fract(vH*0.28 + n2.r*0.25)));
             float rockM = smoothstep(0.22,0.46, slope + (n2.r-0.5)*0.12);
@@ -72,9 +76,10 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             col = mix(col, vec3(0.1,0.2,0.06)*(0.8+0.5*n3.g), smoothstep(uWater+2.6, uWater+0.9, vH)*0.7);
             float padM = smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3 + (n2.b-0.5)*0.35);
             col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), padM*0.75);
-            gSand = (1.0 - rockM) * (1.0 - padM*0.8) * (1.0 - wet); gInk = max(seam(rockM), seam(padM));
+            gSand = (1.0 - rockM) * (1.0 - padM*0.8) * (1.0 - wet) * (1.0 - gravel*0.6); gInk = max(seam(rockM), seam(padM)) * 0.6; gInkT = vec3(0.6,0.45,0.3);
             col *= 1.0 + 0.11*gSand*(smoothstep(-0.15, 0.15, -dot(sandRip(vXZ).yz, normalize(uSun.xz + 1e-4)))*2.0 - 1.0)*(1.0 - smoothstep(0.1, 0.35, max(fwidth(vXZ.x), fwidth(vXZ.y))));
             col *= mix(vec3(1.0), vec3(0.92, 0.74, 0.55), uNight);
+            col = mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.82);
           } else if (uBiome == 2) {
             vec3 grass = mix(vec3(0.05,0.1,0.03), vec3(0.1,0.15,0.045), smoothstep(0.42,0.58,n1.r)) * (0.93 + 0.14*n3.g) * (0.75 + 0.5*gd);
             col = mix(grass, vec3(0.15,0.13,0.085), smoothstep(0.5,0.85,n1.g)*0.7);
@@ -127,7 +132,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           col = mix(col, vec3(0.006,0.005,0.005), sc*0.9);
           { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
             float hs = smoothstep(0.14, 0.34, slope), hline = step(0.62, fract((vXZ.x + vXZ.y) * 0.8 + n2.r * 0.7));
-            col = mix(col, col*vec3(0.3,0.32,0.4), gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
+            col = mix(col, col*gInkT, gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
             col *= (1.0 - 0.16 * hs * hline * dt * (1.0 - gPave)) * (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
           float avg = (terr(vXZ + vec2(2.0, 0.0)).r + terr(vXZ - vec2(2.0, 0.0)).r + terr(vXZ + vec2(0.0, 2.0)).r + terr(vXZ - vec2(0.0, 2.0)).r) * 0.25;
           diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
@@ -538,6 +543,8 @@ uniform float uTime; uniform vec3 uWind;
 vec3 vegSway(vec3 p, mat4 inst){ float ph = inst[3].x*0.21 + inst[3].z*0.17, h = max(0.0, p.y - 1.0), t = floor(uTime*6.0)/6.0;
   float strength = 0.7 + length(uWind)*0.85;
   p.x += (sin(t*1.4 + ph)*0.035 + uWind.x*0.012)*h*strength; p.z += (cos(t*1.1 + ph*1.3)*0.025 + uWind.z*0.012)*h*strength; return p; }`;
+// alpha is the ink weight the outline pass reads: scenery inks lighter than units and buildings so it stops competing with them
+export const inkScenery = (s: { fragmentShader: string }) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.6;'); };
 export function vegMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true });
   (m as any).userData.uTime = { value: 0 };
@@ -545,6 +552,7 @@ export function vegMaterial() {
     s.uniforms.uTime = (m as any).userData.uTime; s.uniforms.uWind = SHARED.uWind;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
+    inkScenery(s);
   };
   return m;
 }

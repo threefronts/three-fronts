@@ -89,8 +89,8 @@ export const FX_LAYER = 1;
 export const SOFT = { tDepth: { value: null as THREE.Texture | null }, uSoftRes: { value: new THREE.Vector2(1, 1) }, uDepthR: { value: 1499 } };
 const FSQ_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 class ScenePass {
-  depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false });
-  private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, 0.0, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
+  depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RGFormat, depthBuffer: false });
+  private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, tC: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD, tC; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, texture2D(tC, vUv).a, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
   ink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { tD: { value: this.depth.texture }, uDepthR: SOFT.uDepthR, uPx: { value: new THREE.Vector2() }, uInk: { value: 0.85 }, uK: { value: 1 } }, vertexShader: FSQ_VS,
     fragmentShader: `uniform sampler2D tD; uniform float uDepthR, uInk, uK; uniform vec2 uPx; varying vec2 vUv;
@@ -102,7 +102,8 @@ class ScenePass {
           // only the nearer side of a depth step gets ink: abs() also inked the pixels around sub-pixel parts (cables, antennas), stamping the 4-tap kernel as black crosses
           float sil = max(max(d1.x, d1.y), max(d1.z, d1.w)) / uK, sil2 = max(max(d2.x, d2.y), max(d2.z, d2.w)) / uK;
           float crease = min(min(d1.x, d1.y), min(d1.z, d1.w)) < -0.35 * uK ? 0.0 : abs(dot(d1, vec4(1.0))) / uK;
-          e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk * inversesqrt(uK); }
+          float w = texture2D(tD, vUv).y;
+          e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk * inversesqrt(uK) * (w < 0.99 ? w / uK : 1.0); }
         if (e < 0.004) discard;
         gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -114,7 +115,7 @@ class ScenePass {
     const cam = this.camera, ac = r.autoClear, bg = this.scene.background;
     if (this.ink.parent !== this.scene) this.scene.add(this.ink);
     r.setRenderTarget(read); r.autoClear = true; cam.layers.set(0); r.render(this.scene, cam); r.autoClear = false;
-    (this.copy.material as THREE.ShaderMaterial).uniforms.tD.value = read.depthTexture; r.setRenderTarget(this.depth); this.copy.render(r);
+    const cu = (this.copy.material as THREE.ShaderMaterial).uniforms; cu.tD.value = read.depthTexture; cu.tC.value = read.texture; r.setRenderTarget(this.depth); this.copy.render(r);
     r.setRenderTarget(read);
     const mu = this.scene.matrixWorldAutoUpdate; this.scene.matrixWorldAutoUpdate = false;
     SOFT.tDepth.value = this.depth.texture; this.scene.background = null; cam.layers.set(FX_LAYER); r.render(this.scene, cam);

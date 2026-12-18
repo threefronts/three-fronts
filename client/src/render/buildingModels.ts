@@ -252,8 +252,8 @@ export const rock = () => {
   return finish([{ g: g.translate(0, 0.45, 0), color: 0x95866c }]);
 };
 export const cactus = () => finish([
-  { g: cyl(0.32, 3.2, 0, 1.6, 0, 'y', 12, 0.3), color: 0x3f6b3a }, { g: new THREE.SphereGeometry(0.32, 12, 7).translate(0, 3.2, 0), color: 0x3f6b3a },
-  { g: cyl(0.2, 1.1, 0.7, 1.9, 0, 'y', 10), color: 0x3f6b3a }, { g: box(0.7, 0.4, 0.4, 0.45, 1.45, 0), color: 0x3f6b3a }, { g: cyl(0.2, 0.9, -0.65, 2.3, 0, 'y', 10), color: 0x3f6b3a }, { g: box(0.6, 0.35, 0.35, -0.4, 1.85, 0), color: 0x3f6b3a },
+  { g: cyl(0.32, 3.2, 0, 1.6, 0, 'y', 12, 0.3), color: 0x4a6a4c }, { g: new THREE.SphereGeometry(0.32, 12, 7).translate(0, 3.2, 0), color: 0x4a6a4c },
+  { g: cyl(0.2, 1.1, 0.7, 1.9, 0, 'y', 10), color: 0x4a6a4c }, { g: box(0.7, 0.4, 0.4, 0.45, 1.45, 0), color: 0x4a6a4c }, { g: cyl(0.2, 0.9, -0.65, 2.3, 0, 'y', 10), color: 0x4a6a4c }, { g: box(0.6, 0.35, 0.35, -0.4, 1.85, 0), color: 0x4a6a4c },
 ]);
 export const palm = () => {
   const parts: Part[] = [{ g: cyl(0.16, 5.5, 0, 2.75, 0, 'y', 8, 0.26), color: 0x6b5238 }, { g: new THREE.SphereGeometry(0.2, 8, 6).translate(0.1, 5.4, 0), color: 0x5a4028 }];
