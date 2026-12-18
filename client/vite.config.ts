@@ -18,7 +18,7 @@ const offlineServiceWorker = (): Plugin => {
       copyFileSync('../CHANGELOG.md', join(outDir, 'CHANGELOG.md'));
       const assets = filesUnder(outDir).map((f) => relative(outDir, f).split('\\').join('/')).filter((f) => !OFFLINE_SKIP.test(f)).sort();
       const version = createHash('sha256').update(assets.map((f) => f + readFileSync(join(outDir, f)).length).join()).digest('hex').slice(0, 12);
-      const sw = readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(['./', ...assets]));
+      const sw = readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(['./', ...assets].map((f) => { const b = readFileSync(join(outDir, f === './' ? 'index.html' : f)); return [f, b.length, createHash('sha256').update(b).digest('hex').slice(0, 16)]; })));
       writeFileSync(join(outDir, 'sw.js'), sw);
     },
   };

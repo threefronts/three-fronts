@@ -44,8 +44,11 @@ export function effRange(w: World, u: Unit, tgtY: number) {
 
 export function validTarget(w: World, u: Unit, t: Target, force = false) {
   if (isBuilding(t)) return !t.dead && (force || (t.team >= 0 ? t.team !== u.team : t.gTeam >= 0 && t.gTeam !== u.team));
-  return t.alive && !t.garrison && !t.ride && (force ? t !== u : t.team !== u.team) && !stealthed(w, t);
+  return t.alive && !t.garrison && !t.ride && (force ? t !== u : t.team !== u.team) && !stealthed(w, t) && canHurt(w, u, t);
 }
+
+// a car bomb's blast stays on the ground
+const canHurt = (w: World, u: Unit, t: Unit) => { const d = w.def(u.owner, u.kind); return w.cfg.dmgMult[d.weapon][t.armor] > 0 && !(d.suicide && t.armor === 'air'); };
 
 export const spotted = (w: World, team: number, t: Target) => w.visible(team, t.x, t.z) || painted(w, t, team);
 
@@ -81,7 +84,7 @@ export function findTarget(w: World, u: Unit): Target | null {
   const air = u.kind === 'heli', fy = fireY(w, u), hb = w.cfg.terrain.heightRangeBonus, eff = (tY: number) => (air ? r0 : r0 * (1 + hb * clamp((fy - tY) / 8, -1, 1)));
   cands.length = 0;
   w.hash.each<Unit>(u.x, u.z, maxR, (e) => {
-    if (!e.alive || e.team === u.team || e.garrison || mult[e.armor] <= 0 || stealthed(w, e)) return;
+    if (!e.alive || e.team === u.team || e.garrison || !canHurt(w, u, e) || stealthed(w, e)) return;
     const dist = Math.hypot(e.x - u.x, e.z - u.z);
     if (dist > maxR || dist < d.minRange) return;
     if (dist > eff(rangeY(w, e))) return;

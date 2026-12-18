@@ -20,12 +20,18 @@ const settled = (sw: ServiceWorker) => new Promise<void>((done) => {
   sw.addEventListener('statechange', check); check();
 });
 
-export async function installPendingUpdate(report: (text: string) => Promise<void> | void, force = false): Promise<boolean> {
+const mb = (b: number) => (b / 1048576).toFixed(1);
+export const progressText = (done: number, total: number, secs: number) => `Downloading update… ${mb(done)} / ${mb(total)} MB${secs > 0.5 && done ? ` · ${mb(done / secs)} MB/s` : ''}`;
+
+export async function installPendingUpdate(report: (text: string, frac?: number) => Promise<void> | void, force = false): Promise<boolean> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return false;
   const reg = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => null);
   if (!reg || !navigator.serviceWorker.controller || (!force && !autoUpdateOn())) return false;
+  const t0 = performance.now(), onMsg = (e: MessageEvent) => { const d = e.data; if (d?.t === 'sw-progress') void report(progressText(d.done, d.total, (performance.now() - t0) / 1000), d.total ? d.done / d.total : 1); };
+  navigator.serviceWorker.addEventListener('message', onMsg);
   await Promise.race([reg.update().catch(() => {}), wait(UPDATE_CHECK_MS)]);
   if (reg.installing) { await report('Downloading update…'); await settled(reg.installing); }
+  navigator.serviceWorker.removeEventListener('message', onMsg);
   const next = reg.waiting; if (!next) return false;
   await report('Installing update…');
   const switched = new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
@@ -39,14 +45,14 @@ const fetchReleases = async () => {
 };
 
 const releaseHtml = (list: Release[]) => list.map((r) => `<h5>${r.v}</h5><ul>${r.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`).join('');
-const applyUpdate = () => void installPendingUpdate(() => {}, true).then(() => location.reload());
+const applyUpdate = (title: Element) => void installPendingUpdate((s) => void (title.textContent = s), true).then(() => location.reload());
 
 function notify(title: string, list: Release[], reload: boolean) {
   document.querySelector('.update-note')?.remove();
   const el = document.createElement('aside'); el.className = 'update-note';
   el.innerHTML = `<h4>${title}</h4><div class="un-body">${releaseHtml(list)}</div>
     <div class="un-act">${reload ? '<button data-a="reload">Update now</button>' : ''}<button data-a="close">${reload ? 'Later' : 'Close'}</button></div>`;
-  el.onclick = (e) => { const a = (e.target as HTMLElement).dataset.a; if (a === 'reload') applyUpdate(); if (a) el.remove(); };
+  el.onclick = (e) => { const a = (e.target as HTMLElement).dataset.a; if (a === 'reload') applyUpdate(el.querySelector('h4')!); else if (a) el.remove(); };
   document.body.append(el);
 }
 

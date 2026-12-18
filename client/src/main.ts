@@ -46,7 +46,7 @@ const menuChoice = async (campaign = false): Promise<LobbyResult | null> => ((ca
 
 async function runMenus(): Promise<LobbyResult | null> {
   const music = preloadMusic('title'), boot = showBootLoading(), screen = document.getElementById('screen')!;
-  if (await installPendingUpdate((s) => boot.set(0.02, s))) { location.reload(); return null; }
+  if (await installPendingUpdate((s, f) => boot.set(f ?? 0.02, s))) { location.reload(); return null; }
   const attract = startAttract(document.getElementById('gl') as HTMLCanvasElement, (p, s) => void boot.set(p, s));
   await Promise.race([Promise.all([attract.ready.catch((e) => console.error('menu battle failed', e)), music]), new Promise((r) => setTimeout(r, ATTRACT_TIMEOUT_MS))]);
   await boot.fadeOut(); document.body.classList.add('attract');
@@ -139,7 +139,7 @@ async function boot() {
   void announceUpdates();
   const menu = await chooseMatch(); if (!menu) return;
   const load = showLoading(menu), models = Promise.all([loadInfantry(), loadVehicles(), loadBuildings()]);
-  if (await installPendingUpdate((s) => load.set(0.02, s))) { launch(menu); return; }
+  if (await installPendingUpdate((s, f) => load.set(f ?? 0.02, s))) { launch(menu); return; }
   await load.set(0.08, 'Generating terrain and cities…');
   const sim = await startSim(menu, load); if (!sim) return;
   const { client, cfg } = sim;
