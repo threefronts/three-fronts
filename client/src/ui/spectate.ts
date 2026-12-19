@@ -44,7 +44,7 @@ export class Spectate {
     const u = [...c.sel].map((id) => cl.unitById.get(id)).filter((x): x is ViewUnit => !!x), b = c.selB !== null ? cl.bById.get(c.selB) : undefined;
     const info = b ? `${nameOf(c, b.type, b.owner)} · ${b.owner >= 0 ? esc(cl.players[b.owner].name) : 'Neutral'} · integrity ${Math.round(b.frac * 100)}%`
       : u.length ? `${u.length} selected · ${[...new Set(u.map((x) => nameOf(c, x.kind, x.owner)))].join(', ')}` : 'Click a unit or building to inspect';
-    this.el.innerHTML = `<div class="sh"><h4>Spectating · ${cl.mapName}</h4><span>${mm}:${ss}</span></div>
+    this.el.innerHTML = `<div class="sh"><h4>${cl.playing ? 'Replay' : 'Spectating'} · ${cl.mapName}</h4><span>${mm}:${ss}</span></div>
       <div class="sc">${speeds.map(([s, l, on]) => `<button data-s="${s}" class="${on ? 'on' : ''}">${l}</button>`).join('')}<button data-s="dir" class="${this.directed ? 'on' : ''}">Director</button><button data-s="menu">Menu</button></div>
       ${rows}<div class="spi">${info}</div>`;
   }

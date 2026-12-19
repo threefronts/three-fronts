@@ -2,14 +2,16 @@
 import { installAI, AIPlayer } from '../ai/brain';
 import { BTYPES, KINDS, P_STRIDE, PT_STRIDE, U_FLAGS_SLOT, U_LOCK_SLOT, U_STRIDE, UF, W_STRIDE, BI_STRIDE, WEAPONS, type Cmd, type InitReply, type Snap } from './protocol';
 import { World } from '../sim/world';
-import { Building, Unit } from '../sim/entities';
+import { Building, Unit, nextUid } from '../sim/entities';
 import { deployed, lockedOn, stealthed } from '../sim/abilities';
 import { BOLT, dugIn, hiddenCache, painted, recoverable } from '../sim/habits';
 import { loadWorld, pack, primeSave, saveWorld, unpack } from './save';
 import { getMission, missionInfo, sidesOf, startMission } from '../campaign/missions';
 import { Recorder } from './report';
+import { applyCmd, isSimCmd } from './commands';
+import { feed, type ReplayLog } from './replay';
 
-let w: World | null = null, viewer = -1, fogSent = -1, rec = new Recorder();
+let w: World | null = null, viewer = -1, fogSent = -1, rec = new Recorder(), log: ReplayLog | null = null, playback: ReplayLog | null = null, ri = 0;
 const sent = new Set<number>(), ptSeen = new Map<number, number[]>();
 const staticB = (b: Building) => ({ id: b.id, type: b.type, owner: b.owner, team: b.team, gx: b.gx, gz: b.gz, cx: b.cx, cz: b.cz, w: b.w, d: b.d, floors: b.floors, baseY: b.baseY, capacity: b.capacity, yaw: b.yaw });
 let speed = 1, paused = false, lastPost = 0, lastTerrain = 0, stepMsAvg = 0, steps = 0, stepsT = 0, sps = 0;
@@ -33,26 +35,29 @@ function init(c: Extract<Cmd, { c: 'init' }>) {
   const m = c.mission ? getMission(c.mission) : undefined;
   if (c.mission && !m) { postMessage({ m: 'error', text: `Unknown mission ${c.mission}` }); return; }
   const specs = m ? sidesOf(m).map((s, i) => ({ name: s.name, human: i === 0, team: s.team, faction: s.faction, sub: s.sub, slot: s.slot, bare: true })) : c.specs;
+  if (!playback) log = { v: 1, start: { init: c, uid: nextUid() }, cmds: [] };
   const nw = new World(specs, 1, c.cfg, m?.map ?? c.map);
   if (m) startMission(nw, m.id, c.camp ?? {}); else installAI(nw, c.ai);
   begin(nw, true);
 }
 
 function load(data: Uint8Array) {
-  unpack(data).then(loadWorld).then((r) => { for (const b of r.w.buildings) b.dirty = true; begin(r.w, false); })
+  unpack(data).then((d) => { log = { v: 1, start: { save: structuredClone(d) }, cmds: [] }; return loadWorld(d); }).then((r) => { for (const b of r.w.buildings) b.dirty = true; begin(r.w, false); })
     .catch((e) => postMessage({ m: 'error', text: `Could not load save: ${e?.message ?? e}` }));
 }
 
 function save() {
   if (!w) return;
+  if (playback) { postMessage({ m: 'error', text: 'Replays cannot be saved' }); return; }
+  log?.cmds.push({ t: w.tickN, c: { c: 'save' } });
   const d = saveWorld(w);
   pack(d).then((data) => postMessage({ m: 'saved', data, time: d.time }, [data.buffer]), (e) => postMessage({ m: 'error', text: `Save failed: ${e?.message ?? e}` }));
 }
 
 function begin(nw: World, fresh: boolean) {
   w = nw; rec = new Recorder();
-  viewer = w.players.find((p) => p.human)?.team ?? -1; fogSent = -1; sent.clear(); ptSeen.clear();
-  if (viewer >= 0 && fresh) w.stepVision(1);
+  const human = w.players.find((p) => p.human)?.team ?? -1; viewer = playback ? -1 : human; fogSent = -1; sent.clear(); ptSeen.clear();
+  if (human >= 0 && fresh) w.stepVision(1);
   primeSave(w);
   const r: InitReply = {
     m: 'init', match: w.id, setup: w.players.map((p) => ({ faction: p.faction, sub: p.sub, slot: p.slot, eff: p.eff })), size: w.size, biome: w.map.biome, mapName: w.map.name, terrain: packTerrain(w).data,
@@ -80,7 +85,7 @@ function snapshot(world: World): Snap {
     units[o + 15] = u.deployT < 0 ? 0 : deployed(world, u) ? 2 : 1;
     units[o + U_FLAGS_SLOT] = (u.horde ? UF.horde : 0) | (u.buffT > 0 ? UF.frenzy : 0) | (stealthed(world, u) ? UF.stealth : 0) | (u.kind === 'medic' && world.time - u.firedT < 0.7 ? UF.heal : 0)
       | (u.paintT > world.time && (viewer < 0 || painted(world, u, viewer)) ? UF.painted : 0) | (dugIn(world, u) ? UF.dug : 0) | (world.inCraterCover(u) ? UF.cover : 0)
-      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0) | (targeted.has(u.id) ? UF.lockedOn : 0) | (locked.has(u.id) ? UF.lockDone : 0) | (u.tandem && (viewer < 0 || u.team === viewer) ? UF.tandem : 0);
+      | (u.bolts & BOLT.armor ? UF.armor : 0) | (u.bolts & BOLT.rockets ? UF.rockets : 0) | (u.bolts & BOLT.turbo ? UF.turbo : 0) | (u.riders.length ? UF.manned : 0) | (u.locked ? UF.locked : 0) | (u.cd > 0 ? UF.reload : 0) | (u.pinT > world.time ? UF.pinned : 0) | (targeted.has(u.id) ? UF.lockedOn : 0) | (locked.has(u.id) ? UF.lockDone : 0) | (u.tandem && (viewer < 0 || u.team === viewer) ? UF.tandem : 0);
     units[o + U_LOCK_SLOT] = lockedOn(world, u) ? Math.min(1, u.lockT / world.cfg.abilities.lock.time) : -1;
   });
   const ws = viewer < 0 ? world.wrecks : world.wrecks.filter((u) => !hidden(world, u.x, u.z)), wrecks = new Float32Array(ws.length * W_STRIDE);
@@ -130,58 +135,30 @@ function fogGrid(world: World) {
   return out;
 }
 
-function ids(world: World, list: number[]) { const set = new Set(list); return world.units.filter((u) => set.has(u.id) && u.alive && !u.locked); }
+function play(data: Uint8Array) {
+  unpack<ReplayLog>(data).then((r) => {
+    playback = r; ri = 0; log = null;
+    if ('init' in r.start) { nextUid(r.start.uid); init(r.start.init); } else begin(loadWorld(r.start.save).w, false);
+  }).catch((e) => postMessage({ m: 'error', text: `Could not play replay: ${e?.message ?? e}` }));
+}
 
-const unattached = (world: World, list: number[]) => ids(world, list).filter((u) => !u.garrison && !u.ride);
+function sendReplay() {
+  if (!log) { postMessage({ m: 'replay', data: new Uint8Array(0) }); return; }
+  pack(log).then((data) => postMessage({ m: 'replay', data }, [data.buffer]));
+}
 
 function handle(c: Cmd) {
-  if (c.c === 'init') return init(c);
-  if (c.c === 'load') return load(c.data);
+  if (c.c === 'init') { playback = null; return init(c); }
+  if (c.c === 'load') { playback = null; return load(c.data); }
+  if (c.c === 'play') return play(c.data);
+  if (c.c === 'replay') return sendReplay();
   if (c.c === 'save') return save();
   if (c.c === 'report') { if (w) postMessage(rec.report(w)); return; }
   if (!w) return;
-  switch (c.c) {
-    case 'build': w.placeBuilding(c.pid, c.type, c.x, c.z, c.ids ?? [], !!c.rot, !!c.q, c.dir, c.yaw); break;
-    case 'sell': w.sellBuilding(c.pid, c.bid); break;
-    case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
-    case 'move': w.orderMove(unattached(w, c.ids), c.x, c.z, c.attack, !!c.q); break;
-    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(unattached(w, c.ids), t); break; }
-    case 'hold': w.orderHold(ids(w, c.ids)); break;
-    case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(unattached(w, c.ids), c.x, c.z, t ?? null); break; }
-    case 'scatter': w.orderScatter(unattached(w, c.ids)); break;
-    case 'forceFire': { const t = c.uid !== undefined ? w.units.find((u) => u.id === c.uid && u.alive) ?? null : c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(unattached(w, c.ids), c.x, c.z, t); break; }
-    case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
-    case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
-    case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;
-    case 'harvest': w.orderHarvest(ids(w, c.ids), w.points.find((p) => p.id === c.pt) ?? null); break;
-    case 'stop': w.stop(ids(w, c.ids)); break;
-    case 'rally': w.setRally(c.pid, c.bid, c.x, c.z); break;
-    case 'unload': w.unload(c.pid, c.bid); break;
-    case 'dequeue': w.dequeue(c.pid, c.bid, c.index); break;
-    case 'queue': w.queueUnit(c.pid, c.kind, c.bid); break;
-    case 'power': w.usePower(c.pid, c.kind, c.x, c.z, c.x2, c.z2); break;
-    case 'pick': w.pick(c.pid, c.id); break;
-    case 'research': w.research(c.pid, c.id, c.bid); break;
-    case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
-    case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;
-    case 'recover': w.recover(unattached(w, c.ids), c.wid); break;
-    case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
-    case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
-    case 'tandem': w.loadTandem(c.pid, ids(w, c.ids)); break;
-    case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;
-    case 'marker': w.addMarker(c.pid, c.kind, c.x, c.z); break;
-    case 'cfg': w.cfg = c.cfg; w.refreshDefs(); w.terrain.waterLevel = c.cfg.terrain.waterLevel; break;
-    case 'speed': speed = c.v; break;
-    case 'pause': paused = c.v; break;
-    case 'reveal': w.reveals.push({ team: w.players[0].team, x: c.x, z: c.z, r: c.r, until: w.time + c.secs }); w.stepVision(1); break;
-    case 'debug': {
-      if (c.op === 'money') w.players[c.pid!].money += c.v ?? 1000;
-      else if (c.op === 'spawn') for (let i = 0; i < (c.n ?? 1); i++) w.spawnUnit(c.kind!, c.pid!, c.x! + (i % 5) * 3, c.z! + Math.floor(i / 5) * 3);
-      else if (c.op === 'place') w.addBuilding(c.type!, c.pid!, w.players[c.pid!].team, c.x!, c.z!);
-      else if (c.op === 'kill') { for (const u of w.units) if (u.owner === c.pid) w.killUnit(u, -1); }
-      else if (c.op === 'ai') { const a = w.ais.find((x) => (x as AIPlayer).pid === c.pid) as AIPlayer | undefined; if (a && c.diff) a.diff = c.diff; }
-    }
-  }
+  if (c.c === 'speed') { speed = c.v; return; }
+  if (c.c === 'pause') { paused = c.v; return; }
+  if (!isSimCmd(c) || playback) return;
+  log?.cmds.push({ t: w.tickN, c }); applyCmd(w, c);
 }
 
 self.onmessage = (e: MessageEvent<Cmd>) => handle(e.data);
@@ -193,6 +170,7 @@ function loop() {
     acc += Math.min(250, now - last) * speed;
     let n = 0;
     while (acc >= DT * 1000 && performance.now() - now < 24) {
+      if (playback) ri = feed(w, playback.cmds, ri);
       const t0 = performance.now(); w.step(DT); const ms = performance.now() - t0;
       stepMsAvg += (ms - stepMsAvg) * 0.05; acc -= DT * 1000; n++; steps++;
     }

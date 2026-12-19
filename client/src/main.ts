@@ -69,8 +69,8 @@ async function startSim(menu: LobbyResult, load: Loading): Promise<{ client: Sim
   const cfg = loadBalance(), { specs, ai } = layout(menu);
   cfg.cycle = dayNightCycle(cfg.cycle, menu.daynight); cfg.economy.startMoney = menu.money;
   const client = new SimClient(), firstSnap = new Promise<void>((r) => (client.onSnap = r));
-  const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null;
-  if (saved) client.load(saved); else client.send({ c: 'init', specs, cfg, ai, map: menu.map, ...(menu.mission ? { mission: menu.mission, camp: loadProgress().flags } : {}) });
+  const saved = menu.load ? await slotBytes(menu.load).catch(() => null) : null, film = menu.replay ? await slotBytes(menu.replay).catch(() => null) : null;
+  if (film) client.play(film); else if (saved) client.load(saved); else client.send({ c: 'init', specs, cfg, ai, map: menu.map, ...(menu.mission ? { mission: menu.mission, camp: loadProgress().flags } : {}) });
   client.send({ c: 'speed', v: menu.speed });
   try { await client.ready; } catch (e) { alert((e as Error).message); backToMenu(); return null; }
   await load.set(0.45, 'Deploying forces…'); await firstSnap; client.onSnap = null;

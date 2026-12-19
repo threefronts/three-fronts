@@ -6,9 +6,9 @@ import type { UnitDef } from './config';
 export interface Order {
   type: 'idle' | 'move' | 'attackMove' | 'attack' | 'garrison' | 'build' | 'harvest' | 'board' | 'unload' | 'recover' | 'hold' | 'guard' | 'forceFire';
   x: number; z: number; fx: number; fz: number;
-  target: Unit | Building | null; building: Building | null; queue: Building[]; waypoints: [number, number][]; field: Field | null; fieldVer: number;
+  target: Unit | Building | null; building: Building | null; queue: Building[]; waypoints: [number, number][]; field: Field | null; fieldVer: number; cap: number;
 }
-export const newOrder = (): Order => ({ type: 'idle', x: 0, z: 0, fx: 0, fz: 0, target: null, building: null, queue: [], waypoints: [], field: null, fieldVer: 0 });
+export const newOrder = (): Order => ({ type: 'idle', x: 0, z: 0, fx: 0, fz: 0, target: null, building: null, queue: [], waypoints: [], field: null, fieldVer: 0, cap: Infinity });
 
 let uid = 1;
 export const nextUid = (set?: number) => (set === undefined ? uid : (uid = set));
@@ -19,6 +19,7 @@ export class Unit {
   order = newOrder(); target: Unit | Building | null = null; garrison: Building | null = null; cargo = 0; phase = 0; depot: CapturePoint | null = null; xp = 0; rank = 0;
   deployT = -1; horde = false; buffT = 0; firedT = -99; inv = false; ride: Unit | null = null; riders: Unit[] = [];
   paintT = -99; paintTeam = -1; stillT = 0; bolts = 0; recover = 0; scrap = 0; cloak = false; locked = false; lockT = 0; lockId = -1; tandem = false;
+  v = 0; shots = 0; heat = 0; callT = -99; pinT = -99;
   constructor(public kind: UnitKind, public owner: number, public team: number, public x: number, public z: number, hp: number, armor: Armor, heading = 0) {
     this.hp = this.maxHp = hp; this.armor = armor; this.heading = this.turret = this.ph = this.pt = heading;
     this.px = x; this.pz = z; this.scan = (this.id * 0.6180339887) % 1;

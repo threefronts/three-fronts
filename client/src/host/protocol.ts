@@ -11,13 +11,15 @@ export const WEAPONS = ['rifle', 'cannon', 'rocket', 'shell', 'bomb', 'flak'] as
 export const BTYPES = ['hq', 'barracks', 'factory', 'helipad', 'house', 'hall', 'apartment', 'tower', 'shop', 'warehouse', 'supplycenter', 'techlab', 'turret', 'bunker', 'rocketpit', 'tunnel', 'radar', 'dropzone', 'flak', 'emplacement', 'market', 'uplink', 'recoverybay', 'farm', 'speaker', 'cache'] as const;
 export const U_STRIDE = 19, W_STRIDE = 10, P_STRIDE = 8, BI_STRIDE = 13, PT_STRIDE = 7;
 export const U_FLAGS_SLOT = 16, U_LOCK_SLOT = 18;
-export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024, locked: 2048, reload: 4096, lockedOn: 8192, lockDone: 16384, tandem: 32768 } as const;
+export const UF = { horde: 1, frenzy: 2, stealth: 4, heal: 8, painted: 16, dug: 32, armor: 64, rockets: 128, turbo: 256, cover: 512, manned: 1024, locked: 2048, reload: 4096, lockedOn: 8192, lockDone: 16384, tandem: 32768, pinned: 65536 } as const;
 
 export type Cmd =
   | { c: 'init'; specs: PlayerSpec[]; cfg: Balance; ai: { pid: number; diff: Difficulty }[]; map: string; mission?: string; camp?: Camp }
   | { c: 'save' }
   | { c: 'report' }
   | { c: 'load'; data: Uint8Array }
+  | { c: 'replay' }
+  | { c: 'play'; data: Uint8Array }
   | { c: 'build'; pid: number; type: BuildingType; x: number; z: number; ids?: number[]; rot?: boolean; dir?: number; yaw?: number; q?: boolean }
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
@@ -68,4 +70,5 @@ export interface Snap {
   koth?: { team: number; left: number };
 }
 export interface SavedReply { m: 'saved'; data: Uint8Array; time: number }
-export type Reply = InitReply | Snap | SavedReply | Report | { m: 'error'; text: string };
+export interface ReplayReply { m: 'replay'; data: Uint8Array }
+export type Reply = InitReply | Snap | SavedReply | ReplayReply | Report | { m: 'error'; text: string };

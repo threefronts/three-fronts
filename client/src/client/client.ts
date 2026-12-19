@@ -34,16 +34,19 @@ export class SimClient {
   time = 0; winner = -2; stepMs = 0; stepsPerSec = 0; speed = 1; paused = false; snapRate = 0;
   counts = { hash: 0, proj: 0, pending: 0 };
   private frames: Frame[] = []; private lastSnapAt = 0; private rateN = 0; private rateT = 0;
-  ready: Promise<void>; private resolve!: () => void; private reject!: (e: Error) => void; private saves: [(d: Uint8Array) => void, (e: Error) => void][] = []; private reports: ((r: Report) => void)[] = [];
+  ready: Promise<void>; private resolve!: () => void; private reject!: (e: Error) => void; private saves: [(d: Uint8Array) => void, (e: Error) => void][] = []; private reports: ((r: Report) => void)[] = []; private replays: ((d: Uint8Array) => void)[] = [];
   onSnap: (() => void) | null = null;
 
   constructor() {
     this.ready = new Promise((r, j) => { this.resolve = r; this.reject = j; });
-    this.worker.onmessage = (e: MessageEvent<Reply>) => { const d = e.data; if (d.m === 'init') this.onInit(d); else if (d.m === 'snap') this.onSnapshot(d); else if (d.m === 'saved') this.saves.shift()?.[0](d.data); else if (d.m === 'report') this.reports.shift()?.(d); else { console.warn(d.text); const err = new Error(d.text); this.reject(err); this.saves.shift()?.[1](err); } };
+    this.worker.onmessage = (e: MessageEvent<Reply>) => { const d = e.data; if (d.m === 'init') this.onInit(d); else if (d.m === 'snap') this.onSnapshot(d); else if (d.m === 'saved') this.saves.shift()?.[0](d.data); else if (d.m === 'report') this.reports.shift()?.(d); else if (d.m === 'replay') this.replays.shift()?.(d.data); else { console.warn(d.text); const err = new Error(d.text); this.reject(err); this.saves.shift()?.[1](err); } };
   }
   send(c: Cmd) { this.worker.postMessage(c); }
   save(): Promise<Uint8Array> { this.send({ c: 'save' }); return new Promise((r, j) => this.saves.push([r, j])); }
   report(): Promise<Report> { this.send({ c: 'report' }); return new Promise((r) => this.reports.push(r)); }
+  replay(): Promise<Uint8Array> { this.send({ c: 'replay' }); return new Promise((r) => this.replays.push(r)); }
+  playing = false;
+  play(data: Uint8Array) { this.playing = true; this.worker.postMessage({ c: 'play', data } satisfies Cmd, [data.buffer]); }
   load(data: Uint8Array) { this.worker.postMessage({ c: 'load', data } satisfies Cmd, [data.buffer]); }
 
   terrainDirty = [0, 0, 1e9, 1e9];

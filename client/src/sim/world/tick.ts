@@ -1,7 +1,8 @@
 import { stepAbilities } from '../abilities';
 import { stepCollapse } from '../buildings';
-import { stepGun, stepProjectiles } from '../combat';
-import { bump, type Building } from '../entities';
+import { explode, stepGun, stepProjectiles } from '../combat';
+import { bump, type Building, type Unit } from '../entities';
+import { clamp } from '../rng';
 import { localUnit } from '../factions';
 import { onBuilt, stepHabits } from '../habits';
 import { placeY, stepUnit } from '../movement';
@@ -35,7 +36,7 @@ export function tick(w: World, dt: number) {
   stepPoints(w, dt); stepEconomy(w, dt); measureGatherRate(w, dt);
   expireMarkers(w);
   reapDeadUnits(w);
-  for (const u of w.wrecks) u.wreckT += dt;
+  for (const u of w.wrecks) { u.wreckT += dt; if (u.armor === 'air' && u.kind !== 'bomber') fall(w, u, dt); }
   rebuildNavIfDirty(w);
   w.nav.budget = Infinity;
   tickVictory(w, dt);
@@ -44,6 +45,17 @@ export function tick(w: World, dt: number) {
 function indexUnits(w: World) {
   w.hash.clear();
   for (const u of w.units) if (u.alive && !u.garrison && !u.ride) w.hash.add(u);
+}
+
+// a downed helicopter spirals in and bursts on impact
+function fall(w: World, u: Unit, dt: number) {
+  const g = w.terrain.heightAt(u.x, u.z); if (u.y <= g) return;
+  const C = w.cfg.combat; u.heading += 3.5 * dt;
+  u.x = clamp(u.x + Math.cos(u.heading) * 4 * dt, 3, w.size - 3); u.z = clamp(u.z + Math.sin(u.heading) * 4 * dt, 3, w.size - 3);
+  u.y -= (2 + u.wreckT * 9) * dt;
+  if (u.y > g) return;
+  u.y = g; explode(w, u.x, g, u.z, C.crashSplash, C.crash, 'bomb', u.owner, u.team);
+  w.emit({ t: 'death', x: u.x, y: g, z: u.z, k: u.kind, owner: u.owner });
 }
 
 function firePending(w: World) {

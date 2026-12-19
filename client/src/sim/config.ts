@@ -87,6 +87,7 @@ export interface UnitDef {
   range: number; minRange: number; dmg: number; cooldown: number; weapon: Weapon;
   splash: number; projSpeed: number; accuracy: number; vision: number; armor: Armor;
   producedBy: BuildingType[]; slopeMax: number; eye: number; size: number; suicide?: boolean;
+  clip?: number; reload?: number; spin?: number;
 }
 export interface Gun { weapon: Weapon; dmg: number; range: number; minRange?: number; cooldown: number; splash: number; projSpeed: number; accuracy: number }
 export interface BuildingDef { w: number; d: number; floors: number; blockHp: number; capacity: number; cost: number; buildTime: number; vision?: number; income?: number; gun?: Gun }
@@ -105,8 +106,9 @@ export const DEFAULT_BALANCE = {
   build: { startSquads: 2, startBuilders: 1, gap: 2, workRange: 5, crewBonus: 0.6, repairRate: 30, repairCost: 0.1 },
   vet: { ranks: [1.5, 3, 6], dmg: 0.12, hp: 0.1, rof: 0.06, heal: 0.25 },
   terrain: { waterLevel: 2.4, heightRangeBonus: 0.3, craterScale: 0.4 },
+  move: { formation: 20, accel: { inf: 30, veh: 5, air: 6 }, brake: { inf: 40, veh: 6, air: 7 } },
   garrison: { rangeBonus: 1.35, blockCasualty: 6, collapseDamage: 0.8 },
-  combat: { moveAccuracy: 0.45, moveScatter: 5, atVsInf: 0.4, crush: 2, stabilized: 'aegis', friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
+  combat: { assist: 30, prone: 1.5, proneDmg: 0.8, proneSpeed: 0.75, crash: 80, crashSplash: 5, moveAccuracy: 0.45, moveScatter: 5, atVsInf: 0.4, crush: 2, stabilized: 'aegis', friendlyFire: false, collapseFraction: 0.25, buildingDamageScale: 1, powerVsHq: 0.1 },
   dmgMult: {
     rifle: { inf: 1, veh: 0.4, air: 0.6, bld: 0.04 },
     cannon: { inf: 1, veh: 1, air: 0, bld: 1 },
@@ -122,10 +124,10 @@ export const DEFAULT_BALANCE = {
     howitzer: { cost: 400, buildTime: 16, hp: 160, speed: 3.2, turn: 1.6, range: 80, minRange: 28, dmg: 110, cooldown: 6, weapon: 'shell', splash: 7, projSpeed: 32, accuracy: 0.9, vision: 60, armor: 'veh', producedBy: ['factory'], slopeMax: 0.5, eye: 2, size: 2.4 },
     builder: { cost: 150, buildTime: 9, hp: 120, speed: 4.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 35, armor: 'veh', producedBy: ['hq'], slopeMax: 0.6, eye: 1.5, size: 1.8 },
     truck: { cost: 200, buildTime: 10, hp: 140, speed: 5.6, turn: 3, range: 0, minRange: 0, dmg: 0, cooldown: 1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0, vision: 30, armor: 'veh', producedBy: ['supplycenter'], slopeMax: 0.6, eye: 1.5, size: 2 },
-    jeep: { cost: 260, buildTime: 9, hp: 170, speed: 8.5, turn: 5, range: 30, minRange: 0, dmg: 14, cooldown: 0.45, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.75, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.7, eye: 1.5, size: 1.9 },
-    aa: { cost: 420, buildTime: 13, hp: 300, speed: 3.8, turn: 2, range: 46, minRange: 0, dmg: 45, cooldown: 1.6, weapon: 'flak', splash: 2, projSpeed: 90, accuracy: 0.9, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
+    jeep: { cost: 260, buildTime: 9, hp: 170, speed: 8.5, turn: 5, range: 30, minRange: 0, dmg: 14, cooldown: 0.2, clip: 6, reload: 1.7, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.75, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.7, eye: 1.5, size: 1.9 },
+    aa: { cost: 420, buildTime: 13, hp: 300, speed: 3.8, turn: 2, range: 46, minRange: 0, dmg: 45, cooldown: 1.6, spin: 3, weapon: 'flak', splash: 2, projSpeed: 90, accuracy: 0.9, vision: 50, armor: 'veh', producedBy: ['factory'], slopeMax: 0.6, eye: 2, size: 2.2 },
     sniper: { cost: 240, buildTime: 10, hp: 70, speed: 4.6, turn: 7, range: 58, minRange: 0, dmg: 45, cooldown: 2.4, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.9, vision: 62, armor: 'inf', producedBy: ['barracks'], slopeMax: 0.9, eye: 1.5, size: 1.2 },
-    heli: { cost: 700, buildTime: 20, hp: 200, speed: 13, turn: 2.5, range: 30, minRange: 0, dmg: 24, cooldown: 1.25, weapon: 'rocket', splash: 2.5, projSpeed: 45, accuracy: 0.9, vision: 55, armor: 'air', producedBy: ['helipad'], slopeMax: 9, eye: 0, size: 2.4 },
+    heli: { cost: 700, buildTime: 20, hp: 200, speed: 13, turn: 2.5, range: 30, minRange: 0, dmg: 24, cooldown: 0.3, clip: 4, reload: 4.1, weapon: 'rocket', splash: 2.5, projSpeed: 45, accuracy: 0.9, vision: 55, armor: 'air', producedBy: ['helipad'], slopeMax: 9, eye: 0, size: 2.4 },
     titan: { cost: 2200, buildTime: 45, hp: 1700, speed: 3.6, turn: 1.8, range: 42, minRange: 0, dmg: 120, cooldown: 2.2, weapon: 'cannon', splash: 3.5, projSpeed: 60, accuracy: 0.95, vision: 55, armor: 'veh', producedBy: ['hq'], slopeMax: 0.6, eye: 2.4, size: 3 },
     dragon: { cost: 2400, buildTime: 50, hp: 2100, speed: 3, turn: 1.6, range: 38, minRange: 0, dmg: 70, cooldown: 0.9, weapon: 'cannon', splash: 4, projSpeed: 55, accuracy: 0.85, vision: 50, armor: 'veh', producedBy: ['hq'], slopeMax: 0.55, eye: 2.4, size: 3.2 },
     phantom: { cost: 1600, buildTime: 40, hp: 500, speed: 6, turn: 7, range: 46, minRange: 0, dmg: 55, cooldown: 1.1, weapon: 'rifle', splash: 0, projSpeed: 0, accuracy: 0.95, vision: 66, armor: 'inf', producedBy: ['hq'], slopeMax: 0.9, eye: 1.5, size: 1.4 },

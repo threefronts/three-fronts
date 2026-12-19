@@ -10,7 +10,7 @@ import type { DayMode } from '../sim/daycycle';
 
 export type SeatKind = 'human' | Difficulty | 'closed';
 export interface Seat { slot: number; kind: SeatKind; team: number; faction: string; sub: string }
-export interface LobbyResult { map: string; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; load?: string; mission?: string }
+export interface LobbyResult { map: string; seats: Seat[]; quality: Quality; speed: number; daynight: DayMode; money: number; spectate?: boolean; load?: string; replay?: string; mission?: string }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Violet', 'Cyan', 'Orange', 'Pink'];

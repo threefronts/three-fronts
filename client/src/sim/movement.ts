@@ -174,16 +174,18 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   }
 
   if (!dest || u.garrison || u.deployT >= 0) {
-    u.stuck = 0;
+    u.stuck = 0; u.v = 0;
     if (!u.garrison && !isAir(u.kind) && !isInf(u.kind)) {
       const [sx, sz] = separation(w, u), nx = u.x + Math.min(0.5, sx * dt * 6), nz = u.z + Math.min(0.5, sz * dt * 6);
       if ((sx || sz) && !w.nav.isBlocked(clsOf(u), nx, nz)) { u.x = nx; u.z = nz; }
     }
     return;
   }
-  move(w, u, dest, useField, dt, d.speed * (u.bolts ? boltSpeed(w, u) : 1), d.turn);
+  const pinned = u.pinT > w.time ? w.cfg.combat.proneSpeed : 1, capped = (o.type === 'move' || o.type === 'attackMove') && !isAir(u.kind) ? o.cap : Infinity;
+  move(w, u, dest, useField, dt, Math.min(d.speed * (u.bolts ? boltSpeed(w, u) : 1), capped) * pinned, d.turn);
 }
 
+const chase = (o: Unit['order']) => o.type === 'attack' || o.type === 'guard' || o.type === 'forceFire' || o.type === 'board';
 const hullR = (w: World, u: Unit) => (isInf(u.kind) ? 1.3 : w.def(u.owner, u.kind).size * 0.75);
 
 function separation(w: World, u: Unit): [number, number] {
@@ -219,13 +221,18 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
     const slope = (w.terrain.heightAt(u.x + c * 2, u.z + s * 2) - u.y) / 2;
     spd *= clamp(1 - slope * 0.9, 0.45, 1.3);
   }
+  if (u.kind !== 'bomber') {
+    const M = w.cfg.move, k = isInf(u.kind) ? 'inf' : ground ? 'veh' : 'air', brake = M.brake[k];
+    if (!o.waypoints?.length && !chase(o)) spd = Math.min(spd, Math.sqrt(2 * brake * Math.max(0, dd - 1)));
+    spd = u.v = spd > u.v ? Math.min(spd, u.v + M.accel[k] * dt) : Math.max(spd, u.v - brake * dt);
+  }
   const [sx, sz] = ground ? separation(w, u) : [0, 0];
   let nx = u.x + c * spd * dt + sx * dt * 6, nz = u.z + s * spd * dt + sz * dt * 6;
   const S = w.terrain.size; nx = clamp(nx, 3, S - 3); nz = clamp(nz, 3, S - 3);
   if (ground) {
     const inside = w.nav.isBlocked(cls, u.x, u.z);
     if (!inside && w.nav.isBlocked(cls, nx, nz)) {
-      if (!w.nav.isBlocked(cls, nx, u.z)) nz = u.z; else if (!w.nav.isBlocked(cls, u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; }
+      if (!w.nav.isBlocked(cls, nx, u.z)) nz = u.z; else if (!w.nav.isBlocked(cls, u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; u.v = 0; }
     }
     if (Math.hypot(nx - u.x, nz - u.z) < spd * dt * 0.25) { u.stuck += dt; if (u.stuck > 4) { if (o.type === 'unload') w.unloadApc([u]); o.type = 'idle'; u.stuck = 0; } } else u.stuck = 0;
   }

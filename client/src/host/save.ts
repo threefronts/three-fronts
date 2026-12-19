@@ -143,8 +143,8 @@ async function pipe(data: Uint8Array, s: GenericTransformStream) {
   const out = new Blob([data as BlobPart]).stream().pipeThrough(s);
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
-export const pack = (d: SaveData) => pipe(new TextEncoder().encode(JSON.stringify(d)), new CompressionStream('gzip'));
-export async function unpack(b: Uint8Array): Promise<SaveData> {
+export const pack = (d: object) => pipe(new TextEncoder().encode(JSON.stringify(d)), new CompressionStream('gzip'));
+export async function unpack<T = SaveData>(b: Uint8Array): Promise<T> {
   const raw = b[0] === 0x1f && b[1] === 0x8b ? await pipe(b, new DecompressionStream('gzip')) : b;
   return JSON.parse(new TextDecoder().decode(raw));
 }

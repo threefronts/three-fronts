@@ -1,4 +1,4 @@
-import { B, GRAV, isInf, type Gun, type Weapon } from './config';
+import { B, GRAV, isInf, type Gun, type UnitDef, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
@@ -122,9 +122,17 @@ function aimBlock(b: Building, fx: number, fz: number): [number, number, number]
   return r;
 }
 
+// magazines fire fast then reload (refilled after a pause); spin-up guns fire faster the longer they keep firing
+function cycle(w: World, u: Unit, d: UnitDef) {
+  const gap = w.time - u.firedT; let cd = d.cooldown;
+  if (d.spin) { u.heat = gap < d.cooldown * 2 ? Math.min(1, u.heat + gap / d.spin) : 0; cd *= 1.4 - 0.7 * u.heat; }
+  if (d.clip && d.reload) { if (gap > d.reload) u.shots = 0; if (++u.shots >= d.clip) { u.shots = 0; cd = d.reload; } }
+  return cd;
+}
+
 export function fire(w: World, u: Unit, t: Target, moving = false) {
   const d1 = w.def(u.owner, u.kind), d0 = moving && isInf(u.kind) ? { ...d1, accuracy: d1.accuracy * w.cfg.combat.moveAccuracy } : d1, k = u.bolts ? boltDmg(w, u) : 1, d = k !== 1 ? { ...d0, dmg: d0.dmg * k } : d0;
-  u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
+  u.cd = cycle(w, u, d1) * (0.9 + w.rng.next() * 0.2); u.flash = 0.12; u.firedT = w.time;
   u.cd *= (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   const C = w.cfg.combat, unsteady = moving && !isInf(u.kind) && d.weapon === 'cannon' && !habit(w, u.owner, C.stabilized);
   const heavy = u.tandem && t instanceof Unit && t.armor === 'veh'; if (heavy) u.tandem = false;
@@ -183,7 +191,7 @@ function shoot(w: World, x: number, ay: number, z: number, heading: number, t: T
 
 export function fireGround(w: World, u: Unit, gx: number, gz: number) {
   const d = w.def(u.owner, u.kind), fy = fireY(w, u), ty = surfaceH(w, gx, gz) + 0.3;
-  u.cd = d.cooldown * (0.9 + w.rng.next() * 0.2) * (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
+  u.cd = cycle(w, u, d) * (0.9 + w.rng.next() * 0.2) * (1 - w.cfg.vet.rof * u.rank) / rofMult(w, u);
   u.flash = 0.12; u.firedT = w.time;
   const dmg = d.dmg * (1 + w.cfg.vet.dmg * u.rank) * (u.bolts ? boltDmg(w, u) : 1);
   if (d.weapon === 'rifle') {

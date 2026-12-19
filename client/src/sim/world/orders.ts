@@ -6,11 +6,26 @@ import { clamp } from '../rng';
 import type { World } from '../world';
 import { release } from './garrison';
 
-export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove = false, queue = false) {
-  us.forEach((u, i) => {
+const navCls = (u: Unit) => (isInf(u.kind) ? 1 : 0) as NavClass;
+
+// a bunched group keeps its shape and moves at its slowest ground member's speed; a scattered one converges on a spiral
+function formation(w: World, us: Unit[], x: number, z: number) {
+  const n = us.length, cx = us.reduce((s, u) => s + u.x, 0) / n, cz = us.reduce((s, u) => s + u.z, 0) / n;
+  const keep = n > 1 && us.every((u) => Math.hypot(u.x - cx, u.z - cz) <= w.cfg.move.formation);
+  const cap = keep ? Math.min(...us.filter((u) => !isAir(u.kind)).map((u) => w.def(u.owner, u.kind).speed)) : Infinity;
+  const slots = us.map((u, i): [number, number] => {
+    if (keep) { const fx = clamp(x + u.x - cx, 3, w.size - 3), fz = clamp(z + u.z - cz, 3, w.size - 3); if (isAir(u.kind) || !w.nav.isBlocked(navCls(u), fx, fz)) return [fx, fz]; }
     const r = 2.6 * Math.sqrt(i), a = i * 2.4;
-    const fx = clamp(x + Math.cos(a) * r, 3, w.size - 3), fz = clamp(z + Math.sin(a) * r, 3, w.size - 3);
-    const o = u.order;
+    return [clamp(x + Math.cos(a) * r, 3, w.size - 3), clamp(z + Math.sin(a) * r, 3, w.size - 3)];
+  });
+  return { cap, slots };
+}
+
+export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove = false, queue = false) {
+  if (!us.length) return;
+  const { cap, slots } = formation(w, us, x, z);
+  us.forEach((u, i) => {
+    const [fx, fz] = slots[i], o = u.order; o.cap = cap;
     if (queue && (o.type === 'move' || o.type === 'attackMove')) {
       if (!o.waypoints) o.waypoints = [];
       o.waypoints.push([fx, fz]);
@@ -19,7 +34,7 @@ export function orderMove(w: World, us: Unit[], x: number, z: number, attackMove
     release(w, u, x, z); u.deployT = -1;
     o.type = attackMove ? 'attackMove' : 'move'; o.x = x; o.z = z; o.target = null; o.building = null; o.waypoints = [];
     o.fx = fx; o.fz = fz;
-    o.field = isAir(u.kind) ? null : w.nav.field((isInf(u.kind) ? 1 : 0) as NavClass, x, z);
+    o.field = isAir(u.kind) ? null : w.nav.field(navCls(u), x, z);
     if (!attackMove) u.target = null;
   });
 }

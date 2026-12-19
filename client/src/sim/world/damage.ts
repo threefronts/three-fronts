@@ -14,8 +14,23 @@ export function damageUnit(w: World, u: Unit, dmg: number, by: number, src: Unit
   if (!u.alive || dmg <= 0 || u.inv) return;
   if (dugIn(w, u)) dmg *= w.cfg.fx.dig.dmg;
   if (inCraterCover(w, u)) dmg *= 0.75;
+  if (u.pinT > w.time) dmg *= w.cfg.combat.proneDmg;
   u.hp -= dmg; u.lastHit = w.time;
-  if (u.hp <= 0) { killUnit(w, u, by); if (src?.alive) addXp(w, src, unitDef(w, u.owner, u.kind).cost); }
+  if (u.hp <= 0) { killUnit(w, u, by); if (src?.alive) addXp(w, src, unitDef(w, u.owner, u.kind).cost); return; }
+  if (isInf(u.kind) && !u.garrison && !u.ride) u.pinT = w.time + w.cfg.combat.prone;
+  if (src?.alive && src.team !== u.team) assist(w, u, src);
+}
+
+// idle armed units near a victim attack-move onto whoever shot it
+function assist(w: World, u: Unit, src: Unit) {
+  if (w.time - u.callT < 1) return; u.callT = w.time;
+  const helpers: Unit[] = [], at = u.garrison ?? u.ride ?? u;
+  w.hash.each<Unit>(at.x, at.z, w.cfg.combat.assist, (e) => {
+    if (e.owner !== u.owner || !e.alive || Math.hypot(e.x - at.x, e.z - at.z) > w.cfg.combat.assist || e.target || e.order.type !== 'idle' || e.locked || e.deployT >= 0) return;
+    const d = unitDef(w, e.owner, e.kind);
+    if (d.dmg > 0 && !d.suicide && d.weapon !== 'shell' && w.cfg.dmgMult[d.weapon][src.armor] > 0) helpers.push(e);
+  });
+  if (helpers.length) w.orderMove(helpers, src.x, src.z, true);
 }
 
 export function addXp(w: World, u: Unit, v: number) {

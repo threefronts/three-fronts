@@ -5,10 +5,10 @@ import { getFaction } from '../sim/factions';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export interface Slot { id: string; name: string; at: number; map: string; mapName: string; t: number; thumb: string; lobby: LobbyResult; data: Blob }
+export interface Slot { id: string; name: string; at: number; map: string; mapName: string; t: number; thumb: string; lobby: LobbyResult; data: Blob; replay?: boolean }
 type Mode = 'save' | 'load';
 
-const STORE = 'saves', AUTOSAVE = 120, LOADED = 'bf.loaded';
+const STORE = 'saves', AUTOSAVE = 120, LOADED = 'bf.loaded', REPLAYS_KEPT = 5;
 let dbp: Promise<IDBDatabase> | null = null;
 const db = () => (dbp ??= new Promise((res, rej) => { const r = indexedDB.open('redcell', 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
 const req = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest) => db().then((d) => new Promise<T>((res, rej) => { const r = fn(d.transaction(STORE, mode).objectStore(STORE)); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
@@ -31,13 +31,32 @@ function thumb(ctx: Ctx) {
   return c.toDataURL('image/jpeg', 0.72);
 }
 
+function modeOf(menu: LobbyResult) {
+  const me = menu.seats.find((s) => s.kind === 'human'), sizes = [...menu.seats.filter((s) => s.kind !== 'closed').reduce((a, s) => a.set(s.team, (a.get(s.team) ?? 0) + 1), new Map<number, number>()).values()];
+  return menu.spectate || !me ? 'Spectating' : `${getFaction(me.faction).name} · ${sizes.length > 2 && sizes.every((n) => n === 1) ? 'FFA' : sizes.join('v')} skirmish`;
+}
+
+let replayed: Promise<string | null> | null = null;
+export function saveReplay() {
+  return (replayed ??= (async () => {
+    if (!game) return null;
+    const { ctx, menu } = game, cl = ctx.client, shot = thumb(ctx), data = await cl.replay();
+    if (!data.length) return null;
+    const id = `r${Date.now()}`;
+    await putSlot({ id, name: `Replay · ${modeOf(menu)}`, at: Date.now(), map: menu.map, mapName: cl.mapName, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]), replay: true });
+    for (const s of (await listSlots()).filter((x) => x.replay).slice(REPLAYS_KEPT)) await delSlot(s.id);
+    note('Replay saved');
+    return id;
+  })().catch((e) => { note(`Replay failed: ${(e as Error).message}`); return null; }));
+}
+export async function watchReplay() { const id = await saveReplay(); if (id) await loadGame(id); }
+
 export async function saveGame(id = 'quick', label = id === 'quick' ? 'Quicksave' : '') {
   if (!game) return;
   const { ctx, menu } = game, cl = ctx.client, shot = thumb(ctx);
   try {
     const data = await cl.save();
-    const me = menu.seats.find((s) => s.kind === 'human'), sizes = [...menu.seats.filter((s) => s.kind !== 'closed').reduce((a, s) => a.set(s.team, (a.get(s.team) ?? 0) + 1), new Map<number, number>()).values()];
-    const mode = menu.spectate || !me ? 'Spectating' : `${getFaction(me.faction).name} · ${sizes.length > 2 && sizes.every((n) => n === 1) ? 'FFA' : sizes.join('v')} skirmish`;
+    const mode = modeOf(menu);
     await putSlot({ id, name: `${label ? `${label} · ` : ''}${mode}`, at: Date.now(), map: menu.map, mapName: cl.mapName, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]) });
     note(label === 'Autosave' ? 'Autosaved' : 'Saved');
   } catch (e) { note(`Save failed: ${(e as Error).message}`); }
@@ -47,6 +66,7 @@ export async function loadGame(src?: string | Blob) {
   const id = src instanceof Blob ? await importSave(src) : src ?? (await listSlots())[0]?.id;
   const s = id ? await getSlot(id) : undefined;
   if (!s) { note('No saved game'); return; }
+  if (s.replay) { launch({ ...s.lobby, load: undefined, replay: s.id, spectate: true }); return; }
   sessionStorage.setItem(LOADED, '1'); launch({ ...s.lobby, load: s.id });
 }
 
@@ -115,7 +135,8 @@ export function mountSaves(ctx: Ctx, menu: LobbyResult) {
   });
   let next = ctx.client.time + AUTOSAVE;
   setInterval(async () => {
-    const cl = ctx.client; if (ctx.spectate || cl.paused || cl.winner !== -2 || cl.time < next) return;
+    const cl = ctx.client; if (!ctx.spectate && cl.winner !== -2) void saveReplay();
+    if (ctx.spectate || cl.paused || cl.winner !== -2 || cl.time < next) return;
     next = cl.time + AUTOSAVE;
     const newest = (await listSlots()).find((s) => s.id.startsWith('auto'));
     saveGame(newest?.id === 'auto0' ? 'auto1' : 'auto0', 'Autosave');
