@@ -48,13 +48,6 @@ export class Overlay {
   }
   private textW(s: string) { this.g.font = '600 11px system-ui, sans-serif'; return this.g.measureText(s).width; }
   private placed: number[][] = [];
-  private lockBeam(a: ViewUnit, t: ViewUnit, now: number) {
-    const g = this.g, p = this.P(a.x, a.y + 1.3, a.z), x0 = p.x, y0 = p.y, q = this.P(t.x, t.y + 1, t.z);
-    g.strokeStyle = `rgba(255,50,40,${0.3 + 0.6 * a.lock})`; g.lineWidth = a.lock >= 1 ? 1.6 : 1;
-    if (a.lock < 1) { g.setLineDash([3, 5]); g.lineDashOffset = -now / 30; }
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(q.x, q.y); g.stroke(); g.setLineDash([]);
-  }
-
   private lockMark(t: ViewUnit, k: number, mine: boolean, now: number) {
     const g = this.g, p = this.P(t.x, t.y + 1, t.z), done = k >= 1, s = (isInf(t.kind) ? 10 : 16) + 16 * (1 - k) + (done ? Math.sin(now / 90) * 1.5 : 0), L = s * 0.45;
     g.strokeStyle = done ? '#ff3b30' : 'rgba(255,110,70,.9)'; g.lineWidth = 2;
@@ -221,7 +214,6 @@ export class Overlay {
     const lockOf = new Map<number, number>(); for (const u of cl.units) if (u.lock > 0 && u.target) lockOf.set(u.target, Math.max(lockOf.get(u.target) ?? 0, u.lock));
     for (const u of cl.units) {
       if (u.garrison) continue;
-      if (u.lock > 0) { const t = cl.unitById.get(u.target); if (t && !t.garrison) this.lockBeam(u, t, now); }
       if (u.flags & UF.lockedOn) this.lockMark(u, u.flags & UF.lockDone ? 1 : lockOf.get(u.id) ?? 0.5 + 0.5 * Math.sin(now / 160), u.owner === c.me, now);
       const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
       if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }

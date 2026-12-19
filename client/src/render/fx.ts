@@ -8,6 +8,7 @@ import { vehicles } from './vehicles';
 import { SHARED } from './materials';
 import { CLOUD, FLASH, FLASH_GLSL, FOG } from './fog';
 import { Bolts, Flames } from './volumetrics';
+import { Lasers } from './lasers';
 import type { GameEvent } from '../sim/world';
 import { floorH } from '../sim/config';
 import { INF } from './worldView';
@@ -119,7 +120,7 @@ const DECO = (() => {
 })();
 
 export class Fx {
-  smoke: Particles; glow: Particles; flames: Flames; bolts: Bolts; private bFires: number[] = []; debris: THREE.InstancedMesh; tracers: THREE.Mesh; private trA = new Float32Array(TR_CAP * 4); private trB = new Float32Array(TR_CAP * 4); private trN = 0;
+  smoke: Particles; glow: Particles; flames: Flames; bolts: Bolts; lasers: Lasers; private bFires: number[] = []; debris: THREE.InstancedMesh; tracers: THREE.Mesh; private trA = new Float32Array(TR_CAP * 4); private trB = new Float32Array(TR_CAP * 4); private trN = 0;
   private decos: { m: THREE.Mesh; t: number; life: number; op: number; mode: number; v: number; s: number; base: ArrayLike<number> | null }[] = [];
   private dN = 3500; private dAlloc = 0; private dState = new Uint8Array(this.dN); private dPos = new Float32Array(this.dN * 3); private dVel = new Float32Array(this.dN * 3);
   private dSlots = new Int32Array(this.dN); private dUsed = 0; private dFree = new Int32Array(this.dN); private dFreeN = 0; private dReplace = 0; private dSpawn = new Uint8Array(this.dN); private dColorLo = -1; private dColorHi = -1;
@@ -139,7 +140,7 @@ export class Fx {
   constructor(private stage: Stage, private client: SimClient) {
     const tex = makePuffTexture(); const scene = stage.scene;
     this.smoke = new Particles(6000, tex, false, scene, 0, this.light, 0.18); this.glow = new Particles(4000, tex, true, scene, 0.06, this.light);
-    this.flames = new Flames(scene, this.light); this.bolts = new Bolts(scene);
+    this.flames = new Flames(scene, this.light); this.bolts = new Bolts(scene); this.lasers = new Lasers(scene);
     const dg = new THREE.BoxGeometry(1, 1, 1), dm = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     this.debris = new THREE.InstancedMesh(dg, dm, this.dN); this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.debris.castShadow = false; this.debris.receiveShadow = true; this.debris.frustumCulled = false; this.debris.count = 0;
@@ -488,7 +489,7 @@ export class Fx {
     const L = this.light.value, st = this.stage;
     L.copy(st.hemi.color).multiplyScalar(st.hemi.intensity * 0.42); this.col.copy(st.sun.color).multiplyScalar(st.sun.intensity * 0.22); L.add(this.col);
     const simDt = c.paused ? 0 : dt * c.speed;
-    this.smoke.update(dt); this.glow.update(dt); this.updateDebris(dt); this.updateTracers(dt); this.updateBombers(simDt); this.updateRings(dt); this.updateDecos(dt); this.flames.flush(dt, st.target.x, st.target.z); this.bolts.update(dt);
+    this.smoke.update(dt); this.glow.update(dt); this.updateDebris(dt); this.updateTracers(dt); this.updateBombers(simDt); this.updateRings(dt); this.updateDecos(dt); this.flames.flush(dt, st.target.x, st.target.z); this.bolts.update(dt); this.lasers.update(dt, c);
     const cu = CLOUD.uCloud.value; cu.x -= SHARED.uWind.value.x * dt * 4; cu.y -= SHARED.uWind.value.z * dt * 4; cu.w = c.biome === 'desert' ? 0.56 : 0.47;
     this.particleCount = this.smoke.alive + this.glow.alive;
   }
