@@ -148,6 +148,7 @@ async function boot() {
   const stage = new Stage(canvas, gfx); stage.renderer.info.autoReset = false; stage.setQuality(menu.quality);
   await load.set(0.6, 'Building the battlefield…'); await models;
   const ctx = createCtx(client, cfg, stage, !!menu.spectate, (open) => hud.setMenu(open));
+  stage.setLook(client.biome);
   stage.cycle = ctx.cfg.cycle;
   document.body.dataset.fac = client.setup[0]?.faction ?? '';
   const controls = ctx.controls = new Controls(ctx, canvas), overlay = new Overlay(ctx, ovc), minimap = new Minimap(ctx, document.createElement('canvas'));

@@ -4,6 +4,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SHARED } from './materials';
 import { cloneBalance, type Balance } from '../sim/config';
 import { daylight } from '../sim/daycycle';
+import { LOOKS, LUT_GLSL, makeLut } from './lut';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export interface Gfx { aa: string; shadow: string; bloom: string; scale: string; tilt: string; adaptive: boolean }
@@ -31,9 +32,10 @@ export const QUALITY: Record<Quality, { shadow: number; bloom: boolean; msaa: nu
 };
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uInvR: { value: 1 }, uSharp: { value: 0 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloom: { value: 0 }, uFxaa: { value: 0 }, uVig: { value: 0.3 }, uSat: { value: 1.28 }, uContrast: { value: 1.14 }, uNight: SHARED.uNight, uTilt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uHaze: { value: 0.48 }, uInvR: { value: 1 }, uSharp: { value: 0 }, uHeatN: { value: 0 }, uHeat: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLutD: { value: null as THREE.Texture | null }, uLutN: { value: null as THREE.Texture | null }, uLutK: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uVig, uSat, uContrast, uNight, uTilt, uBloom, uFxaa, uTime, uHaze, uInvR, uSharp; uniform int uHeatN; uniform vec4 uHeat[6]; uniform vec2 uRes; varying vec2 vUv;
+    ${LUT_GLSL}
     vec3 S(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; if (uBloom > 0.5) c += texture2D(tBloom, uv).rgb; return min(c, vec3(8.0)); }
     vec3 fxaa(vec2 uv){
       vec2 px = 1.0 / uRes; vec3 L = vec3(0.299, 0.587, 0.114);
@@ -82,6 +84,7 @@ const GradeShader = {
       gl_FragColor = vec4(max(c.rgb, 0.0), c.a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      gl_FragColor.rgb = lut(gl_FragColor.rgb, uNight);
     }`,
 };
 
@@ -136,7 +139,8 @@ export class Stage {
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500);
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
   private rt: THREE.WebGLRenderTarget | null = null; private scenePass: ScenePass | null = null; bloom: UnrealBloomPass | null = null; grade: THREE.ShaderMaterial | null = null; private gradeQ: FullScreenQuad | null = null;
-  private tiltBase = 0;
+  private tiltBase = 0; private lutD = makeLut(LOOKS.temperate); private lutN = makeLut(LOOKS.night);
+  setLook(biome: string) { this.lutD.dispose(); this.lutD = makeLut(LOOKS[biome] ?? LOOKS.temperate); if (this.grade) this.grade.uniforms.uLutD.value = this.lutD; }
   private instances = new Set<THREE.InstancedMesh>();
   private materialRefs = new Map<THREE.Material, number>();
   private shadowDirty = true;
@@ -232,7 +236,7 @@ export class Stage {
     const bloom = this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 1.0); bloom.enabled = c.bloom;
     const bq = (bloom as unknown as { _fsQuad: FullScreenQuad })._fsQuad, draw = bq.render.bind(bq); bq.render = (r) => { if (bq.material !== bloom.blendMaterial) draw(r); };
     this.grade = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader, depthTest: false, depthWrite: false });
-    this.tiltBase = !c.tilt ? 0 : this.quality === 'ultra' ? 2.6 : 1.8; this.grade.uniforms.uTilt.value = this.tiltBase; this.grade.uniforms.uFxaa.value = c.fxaa ? 1 : 0; this.gradeQ = new FullScreenQuad(this.grade);
+    this.tiltBase = !c.tilt ? 0 : this.quality === 'ultra' ? 2.6 : 1.8; this.grade.uniforms.uTilt.value = this.tiltBase; this.grade.uniforms.uFxaa.value = c.fxaa ? 1 : 0; this.grade.uniforms.uLutD.value = this.lutD; this.grade.uniforms.uLutN.value = this.lutN; this.gradeQ = new FullScreenQuad(this.grade);
   }
 
   setTime(t: number) {

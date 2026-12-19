@@ -81,7 +81,7 @@ export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
       #endif`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}\n${SPOT_GLSL}\n${CLOUD_GLSL}`)
     .replace('#include <lights_fragment_maps>', '{ float cs = cloudShade(vFogWP); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }\n#include <lights_fragment_maps>')
-    .replace('#include <tonemapping_fragment>', '{ vec3 fl = flashAt(vFogWP); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6);  gl_FragColor.rgb += spotAt(vFogWP, normalize((vec4(normal, 0.0) * viewMatrix).xyz)) * (0.03 + diffuseColor.rgb * 1.8); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
+    .replace('#include <tonemapping_fragment>', '{ vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz), fl = flashAt(vFogWP, wn); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6);  gl_FragColor.rgb += spotAt(vFogWP, wn) * (0.03 + diffuseColor.rgb * 1.8); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
 }
 
 export function withFog<T extends THREE.Material>(m: T): T {
@@ -94,11 +94,13 @@ export function withFog<T extends THREE.Material>(m: T): T {
 
 // fixed-size arrays: a varying light count would recompile the shader
 // slots [0, PULSE) are decaying flashes; the rest are held each frame (fires)
-const FLASH_SLOTS = 16, PULSE = 8;
+const FLASH_SLOTS = 20, PULSE = 12;
 export const FLASH = {
-  uP: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4()) }, i: 0,
+  uP: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4()) },
   push(x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
-    const i = FLASH.i = (FLASH.i + 1) % PULSE; FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
+    const C = FLASH.uC.value, lum = (c: THREE.Vector4) => c.w * Math.max(c.x, c.y, c.z); let i = 0;
+    for (let j = 1; j < PULSE; j++) if (lum(C[j]) < lum(C[i])) i = j;
+    FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
   },
   decay(dt: number) { const f = Math.exp(-dt * 9); for (let i = 0; i < PULSE; i++) { const c = FLASH.uC.value[i]; if (c.w > 0.01) c.multiplyScalar(f); } },
   hold(j: number, x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
@@ -123,4 +125,6 @@ float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return
 float cloudShade(vec3 p){ vec2 q = (p.xz + uCloud.xy) * 0.016; float n = 0.55*cN(q) + 0.3*cN(q*2.1 + 5.2) + 0.15*cN(q*4.3 + 1.7);
   return 1.0 - uCloud.z * smoothstep(uCloud.w - 0.06, uCloud.w + 0.06, n); }`;
 export const FLASH_GLSL = `uniform vec4 uFlP[${FLASH_SLOTS}]; uniform vec4 uFlC[${FLASH_SLOTS}];
-vec3 flashAt(vec3 p){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { vec4 l = uFlP[i]; float d = length(p - l.xyz) / l.w; s += uFlC[i].rgb * max(0.0, 1.0 - d) * max(0.0, 1.0 - d); } return s; }`;
+vec3 flashAt(vec3 p, vec3 n){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { if (uFlC[i].w < 0.01) continue; vec4 l = uFlP[i]; vec3 v = l.xyz - p; float d = length(v) / l.w, a = max(0.0, 1.0 - d);
+  s += uFlC[i].rgb * a * a * (dot(n, n) < 0.5 ? 1.0 : 0.2 + 0.8 * clamp((dot(n, v / max(length(v), 1e-3)) + 0.3) / 1.3, 0.0, 1.0)); } return s; }
+vec3 flashAt(vec3 p){ return flashAt(p, vec3(0.0)); }`;
