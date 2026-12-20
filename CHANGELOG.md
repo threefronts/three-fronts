@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.11.0 - 2026-12-20
+
 - Units moved as a group keep their formation and travel at the pace of the slowest unit.
 - Vehicles and helicopters speed up and brake instead of starting and stopping instantly.
 - Idle units fire back when a nearby ally is attacked.
