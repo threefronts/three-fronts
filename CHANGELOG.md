@@ -4,6 +4,18 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Units moved as a group keep their formation and travel at the pace of the slowest unit.
+- Vehicles and helicopters speed up and brake instead of starting and stopping instantly.
+- Idle units fire back when a nearby ally is attacked.
+- Infantry under fire go prone: they take less damage but move slower.
+- Jeeps fire in bursts of 6 and attack helicopters fire 4 rockets before reloading. AA guns take a moment to spin up.
+- Downed helicopters spiral down and damage whatever they crash into.
+- Vehicles rock on their suspension when they move and fire.
+- Every finished match saves a replay; the last 5 are kept in Load Game. The end screen has a Watch replay button.
+- The Javelin lock-on shows as a moving 3D laser beam.
+- Each map type has its own colour grading, which turns to a night look on night maps.
+- Explosion flashes light up the sides of buildings and units facing them, and more of them can show at once.
+
 ## v0.10.1 - 2026-12-18
 
 - MEC no longer builds an Airdrop Zone. Its income comes from the Black Market, Scrap and supply hauling.
