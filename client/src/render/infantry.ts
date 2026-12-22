@@ -15,7 +15,9 @@ const SLOTS = { soldier: ['Idle', 'Shoot', 'Run', 'RunShoot', 'Crouch', 'Death']
 export const INFANTRY_CLIPS = [...new Set(Object.values(SLOTS).flat())];
 export const INFANTRY_PARTS = [...new Set(['W_Sniper', 'W_RPG', 'W_JAV', ...Object.values(RIFLE), ...ARMOUR, 'G_Wrap', 'G_Bag', 'W_Pistol'])];
 const clipSet = (kind: InfantryKind) => (kind === 'medic' || kind === 'worker' ? kind : kind === 'rpg' ? 'launcher' : 'soldier');
-const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, UNIT_SCALE = 1.12, LOD_CELL = 0.05;
+const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, LOD_CELL = 0.05;
+// drawn well above true scale next to vehicles, as in C&C Generals, so soldiers stay readable at game zoom
+export const UNIT_SCALE = 1.37;
 // camo parts are re-greyed so the camo shader sets their hue; mask 1 = pure team colour
 type Paint = Record<string, [mask: number, greyOrColour: number]>;
 const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.98, 0x8a8a8a], Vest: [0.98, 0x8a8a8a] };

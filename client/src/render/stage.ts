@@ -52,14 +52,16 @@ const GradeShader = {
     void main(){
       vec2 uv = vUv;
       if (uHeatN > 0) {
-        float aspect = uRes.x / uRes.y;
+        float aspect = uRes.x / uRes.y; vec2 haze = vec2(0.0);
         for (int i = 0; i < 6; i++) {
           if (i >= uHeatN) break;
           vec4 h = uHeat[i];
           vec2 d = (vUv - h.xy) * vec2(aspect, 1.0);
           float k = h.w * smoothstep(h.z, 0.0, length(d));
-          uv += k * 0.006 * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 70.0 + uTime * 7.0));
+          haze += k * 0.006 * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 70.0 + uTime * 7.0));
         }
+        // overlapping blasts must not add up, or they bend units and buildings out of shape
+        uv += haze * min(1.0, 0.004 / max(length(haze), 1e-5));
       }
       vec4 c = vec4(uFxaa > 0.5 ? fxaa(uv) : S(uv), 1.0);
       if (uSharp > 0.01 && uFxaa < 0.5) { vec2 px = 1.0 / uRes; vec3 a = S(uv + vec2(px.x, 0.0)), b = S(uv - vec2(px.x, 0.0)), u = S(uv + vec2(0.0, px.y)), d = S(uv - vec2(0.0, px.y));
@@ -70,11 +72,9 @@ const GradeShader = {
       if (tb > 0.05) { vec2 r = tb * 1.3 / uRes;
         c.rgb = (c.rgb + S(uv + r*vec2(0.9,0.5)) + S(uv + r*vec2(-0.9,-0.5)) + S(uv + r*vec2(-0.5,0.9)) + S(uv + r*vec2(0.5,-0.9))) / 5.0; }
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
-      { float q = min(l, 1.0) * 4.0, bq = (floor(q) + smoothstep(0.38, 0.62, fract(q))) / 4.0; c.rgb *= clamp(bq / max(l, 0.02), 0.82, 1.25) * step(l, 1.0) + (1.0 - step(l, 1.0)); l = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); }
-      { float h = step(0.5, fract((fc.x + fc.y) * 0.17)); c.rgb *= 1.0 - 0.1 * h * (1.0 - smoothstep(0.03, 0.2, l)); }
-      { vec2 hp = fc * 0.22; vec2 hc = fract(vec2(hp.x + hp.y, hp.x - hp.y) * 0.7071) - 0.5; float dot0 = length(hc);
-        c.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.05, 0.14, l)) * smoothstep(0.32, 0.26, dot0); }
-      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight)); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
+      // moonlight drains the ground, but strong colours stay so teams can be told apart
+      float hi = max(c.r, max(c.g, c.b)), vivid = smoothstep(0.55, 0.85, (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3));
+      c.rgb = mix(vec3(l), c.rgb, uSat * (1.0 - 0.35*uNight*uNight*(1.0 - vivid))); c.rgb = (c.rgb - 0.18)*uContrast + 0.18;
       float hl = smoothstep(0.05, 0.7, l);
       c.rgb *= mix(vec3(0.88,0.92,1.13), vec3(1.06,1.0,0.9), hl);
       { float far = uHaze * smoothstep(0.5, 1.0, vUv.y) * (1.0 - 0.6 * uNight); c.rgb = mix(c.rgb, vec3(l) * vec3(0.92, 1.0, 1.1) + 0.05, far * 0.4); }

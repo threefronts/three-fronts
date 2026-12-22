@@ -101,13 +101,15 @@ export function titanTurret() {
     { g: B(2.1, 0.08, 0.04, -0.1, 0.24, 1.07), c: GOLD, p: 8 }, { g: B(2.1, 0.08, 0.04, -0.1, 0.24, -1.07), c: GOLD, p: 8 },
     { g: B(0.8, 0.03, 0.7, -0.3, 0.44, -0.2), c: CAMO, m: 1 },
     { g: C(0.3, 0.22, -0.35, 0.52, 0.45, 'y', 12), c: CAMO_D, m: 0.3 },
+    ...[1.42, -1.42].flatMap((z) => [
+      { g: B(1.5, 0.62, 0.6, -0.35, 0.3, z), c: CAMO_D, m: 0.3 }, { g: B(1.1, 0.03, 0.4, -0.35, 0.63, z), c: CAMO, m: 1 },
+      ...[-0.15, 0.15].flatMap((dz) => [0.16, 0.44].map((y) => ({ g: C(0.11, 0.06, 0.42, y, z + dz, 'x', 8), c: DARK }))),
+    ]),
     { g: C(0.018, 2.0, -1.6, 1.3, -0.7, 'y', 5), c: DARK }, { g: B(0.03, 0.26, 0.42, -1.6, 2.15, -0.5), c: CAMO, m: 1 },
   ];
   crown(o, -0.35, 0.68, 0.45);
-  for (const z of [-0.32, 0.32]) {
-    const v: [number, number, number] = [1.0, 0.06, 1];
-    o.push({ g: C(0.09, 3.2, 2.85, 0.06, z, 'x', 12), c: METAL, p: 5, v }, { g: C(0.14, 0.9, 1.75, 0.06, z, 'x', 12), c: 0x3c4330, p: 5, v }, { g: C(0.15, 0.36, 4.35, 0.06, z, 'x', 12), c: DARK, p: 5, v });
-  }
+  const v: [number, number, number] = [1.0, 0.06, 1];
+  o.push({ g: C(0.17, 3.0, 2.75, 0.06, 0, 'x', 12), c: METAL, p: 5, v }, { g: C(0.27, 1.1, 1.8, 0.06, 0, 'x', 12), c: 0x3c4330, p: 5, v }, { g: B(0.5, 0.42, 0.62, 4.25, 0.06, 0), c: DARK, p: 5, v });
   return build(o, -0.3, 0.6, 0.7);
 }
 export function dragonTurret() {
@@ -215,7 +217,8 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           }
           vec3 teamPaint = mix(vTeam.rgb, vec3(dot(vTeam.rgb, vec3(0.299,0.587,0.114))), 0.18) * 0.78;
           if (vMask >= 0.99) base = teamPaint * shade;
-          if (part > 18.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = teamPaint * 1.1;
+          if (part > 18.5 && part < 19.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = teamPaint * 1.1;
+          if (part > 19.5 && vObj.x > vPiv.x && vObj.x < vPiv.y && abs(vObj.z) < vPiv.z) base = teamPaint * 1.1;
           if (part > 5.5 && part < 6.5) {
             float sc = vObj.y > 0.45 ? -vAnim.x : vAnim.x; base *= 0.55 + 0.8*step(0.45, fract((vObj.x + sc)*4.5)); gRough = 0.9;
           }
@@ -238,6 +241,10 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           base = mix(base, vec3(1.0,0.93,0.82), hit*0.6); gEm += vec3(1.0,0.45,0.2)*hit*0.5;
           gRim = vec3(1.0,0.2,0.04)*frz*(0.22 + 0.13*sin(uTime*9.0 + vAnim.z*3.0)) + vec3(1.0,0.72,0.28)*hor*0.18;
           diffuseColor.rgb = base;
+          #if SKIN
+            // soldiers have no headlights: their team-coloured kit glows faintly so they can be found at night
+            if (vMask > 0.9) gEm += teamPaint * uNight;
+          #endif
           #if GHOST
             diffuseColor.a = 0.3 + 0.12*sin(uTime*5.0 + vObj.y*14.0);
             gEm += vec3(0.35,0.7,1.0) * step(0.82, fract(vObj.y*5.0 - uTime*1.4)) * 0.7;
@@ -245,6 +252,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
         }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         #if XRAY
+          if (vAnim.y < -0.5) discard; // the dead get no silhouette
           if (mod(floor(gl_FragCoord.x), 2.0) < 0.5 && mod(floor(gl_FragCoord.y), 2.0) < 0.5) discard;
           gl_FragColor = vec4(min(mix(vTeam.rgb, vec3(1.0), 0.1) * 1.45 + 0.08, vec3(1.0)), 1.0);
         #endif`)

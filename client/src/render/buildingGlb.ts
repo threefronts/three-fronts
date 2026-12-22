@@ -19,6 +19,13 @@ const series = (type: string, from: number, n: number) => Array.from({ length: n
 const CITY_POOL: Record<string, Record<Biome, string[]>> = {
   house: { desert: series('house', 0, 5), temperate: series('house', 5, 3) }, apartment: { '*': series('apartment', 0, 3) }, shop: { '*': series('shop', 0, 3) },
 };
+// [x, y, z] at load: these were baked too small next to the units; hq and flak overhang their sim footprint slightly
+type Scale = [number, number, number];
+const HQ_SCALE: Scale = [1.15, 1.15, 1.15];
+const MODEL_SCALE: Record<string, Scale | undefined> = {
+  hq_aegis: HQ_SCALE, hq_dominion: HQ_SCALE, hq_militia: HQ_SCALE, barracks: [1, 1.2, 1], flak: [1.3, 1.3, 1.3],
+  apartment_1: [1, 1.7, 1.4], apartment_2: [1.2, 1.4, 1], shop_1: [1.7, 1.2, 1],
+};
 const MAX_CELLS = 96, SLOPED_ROOF_UP = 0.5;
 export const BUILDING_MODELS = [
   ...new Set(Object.values(FACTION_MODEL).flatMap((f) => Object.values(f))),
@@ -46,7 +53,7 @@ async function build(): Promise<BuildingModels> {
       const m = o as THREE.Mesh, map = (m.material as THREE.MeshStandardMaterial).map;
       meshes.push(m); if (map) maps.set(node.name, map);
     });
-    const g = mergeGeometries(meshes.map(painted))!;
+    const g = mergeGeometries(meshes.map((m) => painted(m, MODEL_SCALE[node.name.replace(/_lod$/, '')])))!;
     geos.set(node.name, markSourceTeam(g, meshes) ? g : teamTop(g, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
@@ -69,8 +76,8 @@ async function build(): Promise<BuildingModels> {
 
 const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
-function painted(mesh: THREE.Mesh) {
-  const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).toNonIndexed(), n = g.attributes.position.count;
+function painted(mesh: THREE.Mesh, [sx, sy, sz]: Scale = [1, 1, 1]) {
+  const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).scale(sx, sy, sz).toNonIndexed(), n = g.attributes.position.count;
   const baked = g.attributes.color;
   for (const k of Object.keys(g.attributes)) if (!['position', '_cell', 'uv'].includes(k)) g.deleteAttribute(k);
   g.computeVertexNormals();

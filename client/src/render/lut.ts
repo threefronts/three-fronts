@@ -9,7 +9,7 @@ export const LOOKS: Record<string, Look> = {
   temperate: { slope: [1.03, 1.02, 0.97], offset: [-0.004, 0.0, 0.012], power: [1.0, 0.98, 1.02], satLo: 1.0, satHi: 1.06 },
   desert: { slope: [1.05, 1.0, 0.93], offset: [-0.01, 0.002, 0.025], power: [0.98, 1.0, 1.06], satLo: 0.92, satHi: 1.05 },
   urban: { slope: [0.98, 1.01, 1.04], offset: [0.0, 0.006, 0.018], power: [1.04, 1.0, 0.98], satLo: 0.8, satHi: 0.92 },
-  night: { slope: [1.0, 1.04, 1.12], offset: [0.0, 0.006, 0.02], power: [1.0, 0.98, 0.94], satLo: 0.7, satHi: 1.1 },
+  night: { slope: [1.0, 1.04, 1.12], offset: [0.0, 0.006, 0.02], power: [1.0, 0.98, 0.94], satLo: 0.95, satHi: 1.1 },
 };
 
 export function makeLut(k: Look) {

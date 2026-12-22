@@ -2,6 +2,7 @@ import { B, GRAV, isInf, type Gun, type UnitDef, type Weapon } from './config';
 import { Building, Unit, type Projectile } from './entities';
 import { clamp } from './rng';
 import { blockAt, damageBlocks } from './buildings';
+import { hullGap, hullOf, pointGap } from './hull';
 import { lockedOn, rangeMult, rofMult, stealthed } from './abilities';
 import { boltDmg, habit, hiddenCache, paint, paintMult, painted, stormMult } from './habits';
 import type { World } from './world';
@@ -52,7 +53,10 @@ const canHurt = (w: World, u: Unit, t: Unit) => { const d = w.def(u.owner, u.kin
 
 export const spotted = (w: World, team: number, t: Target) => w.visible(team, t.x, t.z) || painted(w, t, team);
 
-export function targetDist(u: Unit, t: Target) {
+const CONTACT = 3;
+export function targetDist(w: World, u: Unit, t: Target) {
+  // a car bomb goes off hull to hull: long hulls keep it further from the target's centre than its range
+  if (!isBuilding(t) && w.def(u.owner, u.kind).suicide) return Math.max(0, hullGap(w, u, t)) + CONTACT;
   const d = Math.hypot(t.x - u.x, t.z - u.z);
   return isBuilding(t) ? Math.max(0.5, d - t.radius * 0.6) : d;
 }
@@ -95,7 +99,7 @@ export function findTarget(w: World, u: Unit): Target | null {
   for (const b of buildingsNear(w, u.x, u.z, maxR + 1, nearT)) {
     const bx = b.cx - u.x, bz = b.cz - u.z, lim = maxR + (b.w + b.d) * B / 2 + 1;
     if (bx * bx + bz * bz > lim * lim || b.dead || !validTarget(w, u, b) || hiddenCache(w, b, u.team)) continue;
-    const dist = targetDist(u, b);
+    const dist = targetDist(w, u, b);
     if (dist > maxR || dist < d.minRange || dist > eff(targetY(b))) continue;
     if (!spotted(w, u.team, b)) continue;
     cands.push({ t: b, s: 55 - dist + (b.garrison.length ? 40 : 0) + (b.type === 'hq' ? 8 : 0) });
@@ -245,16 +249,16 @@ export function stepProjectiles(w: World, dt: number) {
 const craterOf: Partial<Record<Weapon, number>> = { shell: 0.9, bomb: 0.85, cannon: 0.8, rocket: 0.7 };
 export function explode(w: World, x: number, y: number, z: number, splash: number, dmg: number, weapon: Weapon, owner: number, team: number, src: Unit | null = null, power = false) {
   const ff = w.cfg.combat.friendlyFire, mult = w.cfg.dmgMult[weapon], forced = src?.order.type === 'forceFire' ? src.order.target : null;
-  const g = w.terrain.heightAt(x, z);
+  const g = w.terrain.heightAt(x, z), bomb = !!src && !!w.def(src.owner, src.kind).suicide;
   if (y - g < splash && craterOf[weapon]) {
     const r = splash * craterOf[weapon]! * w.cfg.terrain.craterScale;
     w.terrain.crater(x, z, r, Math.min(2.6, splash * 0.3), splash * 1.5);
     w.navDirty = true;
   }
-  w.hash.each<Unit>(x, z, splash + 3, (u) => {
+  w.hash.each<Unit>(x, z, splash + 4, (u) => {
     if (!u.alive || u.garrison || (!ff && u.team === team && u !== forced)) return;
     if (u.armor === 'air' && Math.abs(u.y - y) > 4) return;
-    const d = Math.hypot(u.x - x, u.z - z), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
+    const d = Math.hypot(...(bomb ? pointGap(u, hullOf(w, u).h, x, z) : [u.x - x, u.z - z])), hull = w.def(u.owner, u.kind).size * 0.5, reach = splash + hull;
     if (d > reach) return;
     // measured from the hull: direct-fire rounds fuse at splash range
     const m = src?.kind === 'rpg' && u.armor === 'inf' ? w.cfg.combat.atVsInf : mult[u.armor];

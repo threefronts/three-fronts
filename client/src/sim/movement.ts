@@ -5,6 +5,7 @@ const STILL_FIRE: UnitKind[] = ['howitzer', 'sniper'];
 import { damaged, needsWork, repairBlocks } from './buildings';
 import { angDiff, clamp } from './rng';
 import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, rangeY, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
+import { HULL_REACH, hullGap, hullOf, pointGap, spineGap } from './hull';
 import { STALE, type NavClass } from './nav';
 import { deployed, deploying, stepLock } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
@@ -77,7 +78,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         const leash = Math.max(24, d.range * 1.15);
         if (u.target && Math.hypot(u.target.x - anchor[0], u.target.z - anchor[1]) <= leash) {
           const tY = rangeY(w, u.target);
-          if (targetDist(u, u.target) > effRange(w, u, tY) * 0.92) { dest = [u.target.x, u.target.z]; chasing = true; useField = true; }
+          if (targetDist(w, u, u.target) > effRange(w, u, tY) * 0.92) { dest = [u.target.x, u.target.z]; chasing = true; useField = true; }
         } else if (Math.hypot(anchor[0] - u.x, anchor[1] - u.z) > (o.target ? 6 : 2.5)) {
           dest = anchor; useField = true;
         }
@@ -88,7 +89,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
           const t = o.target;
           if (!validTarget(w, u, t, true)) { o.type = 'idle'; o.target = null; break; }
           u.target = t;
-          const tY = rangeY(w, t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+          const tY = rangeY(w, t), inRange = targetDist(w, u, t) <= effRange(w, u, tY) * 0.92 && targetDist(w, u, t) >= d.minRange;
           const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
           if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         } else if (d.dmg > 0) {
@@ -110,7 +111,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         const t = o.target;
         if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
         u.target = t;
-        const tY = rangeY(w, t), inRange = targetDist(u, t) <= effRange(w, u, tY) * 0.92 && targetDist(u, t) >= d.minRange;
+        const tY = rangeY(w, t), inRange = targetDist(w, u, t) <= effRange(w, u, tY) * 0.92 && targetDist(w, u, t) >= d.minRange;
         const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
         if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
         break;
@@ -137,7 +138,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         if (!v || isBuilding(v) || !w.canBoard(u, v)) { o.type = 'idle'; o.target = null; break; }
         const gap = Math.hypot(v.x - u.x, v.z - u.z);
         if (v.kind === 'chinook' && gap < 40 && v.order.type === 'idle') land(w, v);
-        if (gap < 2.4 + hullR(w, v)) { if (landed(w, v)) { w.board(u, v); return; } break; }
+        if (hullGap(w, u, v) < 1.1) { if (landed(w, v)) { w.board(u, v); return; } break; }
         dest = [v.x, v.z]; useField = true; break;
       }
       case 'unload':
@@ -155,7 +156,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   const t = u.target;
   if (t) {
     const tx = t.x, tz = t.z, ty = rangeY(w, t);
-    const dist = targetDist(u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
+    const dist = targetDist(w, u, t), inRange = dist <= effRange(w, u, ty) && dist >= d.minRange;
     const aim = Math.atan2(tz - u.z, tx - u.x);
     let aligned = true;
     if (hasTurret(u.kind)) {
@@ -186,14 +187,18 @@ export function stepUnit(w: World, u: Unit, dt: number) {
 }
 
 const chase = (o: Unit['order']) => o.type === 'attack' || o.type === 'guard' || o.type === 'forceFire' || o.type === 'board';
-const hullR = (w: World, u: Unit) => (isInf(u.kind) ? 1.3 : w.def(u.owner, u.kind).size * 0.75);
 
 function separation(w: World, u: Unit): [number, number] {
-  let sx = 0, sz = 0; const r = hullR(w, u), inf = isInf(u.kind);
-  w.hash.each<Unit>(u.x, u.z, r + 3.4, (e) => {
+  let sx = 0, sz = 0; const { h, r } = hullOf(w, u), inf = isInf(u.kind);
+  w.hash.each<Unit>(u.x, u.z, h + r + HULL_REACH, (e) => {
     if (e === u || e.armor === 'air' || !e.alive || (!inf && isInf(e.kind))) return;
-    const ex = u.x - e.x, ez = u.z - e.z, ed = Math.hypot(ex, ez), R = r + hullR(w, e);
-    if (ed < R && ed > 0.01) { const k = (R - ed) / ed; sx += ex * k; sz += ez * k; }
+    const cx = u.x - e.x, cz = u.z - e.z, E = hullOf(w, e), R = r + E.r, reach = R + h + E.h;
+    if (cx * cx + cz * cz >= reach * reach) return;
+    const [ex, ez] = spineGap(u, h, e, E.h), ed = Math.hypot(ex, ez);
+    if (ed >= R) return;
+    // crossing spines have no direction of their own: part along the centres
+    const [dx, dz, dl] = ed > 0.01 ? [ex, ez, ed] : [cx, cz, Math.hypot(cx, cz)];
+    if (dl > 0.01) { const k = (R - ed) / dl; sx += dx * k; sz += dz * k; }
   });
   return [sx, sz];
 }
@@ -242,13 +247,13 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
 
 // a moving vehicle runs over enemy infantry under its hull; own and allied infantry step out of its way unharmed
 function crush(w: World, u: Unit, dt: number) {
-  const r = hullR(w, u) * 0.8;
-  w.hash.each<Unit>(u.x, u.z, r, (e) => {
+  const { h, r } = hullOf(w, u);
+  w.hash.each<Unit>(u.x, u.z, h + r, (e) => {
     if (!e.alive || !isInf(e.kind)) return;
-    const ex = e.x - u.x, ez = e.z - u.z, ed = Math.hypot(ex, ez);
+    const [ex, ez] = pointGap(u, h, e.x, e.z), ed = Math.hypot(ex, ez);
     if (ed >= r) return;
     if (e.team !== u.team) { w.damageUnit(e, e.maxHp * w.cfg.combat.crush * dt, u.owner, u); return; }
-    const [dx, dz] = ed > 0.01 ? [ex / ed, ez / ed] : [-Math.sin(u.heading), Math.cos(u.heading)], nx = u.x + dx * r, nz = u.z + dz * r;
+    const [dx, dz] = ed > 0.01 ? [ex / ed, ez / ed] : [-Math.sin(u.heading), Math.cos(u.heading)], nx = e.x - ex + dx * r, nz = e.z - ez + dz * r;
     if (!w.nav.isBlocked(clsOf(e), nx, nz)) { e.x = nx; e.z = nz; }
   });
 }

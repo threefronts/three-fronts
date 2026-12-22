@@ -14,6 +14,10 @@ export const VEHICLE_MODELS = [
   ...['how_aegis', 'aa_dominion', 'hunter'].flatMap((k) => [`${k}_hull`, `${k}_turret`]), 'how_dominion_hull', 'how_dominion_gun', 'jeep_dominion', 'apc_dominion', 'vbied',
 ];
 
+// vehicles whose side stripe is hidden from the front get player colour on the bonnet or rear deck too: x from, x to, half width
+const TOP_PATCH: Record<string, [number, number, number]> = { jeep_aegis: [0.9, 1.7, 0.5], apc: [0.2, 1.1, 0.5], how_aegis_turret: [-1.3, -0.5, 0.5] };
+const TEAM_PATCH_PART = 20;
+
 let loading: Promise<Vehicles> | null = null, ready: Vehicles | null = null;
 export const loadVehicles = () => (loading ??= build().then((r) => (ready = r)));
 export function vehicles(): Vehicles {
@@ -32,6 +36,7 @@ async function build(): Promise<Vehicles> {
     if (node.userData.barrelX !== undefined) markBarrel(g, meshes, node.userData.barrelX, node.userData.barrelY);
     if (markSourceTeam(g, meshes)) geos.set(node.name, g);
     else { const striped = SEEN_FROM_ABOVE.includes(base) ? teamTop(g) : teamStripe(g, ROUNDED_TURRET.test(base) ? Infinity : node.userData.turretY); geos.set(node.name, BARREL.test(base) ? teamMuzzle(striped) : striped); }
+    const patch = TOP_PATCH[base]; if (patch) teamPatch(geos.get(node.name)!, ...patch);
     metas.set(node.name, node.userData as Record<string, number>);
   }
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
@@ -107,6 +112,16 @@ function teamMuzzle(g: THREE.BufferGeometry, tip = 0.07) {
   for (let i = 0; i < p.count; i += 3) if (Math.min(d * p.getX(i), d * p.getX(i + 1), d * p.getX(i + 2)) >= d * from) faces.push(i);
   markTeam(g, faces);
   return g;
+}
+
+// only faces that see the sky; the shader trims the patch to a straight-edged rectangle
+function teamPatch(g: THREE.BufferGeometry, x0: number, x1: number, halfWidth: number) {
+  const p = g.attributes.position, nrm = g.attributes.normal, { aPart, aPiv } = g.attributes;
+  for (let i = 0; i < p.count; i += 3) {
+    const xs = [p.getX(i), p.getX(i + 1), p.getX(i + 2)], zs = [p.getZ(i), p.getZ(i + 1), p.getZ(i + 2)];
+    if (nrm.getY(i) < 0.6 || aPart.getX(i) !== 0 || Math.max(...xs) < x0 || Math.min(...xs) > x1 || Math.min(...zs) > halfWidth || Math.max(...zs) < -halfWidth) continue;
+    for (let k = 0; k < 3; k++) { aPart.setX(i + k, TEAM_PATCH_PART); aPiv.setXYZ(i + k, x0, x1, halfWidth); }
+  }
 }
 
 export function teamTop(g: THREE.BufferGeometry, band = TEAM_BAND, minUp = TEAM_UP) {

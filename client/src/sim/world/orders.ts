@@ -8,14 +8,16 @@ import { release } from './garrison';
 
 const navCls = (u: Unit) => (isInf(u.kind) ? 1 : 0) as NavClass;
 
+const spacing = (us: Unit[]) => (us.some((u) => !isInf(u.kind) && !isAir(u.kind)) ? 3.4 : 2.6);
+
 // a bunched group keeps its shape and moves at its slowest ground member's speed; a scattered one converges on a spiral
 function formation(w: World, us: Unit[], x: number, z: number) {
   const n = us.length, cx = us.reduce((s, u) => s + u.x, 0) / n, cz = us.reduce((s, u) => s + u.z, 0) / n;
   const keep = n > 1 && us.every((u) => Math.hypot(u.x - cx, u.z - cz) <= w.cfg.move.formation);
   const cap = keep ? Math.min(...us.filter((u) => !isAir(u.kind)).map((u) => w.def(u.owner, u.kind).speed)) : Infinity;
-  const slots = us.map((u, i): [number, number] => {
+  const step = spacing(us), slots = us.map((u, i): [number, number] => {
     if (keep) { const fx = clamp(x + u.x - cx, 3, w.size - 3), fz = clamp(z + u.z - cz, 3, w.size - 3); if (isAir(u.kind) || !w.nav.isBlocked(navCls(u), fx, fz)) return [fx, fz]; }
-    const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+    const r = step * Math.sqrt(i), a = i * 2.4;
     return [clamp(x + Math.cos(a) * r, 3, w.size - 3), clamp(z + Math.sin(a) * r, 3, w.size - 3)];
   });
   return { cap, slots };
@@ -54,9 +56,10 @@ export function orderHold(us: Unit[]) {
 }
 
 export function orderGuard(w: World, us: Unit[], x: number, z: number, target: Unit | Building | null = null) {
+  const step = spacing(us);
   us.forEach((u, i) => {
     release(w, u, x, z); u.deployT = -1;
-    const r = 2.6 * Math.sqrt(i), a = i * 2.4;
+    const r = step * Math.sqrt(i), a = i * 2.4;
     const o = u.order; o.type = 'guard'; o.x = x; o.z = z; o.target = target; o.building = null; o.waypoints = [];
     o.fx = clamp(x + Math.cos(a) * r, 3, w.size - 3); o.fz = clamp(z + Math.sin(a) * r, 3, w.size - 3);
     o.field = null;

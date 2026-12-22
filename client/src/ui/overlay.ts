@@ -3,6 +3,7 @@ import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
 import { floorH, isHero, isInf } from '../sim/config';
 import { UF } from '../host/protocol';
 
+const BAR_BELOW = 0.9;
 const LZ_R = 8, LZ_SECS = 14, LZ_LABEL: Record<string, string> = { airlift: 'LANDING ZONE', paradrop: 'DROP ZONE', ambush: 'AMBUSH POINT' };
 const HEX = new Map<number, string>(), hex = (n: number) => { let s = HEX.get(n); if (s === undefined) HEX.set(n, (s = '#' + n.toString(16).padStart(6, '0'))); return s; };
 const hpCol = (f: number) => (f > 0.6 ? '#5be37a' : f > 0.3 ? '#f0c040' : '#ff5a4a');
@@ -31,10 +32,10 @@ export class Overlay {
     }
     if (fill) { g.fillStyle = fill; g.fill(cached.path); } g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(cached.path);
   }
-  private bar(x: number, y: number, w: number, f: number, col: string) {
-    const g = this.g, x0 = x - w / 2;
-    g.beginPath(); g.rect(x0 - 2, y - 2, w + 4, 8); g.fillStyle = '#05070a'; g.fill();
-    const fw = w * Math.max(0, Math.min(1, f)); if (fw > 0.5) { g.fillStyle = col; g.fillRect(x0, y, fw, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0, y, fw, 1); }
+  private bar(x: number, y: number, w: number, f: number, col: string, h = 4) {
+    const g = this.g, x0 = x - w / 2, b = h / 2;
+    g.beginPath(); g.rect(x0 - b, y - b, w + 2 * b, h + 2 * b); g.fillStyle = '#05070a'; g.fill();
+    const fw = w * Math.max(0, Math.min(1, f)); if (fw > 0.5) { g.fillStyle = col; g.fillRect(x0, y, fw, h); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0, y, fw, 1); }
   }
   private text(s: string, x: number, y: number, col = '#fff', size = 11, bold = true) {
     const g = this.g; g.font = `${bold ? '600 ' : ''}${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y);
@@ -215,15 +216,15 @@ export class Overlay {
     for (const u of cl.units) {
       if (u.garrison) continue;
       if (u.flags & UF.lockedOn) this.lockMark(u, u.flags & UF.lockDone ? 1 : lockOf.get(u.id) ?? 0.5 + 0.5 * Math.sin(now / 160), u.owner === c.me, now);
-      const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp - 0.5, hov = c.hover.unit === u;
+      const mine = u.owner === c.me, selected = sel.has(u.id), hurt = u.hp < u.maxHp * BAR_BELOW, hov = c.hover.unit === u;
       if (u.rank > 0) { const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20) this.chevrons(p.x - (isInf(u.kind) ? 18 : 22), p.y + 2, u.rank); }
-      if (isHero(u.kind)) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), top = this.P(u.x, u.y + 4.2, u.z); g.beginPath(); g.ellipse(base.x, base.y + 2, 24, 11, 0, 0, 6.283); g.strokeStyle = u.stealth ? 'rgba(255,211,77,.35)' : '#ffd34d'; g.lineWidth = 2; g.stroke(); this.text('♛', top.x, top.y, '#ffd34d', 14); }
+      if (isHero(u.kind)) { const top = this.P(u.x, u.y + 4.8, u.z); this.text('♛', top.x, top.y, '#ffd34d', 14); }
       if (!selected && !hurt && !hov) continue;
       const p = this.P(u.x, u.y + (u.kind === 'heli' || u.kind === 'chinook' ? 3 : 2.4), u.z); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
       const col = hex(cl.players[u.owner]?.color ?? 0xffffff);
       if (selected || hov) { const base = this.P(u.x, cl.terrain.heightAt(u.x, u.z), u.z), rx = isInf(u.kind) ? 13 : 20, ry = isInf(u.kind) ? 6 : 9; g.beginPath(); g.ellipse(base.x, base.y + 2, rx, ry, 0, 0, 6.283); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = selected ? '#9ff0b4' : col; g.lineWidth = selected ? 2 : 1.5; g.stroke(); }
-      const bw = isInf(u.kind) ? 26 : 34, gn = groupOf.get(u.id);
-      this.bar(p.x, p.y, bw, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a');
+      const inf = isInf(u.kind), bw = inf ? 20 : 34, gn = groupOf.get(u.id);
+      this.bar(p.x, p.y, bw, u.hp / u.maxHp, mine || hov ? hpCol(u.hp / u.maxHp) : '#ff6b5a', inf ? 2 : 4);
       if (selected && gn !== undefined) this.pill(String(gn), p.x + bw / 2 + 9, p.y, '#9ff0b4', 9);
       if (selected && u.deploy) this.pill(u.deploy === 1 ? 'SETTING UP' : u.lock >= 0 ? 'LOCK-ON' : 'DEPLOYED', p.x, p.y - 6, '#ffd34d', 9, -1, true);
       if (selected && u.flags & UF.tandem) this.pill('TANDEM', p.x, p.y - 6, '#ff9a3c', 9, -1, true);

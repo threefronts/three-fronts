@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { SimClient, ViewUnit } from '../client/client';
+import type { SimClient, ViewUnit, ViewWreck } from '../client/client';
 import { BTYPES, P_STRIDE, UF } from '../host/protocol';
 import { buildingMaterial, ghostify, inkScenery, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { SPOT, SPOTS, updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
-import { cloneBalance, floorH, GRAV } from '../sim/config';
+import { cloneBalance, floorH, GRAV, isHero } from '../sim/config';
 import { daylight } from '../sim/daycycle';
+import { hullSize } from '../sim/hull';
 import { Rng } from '../sim/rng';
+import { turretAt } from './turretToss';
 import { bakeCity, blankTex, type CityBake } from './roads';
 import { BridgeView } from './bridges';
 import * as BM from './buildingModels';
@@ -16,7 +18,7 @@ import { footStyle, TrackMarks, treadStyle } from './trackMarks';
 import { PanelTiles } from './tiles';
 import type { ViewBuilding } from '../client/client';
 import * as M from './models';
-import { infantry, skinnedDepthMaterial, type InfantryKind } from './infantry';
+import { infantry, skinnedDepthMaterial, UNIT_SCALE, type InfantryKind } from './infantry';
 import { vehicles } from './vehicles';
 import { BuildingLayers, buildingModels } from './buildingGlb';
 import type { Stage } from './stage';
@@ -69,7 +71,7 @@ const BAL = cloneBalance();
 const FACTION_TINT: Record<string, [number, number, number]> = { aegis: [0x7f93a6, 0x2e3a46, 0.6], dominion: [0xa8483e, 0x6a2a22, 0.6], militia: [0xd2b27c, 0x8a6e4c, 0.65] };
 const HEADS = ['gunHead', 'mgHead', 'rocketHead', 'flakHead', 'heavyGun', 'patriotHead', 'zuHead', 'howitzerHead', 'mortarHead'];
 const FACTION_CAMO: Record<string, number> = { aegis: 2, dominion: 0, militia: 1 };
-const FACTION_SCALE: Record<string, Record<string, number>> = { aegis: { tank: 1.05, heli: 1.05 }, dominion: { tank: 1.14, howitzer: 1.1 }, militia: { tank: 0.86, howitzer: 0.9, heli: 0.9, squad: 0.95 } };
+const FACTION_SCALE: Record<string, Record<string, number>> = { aegis: { tank: 1.05, heli: 1.05, chinook: 0.85, ironside: 1.16, titan: 1.28 }, dominion: { tank: 1.14, howitzer: 1.1, dragon: 1.25 }, militia: { tank: 0.86, howitzer: 0.9, heli: 0.9, squad: 0.95 } };
 type Style = { walls: number[]; roof: RoofKind; roofs: number[]; props: string[]; facade?: string };
 const FACTION_STYLE: Record<string, Record<string, Partial<Style>>> = {
   aegis: {
@@ -167,6 +169,7 @@ function suspension(s: US, speed: number, heading: number, dt: number) {
   s.rv += (SPRING_K * (tr - s.ra) - SPRING_C * s.rv) * h; s.ra += s.rv * h;
 }
 type US = { x: number; z: number; d: number; mv: number; rec: number; fl: number; seen: number; hp: number; hit: number; rp: number; rpm: number; el: number; n: number; dp: number; wk: number; eg: number; td: number; fd: number; fs: number; m?: number[][]; sv: number; hh: number; pa: number; pv: number; ra: number; rv: number };
+const CORPSE_SECS = 8, FLING_SECS = 0.55, HERO_RING = 0xffd34d;
 const BOMBER_LIFT = 3, BOMBER_SCALE = 0.35;
 export const INF = new Set(['squad', 'rpg', 'sniper', 'phantom', 'medic', 'worker']), AIR = new Set(['heli', 'chinook', 'bomber']), DYN = ['radar', 'coin', 'jib', 'chute', 'dcrate'];
 
@@ -204,7 +207,8 @@ export class WorldView {
   private dirtyMatrices = new WeakSet<THREE.InstancedMesh>();
   private dirtyAttributes = new WeakSet<THREE.BufferAttribute>();
   private previousCounts = new WeakMap<THREE.InstancedMesh, number>();
-  private falls: { x: number; y: number; z: number; yaw: number; t: number; col: [number, number, number, number]; fac: number; s: number; mesh: string }[] = [];
+  private blasts: { x: number; z: number; r: number }[] = [];
+  private falls: { x: number; y: number; z: number; yaw: number; t: number; col: [number, number, number, number]; fac: number; s: number; mesh: string; dx: number; dz: number; up: number }[] = [];
   private prevC = new Map<number, number>(); private workAt = new Map<number, number>(); private builtAt = new Map<number, number>(); private shotAt = new Map<number, number>(); private headYaw = new Map<number, number>();
   private dyn: { k: string; x: number; y: number; z: number; ph: number; sp: number; s: number; id: number }[] = []; private raise: { x: number; y: number; z: number; yaw: number; col: [number, number, number, number]; id: number }[] = []; private flagN = 0; private nowT = 0; private aura: THREE.InstancedMesh; private selRing: THREE.InstancedMesh;
   private m = new THREE.Matrix4(); private e = new THREE.Euler(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private sc = new THREE.Vector3(1, 1, 1); private c = new THREE.Color(); private v3 = new THREE.Vector3(); private e2 = new THREE.Euler();
@@ -430,6 +434,16 @@ export class WorldView {
     st.fs ^= 1; const yaw = -u.heading, side = st.fs ? 0.12 : -0.12, cs = Math.cos(yaw), sn = Math.sin(yaw), t = this.client.terrain;
     for (const [x, z] of pts) this.steps.print(x + sn * side, t.heightAt(x, z), z + cs * side, yaw, 0.17, 0.3, life, now);
   }
+  private fall(x: number, z: number, yaw: number, owner: number, mesh: string, t: number) {
+    if (this.falls.length >= 300) this.falls.shift();
+    const f = { x, y: 0, z, yaw, t, col: [...this.team(owner), 1] as [number, number, number, number], fac: this.fac(owner), s: UNIT_SCALE * this.vs(owner, 'squad'), mesh, dx: 0, dz: 0, up: 0 };
+    const b = this.blasts.find((e) => Math.hypot(x - e.x, z - e.z) < e.r + 1.5);
+    if (b) {
+      const a = Math.hypot(x - b.x, z - b.z) > 0.1 ? Math.atan2(z - b.z, x - b.x) : Math.random() * 6.28, d = Math.min(4, 1 + b.r * 0.4) * (0.6 + Math.random() * 0.6);
+      f.dx = Math.cos(a) * d; f.dz = Math.sin(a) * d; f.up = d * 0.45; f.yaw = Math.PI - a;
+    }
+    this.falls.push(f);
+  }
   private ust(u: ViewUnit, dt: number) {
     let s = this.us.get(u.id);
     if (!s) { s = { x: u.x, z: u.z, d: (u.id * 1.7) % 6, mv: 0, rec: 0, fl: 0, seen: 0, hp: u.hp, hit: 0, rp: u.id, rpm: 0.4, el: 0.06, n: -1, dp: 0, wk: 0, eg: 0, td: 0, fd: 0, fs: 0, sv: 0, hh: u.heading, pa: 0, pv: 0, ra: 0, rv: 0 }; this.us.set(u.id, s); }
@@ -469,11 +483,13 @@ export class WorldView {
       if (au > 60) return; const k = (now / 2200 + ph) % 1;
       for (const [s, a] of [[r, 0.3], [r * (0.1 + 0.9 * k), 0.9 * (1 - k)]]) { this.c.setHex(c.players[o]?.color ?? 0xffffff).multiplyScalar(a); this.m.compose(this.p.set(x, y + 0.4, z), this.q.identity(), this.sc.set(s, 1, s)); this.aura.setMatrixAt(au, this.m); this.aura.setColorAt(au++, this.c); }
     };
+    this.blasts = c.events.flatMap((e) => (e.t === 'expl' ? [{ x: e.x, z: e.z, r: e.r }] : []));
     for (const e of c.events) {
       if ((e.t === 'muzzle' || e.t === 'tracer') && this.heads.length) { const x = e.t === 'muzzle' ? e.x : e.x0, z = e.t === 'muzzle' ? e.z : e.z0; for (const h of this.heads) if (Math.abs(h[0] - x) < 2.2 && Math.abs(h[2] - z) < 2.2) this.shotAt.set(h[3], now); }
-      else if (e.t === 'death' && INF.has(e.k) && this.falls.length < 200) {
+      else if (e.t === 'death' && INF.has(e.k)) {
         const fk = this.faction(e.owner), role = e.k === 'rpg' ? 'rpg' : e.k === 'sniper' ? 'sniper' : 'soldier';
-        this.falls.push({ x: e.x, y: t.heightAt(e.x, e.z), z: e.z, yaw: Math.random() * 6.28, t: now, col: tc(e.owner), fac: this.fac(e.owner), s: 1.12 * this.vs(e.owner, 'squad'), mesh: e.k === 'worker' ? 'worker' : `${role}_${fk}` });
+        const mesh = e.k === 'worker' || e.k === 'medic' ? e.k : `${role}_${fk}`, st = this.us.get(e.id), shown = st?.m && this.frame - st.seen < 3 ? st.m.slice(0, Math.max(1, st.n)) : [];
+        for (const q of shown.length ? shown : [[0, 0, e.x, e.z, 0, 0, st?.hh === undefined ? Math.random() * 6.28 : -st.hh]]) this.fall(q[2], q[3], q[6], e.owner, mesh, now);
       }
     }
     const sites = c.buildings.filter((b) => b.construct < 1 && now - (this.workAt.get(b.id) ?? -1e9) < 1500);
@@ -502,8 +518,8 @@ export class WorldView {
       switch (u.kind) {
         case 'phantom': {
           const m = u.stealth ? this.I.phantomG : this.I.phantom, i = cnt[m.name]++, sy = st.mv > 0.3 ? yaw : -u.turret, gy = t.heightAt(u.x, u.z);
-          this.put(m, i, u.x, gy, u.z, sy, 0, 0, uc, 1.3 * this.vs(u.owner, 'squad')); this.anim(m, i, st.d * 2.2, st.mv, fac, rec);
-          if (!u.stealth) this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.7);
+          this.put(m, i, u.x, gy, u.z, sy, 0, 0, uc, 1.16 * UNIT_SCALE * this.vs(u.owner, 'squad')); this.anim(m, i, st.d * 2.2, st.mv, fac, rec);
+          if (!u.stealth) this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.85);
           break;
         }
         case 'squad': case 'rpg': case 'sniper': {
@@ -520,17 +536,17 @@ export class WorldView {
             const ty = sy + (h - 0.5) * (q[5] > 0.3 ? 0.1 : 0.8); q[6] += Math.atan2(Math.sin(ty - q[6]), Math.cos(ty - q[6])) * Math.min(1, dt * 4);
           }
           const sp = (s: number): [number, number] => [mem[s][2], mem[s][3]];
-          for (let s = n; s < st.n && this.falls.length < 200; s++) { const [x, z] = sp(s); this.falls.push({ x, y: t.heightAt(x, z), z, yaw: sy, t: now, col: tc(u.owner), fac, s: 1.12 * this.vs(u.owner, 'squad'), mesh: mk }); }
+          for (let s = n; s < st.n; s++) { this.fall(...sp(s), sy, u.owner, mk, now); }
           st.n = n; { const pts: [number, number][] = []; for (let s = 0; s < n; s++) { const [px, pz] = sp(s); pts.push([px, pz]); } this.footsteps(u, st, pts, now); }
           const eg0 = u.target && st.mv < 0.25 && !u.garrison ? 1 : 0; st.eg += (eg0 - st.eg) * Math.min(1, dt * (eg0 > st.eg ? 4 : 1.2));
           for (let s = 0; s < n && cnt[mk] < cap; s++) {
             const [x, z] = sp(s), q = mem[s], i = cnt[mk]++, hs = hash(u.id * 5.3 + s * 1.7);
-            this.put(sm, i, x, t.heightAt(x, z), z, q[6], 0, 0, uc, 1.12 * this.vs(u.owner, 'squad'));
+            this.put(sm, i, x, t.heightAt(x, z), z, q[6], 0, 0, uc, UNIT_SCALE * this.vs(u.owner, 'squad'));
             this.anim(sm, i, q[4], q[5], fac + s * 0.01, Math.max(st.eg, s === 0 || s === 3 ? rec : rec * 0.5));
             const pose = Math.max(u.flags & UF.pinned ? 1 : 0, st.eg * (snp ? 2 : rpg ? 1 : hs < 0.4 ? 2 : hs < 0.8 ? 1 : 0));
             const poseAttribute = this.poseAttr.get(sm)!, poses = poseAttribute.array as Float32Array;
             if (poses[i] !== pose) { poses[i] = pose; this.dirtyAttributes.add(poseAttribute); }
-            this.put(this.I.blob, cnt.blob++, x, t.heightAt(x, z) + 0.04, z, sy, 0, 0, tc(u.owner), 0.55);
+            this.put(this.I.blob, cnt.blob++, x, t.heightAt(x, z) + 0.04, z, sy, 0, 0, tc(u.owner), 0.67);
           }
           break;
         }
@@ -545,8 +561,8 @@ export class WorldView {
           const sy = st.mv > 0.3 ? yaw : -u.turret, gy = t.heightAt(u.x, u.z), i = cnt.medic++;
           st.dp += ((u.heal && st.mv < 0.3 ? 1 : 0) - st.dp) * Math.min(1, dt * 6);
           this.footsteps(u, st, [[u.x, u.z]], now);
-          this.put(this.I.medic, i, u.x, gy, u.z, sy, 0, 0, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(this.I.medic, i, st.d * 2.4, st.mv, fac, 0); this.pose(this.I.medic, i, st.dp);
-          this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.55);
+          this.put(this.I.medic, i, u.x, gy, u.z, sy, 0, 0, uc, UNIT_SCALE * this.vs(u.owner, 'squad')); this.anim(this.I.medic, i, st.d * 2.4, st.mv, fac, 0); this.pose(this.I.medic, i, st.dp);
+          this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.67);
           break;
         }
         case 'tank': default: {
@@ -558,7 +574,7 @@ export class WorldView {
           break;
         }
         case 'ironside': {
-          const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt.ironsideHull++, k = this.vs(u.owner, 'tank'), kick = 0.06 * st.rec * st.rec, dh = Math.cos(u.turret - u.heading); cnt.ironsideTurret++;
+          const [pi, ro] = slope(u.x, u.z, u.heading), i = cnt.ironsideHull++, k = this.vs(u.owner, 'ironside'), kick = 0.06 * st.rec * st.rec, dh = Math.cos(u.turret - u.heading); cnt.ironsideTurret++;
           this.put(this.I.ironsideHull, i, u.x, u.y, u.z, yaw, pi + kick * dh, ro, uc, k); this.anim(this.I.ironsideHull, i, st.d, st.mv, fac, 0);
           this.put(this.I.ironsideTurret, i, u.x, u.y + 1.56 * k, u.z, -u.turret, pi * dh + kick, ro * 0.5, uc, k); this.anim(this.I.ironsideTurret, i, 0, 0, fac, rec);
           break;
@@ -575,10 +591,10 @@ export class WorldView {
           break;
         }
         case 'titan': case 'dragon': {
-          const [pi, ro] = slope(u.x, u.z, u.heading), ti = u.kind === 'titan', H = this.I[ti ? 'titanHull' : 'dragonHull'], R = this.I[ti ? 'titanTurret' : 'dragonTurret'], i = cnt[H.name]++; cnt[R.name]++;
+          const [pi, ro] = slope(u.x, u.z, u.heading), ti = u.kind === 'titan', H = this.I[ti ? 'titanHull' : 'dragonHull'], R = this.I[ti ? 'titanTurret' : 'dragonTurret'], i = cnt[H.name]++, k = this.vs(u.owner, u.kind); cnt[R.name]++;
           if (!ti) { st.rpm += ((u.target ? 1 : 0) - st.rpm) * Math.min(1, dt * 1.5); st.rp += dt * st.rpm * 18; }
-          this.put(H, i, u.x, u.y, u.z, yaw, pi, ro, uc); this.anim(H, i, st.d, st.mv, fac, 0);
-          this.put(R, i, u.x, u.y + 1.62, u.z, -u.turret, pi * Math.cos(u.turret - u.heading), ro * 0.5, uc); this.anim(R, i, ti ? 0 : st.rp, 0, fac, ti ? rec : rec * 0.4);
+          this.put(H, i, u.x, u.y, u.z, yaw, pi, ro, uc, k); this.anim(H, i, st.d, st.mv, fac, 0);
+          this.put(R, i, u.x, u.y + 1.62 * k, u.z, -u.turret, pi * Math.cos(u.turret - u.heading), ro * 0.5, uc, k); this.anim(R, i, ti ? 0 : st.rp, 0, fac, ti ? rec : rec * 0.4);
           aura(u.x, u.y, u.z, ti ? BAL.abilities?.aura?.radius ?? 16 : BAL.abilities?.warcry?.radius ?? 20, u.owner, u.id * 0.37);
           break;
         }
@@ -625,8 +641,8 @@ export class WorldView {
           const work = st.mv < 0.2 && (sites.some((b) => near(b.cx, b.cz, Math.max(b.w, b.d) * 2 + 6)) || c.points.some((p) => p.kind === 'supply' && near(p.x, p.z, 7))) ? 1 : 0;
           st.wk += (work - st.wk) * Math.min(1, dt * 3.5);
           this.footsteps(u, st, [[u.x, u.z]], now);
-          this.put(this.I.worker, i, u.x, gy, u.z, sy, 0, 0, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(this.I.worker, i, st.d * 2.4, st.mv, fac, st.wk); this.pose(this.I.worker, i, st.wk);
-          this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.55);
+          this.put(this.I.worker, i, u.x, gy, u.z, sy, 0, 0, uc, UNIT_SCALE * this.vs(u.owner, 'squad')); this.anim(this.I.worker, i, st.d * 2.4, st.mv, fac, st.wk); this.pose(this.I.worker, i, st.wk);
+          this.put(this.I.blob, cnt.blob++, u.x, gy + 0.04, u.z, sy, 0, 0, tc(u.owner), 0.67);
           break;
         }
         case 'chinook': {
@@ -659,35 +675,35 @@ export class WorldView {
             const jg = this.jeepGun[fk], [lx, ly, lz] = [jg.gunX, jg.gunY, 0], at = this.local(u.x, u.y, u.z, yaw, pi, ro, lx, ly, lz);
             const tg = g?.target ? c.unitById.get(g.target) ?? c.bById.get(g.target) : undefined, tx = tg ? ('cx' in tg ? tg.cx : tg.x) : 0, tz = tg ? ('cz' in tg ? tg.cz : tg.z) : 0;
             const gy = tg ? -Math.atan2(tz - u.z, tx - u.x) : -u.turret, j = cnt[gm];
-            if (j < m.instanceMatrix.count) { cnt[gm]++; this.put(m, j, at.x, at.y, at.z, gy, pi, ro, uc, 1.12 * this.vs(u.owner, 'squad')); this.anim(m, j, 0, 0, fac, g?.flash ? 1 : 0); this.pose(m, j, 0); }
+            if (j < m.instanceMatrix.count) { cnt[gm]++; this.put(m, j, at.x, at.y, at.z, gy, pi, ro, uc, UNIT_SCALE * this.vs(u.owner, 'squad')); this.anim(m, j, 0, 0, fac, g?.flash ? 1 : 0); this.pose(m, j, 0); }
           }
           break;
         }
       }
     }
     for (let i = this.falls.length - 1; i >= 0; i--) {
-      const f = this.falls[i], k = (now - f.t) / 1000; if (k > 3.2) { this.falls.splice(i, 1); continue; }
-      const sm = this.I[f.mesh]; if (!sm || cnt[f.mesh] >= sm.instanceMatrix.count) continue; const e = Math.min(1, k * 2.6), j = cnt[f.mesh]++;
-      const sink = f.y - Math.max(0, k - 2.2) * 0.5;
-      if (sm.customDepthMaterial) { this.put(sm, j, f.x, sink, f.z, f.yaw, 0, 0, f.col, f.s); this.anim(sm, j, k, -1, f.fac, 0); }
-      else { this.put(sm, j, f.x, sink + Math.sin(e * Math.PI) * 0.15, f.z, f.yaw, e * e * 1.45, 0, f.col, f.s); this.anim(sm, j, 0, 0, f.fac, 0); }
+      const f = this.falls[i], k = (now - f.t) / 1000; if (k > CORPSE_SECS) { this.falls.splice(i, 1); continue; }
+      const sm = this.I[f.mesh]; if (!sm || cnt[f.mesh] >= sm.instanceMatrix.count) continue; const j = cnt[f.mesh]++, air = Math.min(1, k / FLING_SECS), x = f.x + f.dx * air, z = f.z + f.dz * air;
+      const y = t.heightAt(x, z) + f.up * 4 * air * (1 - air) - Math.max(0, k - CORPSE_SECS + 1) * 0.5;
+      this.put(sm, j, x, y, z, f.yaw, 0, 0, f.col, f.s); this.anim(sm, j, k, -1, f.fac, 0);
       this.pose(sm, j, 0);
     }
     const dark: [number, number, number, number] = [0, 0, 0, 0.16];
-    let heat = 0, fac = 0;
-    const W = (m: THREE.InstancedMesh, x: number, y: number, z: number, yw: number, p: number, r: number) => { const i = cnt[m.name]++; this.put(m, i, x, y, z, yw, p, r, dark); this.anim(m, i, 0, heat, fac, 0); };
+    let heat = 0, fac = 0, size = 1;
+    const W = (m: THREE.InstancedMesh, x: number, y: number, z: number, yw: number, p: number, r: number) => { const i = cnt[m.name]++; this.put(m, i, x, y, z, yw, p, r, dark, size); this.anim(m, i, 0, heat, fac, 0); };
+    const tossed = (m: THREE.InstancedMesh, w: ViewWreck, seat: number) => { const p = turretAt(w, seat * size, t); W(m, p.x, p.y, p.z, p.yaw, p.pitch, p.roll); };
     for (const w of c.wrecks) {
-      const yaw = -w.heading + (w.id % 7) * 0.05, fk = this.faction(w.owner); heat = Math.max(0, 1 - w.t / 35); fac = this.fac(w.owner);
+      const yaw = -w.heading + (w.id % 7) * 0.05, fk = this.faction(w.owner); heat = Math.max(0, 1 - w.t / 35); fac = this.fac(w.owner); size = this.vs(w.owner, w.kind === 'aa' || w.kind === 'apc' || w.kind === 'hunter' ? 'tank' : w.kind);
       if (w.kind === 'tank') {
         const hk = fk === 'aegis' ? 'wTankHull' : `wTankHull_${fk}`, tk = fk === 'aegis' ? 'wTankTurret' : `wTankTurret_${fk}`;
-        W(this.I[hk], w.x, w.y, w.z, yaw, 0.04, 0.05); W(this.I[tk], w.x - 0.3, w.y + 1.35, w.z, yaw + 0.8 + (w.id % 5) * 0.3, 0.1, 0.2);
+        W(this.I[hk], w.x, w.y, w.z, yaw, 0.04, 0.05); tossed(this.I[tk], w, 1.35);
       } else if (w.kind === 'howitzer') W(this.I[fk === 'aegis' ? 'wHowHull' : `wHowHull_${fk}`], w.x, w.y, w.z, yaw, 0.03, 0.08);
       else if (w.kind === 'heli') W(this.I[fk === 'aegis' ? 'wHeli' : `wHeli_${fk}`], w.x, Math.max(w.y, t.heightAt(w.x, w.z)) + 0.7, w.z, yaw, 0.15, 0.7);
-      else if (w.kind === 'titan' || w.kind === 'dragon') { W(this.I[w.kind + 'Hull'], w.x, w.y, w.z, yaw, 0.05, 0.06); W(this.I[w.kind + 'Turret'], w.x - 0.4, w.y + 1.5, w.z, yaw + 1.1 + (w.id % 5) * 0.3, 0.14, 0.25); }
+      else if (w.kind === 'titan' || w.kind === 'dragon') { W(this.I[w.kind + 'Hull'], w.x, w.y, w.z, yaw, 0.05, 0.06); tossed(this.I[w.kind + 'Turret'], w, 1.5); }
       else if (w.kind === 'chinook') W(this.I.wChinook, w.x, Math.max(w.y, t.heightAt(w.x, w.z)) + 1.1, w.z, yaw, 0.1, 0.45);
       else if (w.kind === 'builder') W(this.I.wBuilder, w.x, w.y, w.z, yaw, 0.03, 0.1);
       else if (w.kind === 'apc') W(this.I[fk === 'aegis' ? 'wApc' : `wApc_${fk}`], w.x, w.y, w.z, yaw, 0.03, 0.1);
-      else if (w.kind === 'ironside') { W(this.I.wIronsideHull, w.x, w.y, w.z, yaw, 0.04, 0.05); W(this.I.wIronsideTurret, w.x - 0.3, w.y + 1.45, w.z, yaw + 0.9 + (w.id % 5) * 0.3, 0.12, 0.2); }
+      else if (w.kind === 'ironside') { W(this.I.wIronsideHull, w.x, w.y, w.z, yaw, 0.04, 0.05); tossed(this.I.wIronsideTurret, w, 1.45); }
       else if (w.kind === 'hunter') W(this.I.wHunterHull, w.x, w.y, w.z, yaw, 0.03, 0.1);
       else if (w.kind === 'truck' || w.kind === 'jeep' || w.kind === 'vbied') W(this.I.wTruck, w.x, w.y, w.z, yaw, -0.04, 0.12);
       else if (!INF.has(w.kind)) { W(this.I.wTankHull, w.x, w.y, w.z, yaw, 0.04, 0.05); W(this.I.wTankTurret, w.x - 0.3, w.y + 1.35, w.z, yaw + 0.8 + (w.id % 5) * 0.3, 0.1, 0.2); }
@@ -746,13 +762,17 @@ export class WorldView {
     for (const b of c.buildings) if (b.research && b.state === 0 && gm.count < 64) this.put(gm, gm.count++, b.cx, b.baseY + b.floors * floorH(b.type) + 3.4 + Math.sin(T * 2 + b.id) * 0.2, b.cz, this.stage.yaw, T * 2.2, 0, [...this.team(b.owner), 1] as [number, number, number, number], 1.4);
     this.commit(gm, this.teamAttr.get(gm));
     const sel = (globalThis as { __game?: { ctx?: { sel?: Set<number> } } }).__game?.ctx?.sel; let sn = 0;
-    if (sel) for (const id of sel) {
-      const u = c.unitById.get(id); if (!u || u.garrison || sn >= 400) continue;
-      const r = (INF.has(u.kind) ? 1.9 : u.kind === 'titan' || u.kind === 'dragon' ? 3.4 : u.kind === 'ironside' ? 3.0 : u.kind === 'heli' ? 3.1 : u.kind === 'chinook' ? 5 : 2.6) * (1 + 0.06 * Math.sin(now / 160)), [pi, ro] = slope(u.x, u.z, u.heading);
+    const ring = (u: ViewUnit, grow: number, color: number) => {
+      if (u.garrison || sn >= 400) return;
+      const len = AIR.has(u.kind) ? undefined : hullSize(this.faction(u.owner), u.kind)?.[0];
+      const r = (INF.has(u.kind) ? 2.1 : len ? len / 2 + 0.4 : u.kind === 'heli' ? 3.1 : u.kind === 'chinook' ? 4.3 : 2.6) * grow, [pi, ro] = slope(u.x, u.z, u.heading);
       this.e.set(ro, -u.heading, pi, 'YZX'); this.m.compose(this.p.set(u.x, t.heightAt(u.x, u.z) + 0.1, u.z), this.q.setFromEuler(this.e), this.sc.set(r * 2, 1, r * 2));
-      this.selRing.setMatrixAt(sn, this.m); this.selRing.setColorAt(sn++, this.c.setHex(c.players[u.owner]?.color ?? 0xffffff));
+      this.selRing.setMatrixAt(sn, this.m); this.selRing.setColorAt(sn++, this.c.setHex(color));
       this.dirtyMatrices.add(this.selRing); this.dirtyAttributes.add(this.selRing.instanceColor!);
-    }
+    };
+    sprung = null;
+    for (const u of c.units) if (isHero(u.kind)) ring(u, 1.18, HERO_RING);
+    if (sel) for (const id of sel) { const u = c.unitById.get(id); if (u) ring(u, 1 + 0.06 * Math.sin(now / 160), c.players[u.owner]?.color ?? 0xffffff); }
     this.selRing.count = sn; this.commit(this.selRing, this.selRing.instanceColor);
     const fm = this.props.flag;
     if (this.raise.length || fm.count !== this.flagN) {

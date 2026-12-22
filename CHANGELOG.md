@@ -4,6 +4,20 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Vehicles collide by the hull you see: long tanks keep their distance nose to tail, small ones pack closer, and only what is under the hull gets run over.
+- Infantry are drawn larger, and their kit glows faintly in player colour at night.
+- Dying soldiers fall where they stood and stay on the ground for a while; explosions throw them back.
+- Damaged vehicles and aircraft smoke below 60% health and burn below 30%.
+- A destroyed tank's turret is blown off and lands beside the wreck.
+- Shells and bombs that hit water throw up spray and ripples.
+- Hero tanks are bigger, and the USA hero tank has a single heavy cannon and rocket pods. The Chinook is a little smaller.
+- Clearer battles: explosion smoke fades sooner, heat haze no longer bends units, and unit health bars show below 90% health, or when selected or hovered.
+- Headquarters, flak guns, barracks, two apartment blocks and the small shop are bigger, so they fit the units beside them.
+- Cleaner picture: the dot and checker patterns and the stepped brightness are gone; outlines and cel shading stay.
+- Player colours stay strong at night instead of fading to grey.
+- The hero ring lies on the ground around the unit instead of over it.
+- The USA Paladin, APC and Humvee carry player colour on top as well.
+
 ## v0.11.0 - 2026-12-20
 
 - Units moved as a group keep their formation and travel at the pace of the slowest unit.

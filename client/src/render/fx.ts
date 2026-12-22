@@ -12,8 +12,10 @@ import { Lasers } from './lasers';
 import type { GameEvent } from '../sim/world';
 import { floorH } from '../sim/config';
 import { INF } from './worldView';
+import { turretAt, turretFlying } from './turretToss';
 
-const SCUD_TAIL = 3;
+const SCUD_TAIL = 3, SMOKING = 0.6, BURNING = 0.3;
+const HERO_BARREL: Record<string, number> = { titan: 5.6, dragon: 4.7, ironside: 5 };
 const WASH_RATE: Record<string, number> = { low: 0.35, medium: 0.65, high: 1, ultra: 1.3 };
 const SAND = [0.7, 0.58, 0.4], GRIT = [0.5, 0.49, 0.46], ASH = [0.2, 0.19, 0.18], SPRAY = [0.86, 0.9, 0.95], LEAF = [0.32, 0.42, 0.18];
 const HEAD0 = [1, 0.85, 0.5, 1], HEAD1 = [1, 0.4, 0.1, 0];
@@ -267,13 +269,14 @@ export class Fx {
     const cam = this.stage.target;
     switch (ev.t) {
       case 'expl': { this.stage.addHeat(ev.x, ev.y + 1.5, ev.z, Math.max(5, ev.r * 2.2), 1.2); { const big = ev.w === 'shell' || ev.w === 'bomb'; FLASH.push(ev.x, ev.y + 1.5, ev.z, Math.max(6, ev.r * (big ? 3.2 : 2.4)), [1, 0.62, 0.28], big ? 2.4 : 1.4); }
-        const r = Math.max(1.5, ev.r), big = r >= 5, heavy = ev.w === 'shell' || ev.w === 'bomb', dc = this.dustC;
+        const r = Math.max(1.5, ev.r), big = r >= 5, heavy = ev.w === 'shell' || ev.w === 'bomb', dc = this.dustC, tr = this.client.terrain;
+        if (tr.heightAt(ev.x, ev.z) < tr.waterLevel && ev.y < tr.waterLevel + 1.5) { this.splash(ev.x, tr.waterLevel + 0.1, ev.z, r); break; }
         this.glow.spawn(ev.x, ev.y + 0.6, ev.z, 0, 0, 0, 0.08, r * 1.6, r * 2.4, [1, 0.9, 0.7, 0.85], [1, 0.6, 0.2, 0]);
         for (let k = 0, n = big ? 12 : 8, a0 = Math.random(); k < n; k++) { const a = (k + a0) / n * 6.283, sp = r * (k % 2 ? 9 : 14); this.glow.spawn(ev.x, ev.y + 0.8, ev.z, Math.cos(a) * sp, r * 2, Math.sin(a) * sp, 0.17, r * 0.55, r * 0.25, [1, 0.95, 0.55, 1], [1, 0.45, 0.05, 0], 0.82); }
         this.glow.spawn(ev.x, ev.y + 0.5, ev.z, 0, 0, 0, 0.2, r * 1.2, r * 2.0, [1, 0.7, 0.3, 0.6], [1, 0.35, 0.05, 0]);
         this.puffs(this.glow, 4 + Math.round(r * 1.6), ev.x, ev.y + 0.6, ev.z, { sp: r * 0.8, up: r * 1.4, life: [0.45, 1.0], s0: r * 0.7, s1: r * 1.7, c0: [1, 0.5, 0.12, 0.7], c1: [0.3, 0.04, 0, 0], drag: 0.93, jit: r * 0.6 });
-        this.puffs(this.smoke, 4 + Math.round(r * 1.8), ev.x, ev.y + 1, ev.z, { sp: r * 0.5, up: r * 1.0, life: [big ? 4 : 2.4, big ? 7.5 : 5], s0: r * 0.7, s1: r * 2.4, c0: [0.05, 0.045, 0.04, 0.62], c1: [0.24, 0.23, 0.22, 0], drag: 0.985, jit: r * 0.6 });
-        this.puffs(this.smoke, 5 + Math.round(r * 2.5), ev.x, ev.y + 0.3, ev.z, { sp: r * 2.4, up: 0, life: [1.2, 2.6], s0: r * 0.7, s1: r * 2.8, c0: [dc[0] * 0.85, dc[1] * 0.85, dc[2] * 0.85, 0.6], c1: [dc[0], dc[1], dc[2], 0], drag: 0.92, flat: true, jit: r * 0.5 });
+        this.puffs(this.smoke, 4 + Math.round(r * 1.8), ev.x, ev.y + 1, ev.z, { sp: r * 0.5, up: r * 1.0, life: [big ? 2.4 : 1.5, big ? 4.5 : 3], s0: r * 0.7, s1: r * 2.1, c0: [0.05, 0.045, 0.04, 0.55], c1: [0.24, 0.23, 0.22, 0], drag: 0.985, jit: r * 0.6 });
+        this.puffs(this.smoke, 5 + Math.round(r * 2.5), ev.x, ev.y + 0.3, ev.z, { sp: r * 2.4, up: 0, life: [0.8, 1.7], s0: r * 0.7, s1: r * 2.4, c0: [dc[0] * 0.85, dc[1] * 0.85, dc[2] * 0.85, 0.4], c1: [dc[0], dc[1], dc[2], 0], drag: 0.92, flat: true, jit: r * 0.5 });
         if (heavy) this.puffs(this.smoke, 4 + Math.round(r), ev.x, ev.y + 0.5, ev.z, { sp: r * 0.5, up: r * 4.5, life: [1.2, 2.4], s0: r * 0.5, s1: r * 1.6, c0: [dc[0] * 0.7, dc[1] * 0.7, dc[2] * 0.7, 0.75], c1: [dc[0], dc[1], dc[2], 0], drag: 0.9, grav: 6, jit: r * 0.3 });
         this.puffs(this.glow, 6 + Math.round(r * 3), ev.x, ev.y + 0.5, ev.z, { sp: r * 4.5, up: r * 4, life: [0.35, 0.9], s0: 0.28, s1: 0.08, c0: [1, 0.85, 0.5, 1], c1: [1, 0.3, 0.05, 0], drag: 0.975, grav: 26 });
         this.addDebris(ev.x, ev.y, ev.z, 3 + Math.round(r * 1.5), this.dustHex, 0.6 + r * 0.12, 1, 0.3);
@@ -295,7 +298,7 @@ export class Fx {
       case 'muzzle': {
         if (ev.w === 'cannon' || ev.w === 'shell') this.stage.addHeat(ev.x, ev.y, ev.z, 4, 0.5);
         if (ev.w === 'cannon' || ev.w === 'shell') FLASH.push(ev.x, ev.y, ev.z, ev.w === 'shell' ? 9 : 7, [1, 0.75, 0.4], 1.1);
-        const w = ev.w, ch = Math.cos(ev.h), sh = Math.sin(ev.h), L = w === 'shell' ? 4.6 : w === 'cannon' ? 4.2 : w === 'rocket' ? 1.4 : 0.9;
+        const w = ev.w, ch = Math.cos(ev.h), sh = Math.sin(ev.h), L = ev.k && HERO_BARREL[ev.k] ? HERO_BARREL[ev.k] : w === 'shell' ? 4.6 : w === 'cannon' ? 4.2 : w === 'rocket' ? 1.4 : 0.9;
         const x = ev.x + ch * L, z = ev.z + sh * L, y = ev.y;
         if (w === 'rifle') { this.rifleFlash(ev.x, ev.y, ev.z, x, y, z, ch, sh); break; }
         if (w === 'rocket' && ev.k === 'rpg') { this.launch(ev.x, ev.z, x, y, z, ch, sh, this.client.setup[ev.owner]?.faction === 'aegis'); break; }
@@ -313,7 +316,9 @@ export class Fx {
         }
         break;
       }
-      case 'death': this.glow.spawn(ev.x, ev.y + 1, ev.z, 0, 1, 0, 0.5, 3, 7, [1, 0.6, 0.2, 0.9], [0.3, 0.05, 0, 0]); this.puffs(this.smoke, 8, ev.x, ev.y + 1, ev.z, { sp: 3, up: 4, life: [2, 5], s0: 1.4, s1: 4, c0: [0.05, 0.05, 0.05, 0.7], c1: [0.2, 0.2, 0.2, 0] }); break;
+      case 'death':
+        if (INF.has(ev.k)) { const dc = this.dustC; this.puffs(this.smoke, 2, ev.x, this.client.terrain.heightAt(ev.x, ev.z) + 0.2, ev.z, { sp: 1, up: 0.3, life: [0.5, 1], s0: 0.4, s1: 1.2, c0: [dc[0], dc[1], dc[2], 0.3], c1: [dc[0], dc[1], dc[2], 0], flat: true }); break; }
+        this.glow.spawn(ev.x, ev.y + 1, ev.z, 0, 1, 0, 0.5, 3, 7, [1, 0.6, 0.2, 0.9], [0.3, 0.05, 0, 0]); this.puffs(this.smoke, 8, ev.x, ev.y + 1, ev.z, { sp: 3, up: 4, life: [2, 5], s0: 1.4, s1: 4, c0: [0.05, 0.05, 0.05, 0.7], c1: [0.2, 0.2, 0.2, 0] }); break;
       case 'bomber': {
         const f = this.client.setup[ev.owner]?.faction;
         const fk: FactionKey = f === 'dominion' || f === 'militia' ? f : 'aegis';
@@ -448,8 +453,13 @@ export class Fx {
     }
     for (const wr of c.wrecks) {
       if (wr.t > 70) continue;
+      if (turretFlying(wr) && FOG.sample(wr.x, wr.z) >= 0.99) {
+        const p = turretAt(wr, 1.4, c.terrain);
+        this.smoke.spawn(p.x + (Math.random() - 0.5) * 0.6, p.y + (Math.random() - 0.5) * 0.6, p.z + (Math.random() - 0.5) * 0.6, 0, 0.4, 0, 0.7 + Math.random() * 0.6, 0.9, 2, [0.06, 0.055, 0.05, 0.35], [0.25, 0.24, 0.23, 0], 0.98);
+        this.glow.spawn(p.x, p.y, p.z, 0, 0, 0, 0.14, 1.1, 0.3, HEAD0, HEAD1);
+      }
       const k = (this.wreckT.get(wr.id) ?? 0) + dt, hot = wr.t < 25;
-      if (hot && FOG.sample(wr.x, wr.z) >= 0.99) { const f = 1 - wr.t / 25, gy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) : wr.y + 0.6; this.flames.add(wr.x, gy, wr.z, 0.7 + 0.6 * f, 1.1 + 1.6 * f, 0.5 + 0.5 * f, wr.id * 0.618); this.flames.plume(wr.x, gy, wr.z, 1.4 + 0.6 * f, 3.5 + 2 * f, 0.4 + 0.5 * f, wr.id * 0.31); }
+      if (hot && FOG.sample(wr.x, wr.z) >= 0.99) { const f = 1 - wr.t / 25, gy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) : wr.y + 0.6; this.flames.add(wr.x, gy, wr.z, 0.7 + 0.6 * f, 1.1 + 1.6 * f, 0.5 + 0.5 * f, wr.id * 0.618); this.flames.plume(wr.x, gy, wr.z, 1.2 + 0.4 * f, 2.4 + 1.2 * f, 0.25 + 0.3 * f, wr.id * 0.31); }
       if (k > (hot ? 0.12 : 0.35)) {
         this.wreckT.set(wr.id, 0); const jx = (Math.random() - 0.5) * 1.2, jz = (Math.random() - 0.5) * 1.2, hy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) + 0.6 : wr.y + 1.3;
         if (Math.random() < (hot ? 0.45 : 1)) this.smoke.spawn(wr.x + jx, hy + 0.3, wr.z + jz, (Math.random() - 0.5) * 0.6, 2.2, (Math.random() - 0.5) * 0.6, hot ? 5 : 3.5, 0.8, hot ? 3.6 : 2.6, [0.03, 0.03, 0.03, hot ? 0.65 : 0.45], [0.2, 0.2, 0.2, 0], 0.99);
@@ -485,7 +495,7 @@ export class Fx {
     }
     for (let i = 0; i < this.bFires.length; i += 5) { const f = this.bFires[i + 3]; this.flames.add(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 0.8 + 0.5 * f, 1.3 + 1.7 * f, 0.55 + 0.45 * f, this.bFires[i + 4]); this.flames.plume(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 2 + 1.2 * f, 5 + 4 * f, 0.5 + 0.5 * f, this.bFires[i + 4] * 0.7); }
     for (const p of c.points) if (p.kind === 'rig' && c.explored(p.x, p.z)) this.flames.lightOnlyFire(p.x - 3.6, p.baseY + 9, p.z + 3.6, 30, 1.5, p.id);
-    this.trails(dt);
+    this.trails(dt); this.wounds(dt);
     const L = this.light.value, st = this.stage;
     L.copy(st.hemi.color).multiplyScalar(st.hemi.intensity * 0.42); this.col.copy(st.sun.color).multiplyScalar(st.sun.intensity * 0.22); L.add(this.col);
     const simDt = c.paused ? 0 : dt * c.speed;
@@ -517,6 +527,25 @@ export class Fx {
       }
     }
     if (Math.random() < dt) for (const id of this.uPrev.keys()) if (!c.unitById.has(id)) this.uPrev.delete(id);
+  }
+
+  private splash(x: number, y: number, z: number, r: number) {
+    const foam = [...SPRAY, 0.75], gone = [...SPRAY, 0];
+    this.puffs(this.smoke, 6 + Math.round(r * 2), x, y, z, { sp: r * 0.35, up: r * 3.2, life: [0.9, 1.5], s0: r * 0.35, s1: r * 0.9, c0: foam, c1: gone, drag: 0.96, grav: 9, jit: r * 0.3 });
+    this.puffs(this.smoke, 8 + Math.round(r * 2), x, y, z, { sp: r * 2.6, up: r * 1.6, life: [0.5, 1], s0: r * 0.2, s1: r * 0.4, c0: foam, c1: gone, drag: 0.97, grav: 12, jit: r * 0.4 });
+    this.puffs(this.smoke, 6, x, y, z, { sp: r * 1.6, up: 0, life: [1, 1.8], s0: r * 0.5, s1: r * 1.6, c0: [...SPRAY, 0.35], c1: gone, drag: 0.92, flat: true, jit: r * 0.5 });
+    for (let k = 0; k < 3; k++) this.later.push({ t: k * 0.28, f: () => this.addRing(x, y, z, r * (0.8 + k * 0.25), 0xdcebf5, 1.3, 0.4 - k * 0.1) });
+  }
+
+  // damaged vehicles and aircraft trail smoke, badly damaged ones burn, so their state reads without a health bar
+  private wounds(dt: number) {
+    for (const u of this.client.units) {
+      const f = u.hp / u.maxHp; if (u.garrison || INF.has(u.kind) || f >= SMOKING || FOG.sample(u.x, u.z) < 0.99) continue;
+      const burning = f < BURNING, air = u.kind === 'heli' || u.kind === 'chinook', c = burning ? 0.04 : 0.4;
+      const x = u.x - Math.cos(u.heading) * 0.9, z = u.z - Math.sin(u.heading) * 0.9, y = u.y + (air ? 1.6 : 1.3);
+      if (burning) this.flames.add(x, y - 0.2, z, 0.45, 0.7, 0.75, u.id * 0.618);
+      if (Math.random() < dt * (burning ? 8 : 4)) this.smoke.spawn(x + (Math.random() - 0.5) * 0.5, y + 0.3, z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4, 1.9, (Math.random() - 0.5) * 0.4, burning ? 2 : 1.5, 0.45, burning ? 1.9 : 1.4, [c, c, c, burning ? 0.55 : 0.35], [c + 0.15, c + 0.15, c + 0.15, 0], 0.985);
+    }
   }
 
   private rotorWash(u: ViewUnit, s: { t: number }) {

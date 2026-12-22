@@ -56,7 +56,7 @@ export function killUnit(w: World, u: Unit, by: number) {
   if (by >= 0 && w.players[by]) { const p = w.players[by], kv = p.kv ??= {}; p.kills++; kv[u.owner] = (kv[u.owner] ?? 0) + 1; bump(p.tally.killed, u.kind); }
   onUnitDestroyed(w, u, by, unitDef(w, u.owner, u.kind).cost);
   if (!isInf(u.kind)) { u.wreckT = 0; w.wrecks.push(u); if (w.wrecks.length > 40) w.wrecks.shift(); }
-  w.emit({ t: 'death', x: u.x, y: u.y, z: u.z, k: u.kind, owner: u.owner });
+  w.emit({ t: 'death', id: u.id, x: u.x, y: u.y, z: u.z, k: u.kind, owner: u.owner });
   if (isHero(u.kind)) { const p = w.players[u.owner]; p.heroCd = w.cfg.hero.respawn; p.heroLost++; w.emit({ t: 'heroLost', x: u.x, z: u.z, k: u.kind, owner: u.owner }); }
 }
 
