@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.12.0 - 2026-12-22
+
 - Vehicles collide by the hull you see: long tanks keep their distance nose to tail, small ones pack closer, and only what is under the hull gets run over.
 - Infantry are drawn larger, and their kit glows faintly in player colour at night.
 - Dying soldiers fall where they stood and stay on the ground for a while; explosions throw them back.
