@@ -17,7 +17,7 @@ export function makeNoiseTexture(size = 256): THREE.DataTexture {
     data[(y * size + x) * 4 + c] = Math.min(255, Math.max(0, ((v / tot - 0.5) * 1.8 + 0.5) * 255));
   }
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
 
@@ -34,6 +34,21 @@ export function makePuffTexture(size = 128): THREE.CanvasTexture {
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+}
+
+// RG: normal of a cluster of overlapping billows, B: height (erodes first where low), A: silhouette.
+export function makeSmokeTexture(size = 128): THREE.DataTexture {
+  const rng = new Rng(7), lobes = [[0, 0, 0.55]];
+  for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.283 + rng.next() * 0.5, d = 0.38 + rng.next() * 0.2; lobes.push([Math.cos(a) * d, Math.sin(a) * d, 0.2 + rng.next() * 0.14]); }
+  for (let i = 0; i < 7; i++) lobes.push([(rng.next() - 0.5) * 0.8, (rng.next() - 0.5) * 0.8, 0.18 + rng.next() * 0.16]);
+  for (let i = 0; i < 26; i++) { const a = rng.next() * 6.283, d = 0.3 + rng.next() * 0.52; lobes.push([Math.cos(a) * d, Math.sin(a) * d, 0.07 + rng.next() * 0.09]); }
+  const height = (x: number, y: number) => { let s = 0; for (const [cx, cy, r] of lobes) { const q = r * r - (x - cx) ** 2 - (y - cy) ** 2; if (q > 0) s += Math.sqrt(q) ** 4; } return s ** 0.25; };
+  const data = new Uint8Array(size * size * 4), e = 2 / size;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i + 0.5) * e - 1, y = (j + 0.5) * e - 1, h = height(x, y), nx = (height(x - e, y) - height(x + e, y)) / (2 * e), ny = (height(x, y - e) - height(x, y + e)) / (2 * e), l = Math.hypot(nx, ny, 1);
+    data.set([(nx / l * 0.5 + 0.5) * 255, (ny / l * 0.5 + 0.5) * 255, Math.min(1, h / 0.6) * 255, Math.min(1, h * 12) * 255], (j * size + i) * 4);
+  }
+  const t = new THREE.DataTexture(data, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
 const DETAIL_FS = `varying vec2 vUv;

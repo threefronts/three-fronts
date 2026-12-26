@@ -25,28 +25,33 @@ float fbm(vec3 p){ return 0.5*vn(p) + 0.25*vn(p*2.03 + 3.1) + 0.125*vn(p*4.01 + 
 // The quad sits in front of the volume so the depth test never clips its near half; the scene depth texture ends the march.
 export class Flames {
   private a = new Float32Array(FIRE_CAP * 4); private b = new Float32Array(FIRE_CAP * 4); private n = 0;
-  private glows: number[] = [];
+  private glows: number[] = []; private c = new Float32Array(FIRE_CAP * 2); private blasts: { x: number; z: number; r: number; t: number }[] = [];
   private balls: { x: number; y: number; z: number; r: number; t: number; life: number; seed: number }[] = [];
   private mat: THREE.ShaderMaterial; mesh: THREE.Mesh;
   constructor(scene: THREE.Scene, light: { value: THREE.Color }) {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uTime: { value: 0 }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, ...SOFT },
-      vertexShader: `attribute vec4 iA, iB; varying vec3 vW; varying vec4 vA, vB;
-        void main(){ vA = iA; vB = iB;
+      vertexShader: `attribute vec4 iA, iB; attribute vec2 iC; varying vec3 vW; varying vec4 vA, vB; varying vec2 vC;
+        void main(){ vA = iA; vB = iB; vC = iC;
           vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
           float R = length(vec3(iA.w, iB.x, iA.w)); vW = iA.xyz + cz*R + (r*position.x + u*position.y)*2.0*R;
           gl_Position = projectionMatrix*viewMatrix*vec4(vW, 1.0); }`,
-      fragmentShader: `uniform float uTime, uNight, uDepthR; uniform vec3 uLight, uSun, uSunCol, uWind; uniform sampler2D tDepth; uniform vec2 uSoftRes; varying vec3 vW; varying vec4 vA, vB;
+      fragmentShader: `uniform float uTime, uNight, uDepthR; uniform vec3 uLight, uSun, uSunCol, uWind; uniform sampler2D tDepth; uniform vec2 uSoftRes; varying vec3 vW; varying vec4 vA, vB; varying vec2 vC;
         ${NOISE3}
+        float billow(vec3 p){ return 0.68*abs(vn(p)*2.0 - 1.0) + 0.32*abs(vn(p*2.3 + 5.2)*2.0 - 1.0); }
         float plume(vec3 p, float sd){ float y = p.y*0.5 + 0.5;
-          vec2 sw = vec2(sin(y*5.0 - uTime*1.4), cos(y*4.2 - uTime*1.1))*0.06 - uWind.xz*0.35*y*y;
-          float rad = mix(0.35, 1.0, pow(max(y, 0.0), 0.6)), shape = (1.0 - smoothstep(rad*0.35, rad, length(p.xz - sw))) * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.7, 1.0, y));
+          p.xz = p.xz*(1.0 + length(vC)) - vC*y;
+          vec2 sw = vec2(sin(y*5.0 - uTime*1.4), cos(y*4.2 - uTime*1.1))*0.1*y - uWind.xz*0.35*y*y;
+          vec3 q = vec3(p.x*1.6, p.y*2.8 - uTime*1.3, p.z*1.6) + sd; sw += (vec2(vn(q), vn(q + 7.3)) - 0.5)*0.75*smoothstep(0.1, 0.6, y);
+          float rad = mix(0.46, 1.0, pow(max(y, 0.0), 0.7)) * (0.55 + 0.75*vn(q*0.8 + 3.7)), shape = (1.0 - smoothstep(rad*0.4, rad, length(p.xz - sw))) * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.72, 1.0, y));
           if (shape < 0.001) return 0.0;
-          float n = fbm(p*vec3(3.0, 2.0, 3.0) - vec3(0.0, uTime*0.8, 0.0) + sd); return smoothstep(0.0, 0.3, shape*0.6 + (n + 0.5*vn(p*7.0 - vec3(0.0, uTime*1.6, 0.0)))*0.85 - 0.62); }
+          return smoothstep(0.0, 0.14, shape*0.85 + billow(vec3(p.x - sw.x, p.y*0.75 - uTime*0.55, p.z - sw.y)*2.6 + sd)*1.05 - 0.62) * smoothstep(0.0, 0.1, shape); }
         float hg(float c, float g){ float g2 = g*g; return (1.0 - g2) / (12.566*pow(max(0.001, 1.0 + g2 - 2.0*g*c), 1.5)); }
-        vec3 ramp(float h){ h = clamp(h, 0.0, 1.4);
-          return mix(mix(vec3(0.4,0.04,0.0), vec3(1.0,0.36,0.05), smoothstep(0.05,0.45,h)), vec3(1.0,0.85,0.5), smoothstep(0.85,1.3,h)) * (0.35 + 1.5*h) * (1.0 - 0.35*uNight); }
+        vec3 ramp(float h){
+          vec3 c = mix(vec3(0.3, 0.03, 0.0), vec3(0.75, 0.1, 0.0), smoothstep(0.1, 0.14, h));
+          c = mix(c, vec3(1.0, 0.3, 0.01), smoothstep(0.28, 0.32, h)); c = mix(c, vec3(1.1, 0.66, 0.04), smoothstep(0.56, 0.6, h));
+          return mix(c, vec3(1.3, 1.1, 0.5), smoothstep(0.86, 0.9, h)) * (1.0 - 0.3*uNight); }
         void main(){
           vec3 rd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), S = vec3(vA.w, vB.x, vA.w), ro = (vW - vA.xyz)/S, d = rd/S;
           vec3 t0 = (-1.0 - ro)/d, t1 = (1.0 - ro)/d, lo = min(t0,t1), hi = max(t0,t1);
@@ -56,43 +61,57 @@ export class Flames {
           if (tb <= ta) discard;
           float mode = vB.w, sd = vB.z*13.0, ph = hg(dot(rd, uSun), 0.5);
           vec3 sL = normalize(uSun/S);
-          float dt = (tb - ta)/10.0, T = 1.0, ex = 0.0, k = 2.6/max(min(S.x, S.y), 0.4);
-          float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453);
+          float dt = (tb - ta)/16.0, T = 1.0, ex = 0.0, ew = 0.0, eh = 0.0, k = 3.6/max(min(S.x, S.y), 0.4);
+          float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))*0.3 + 0.35;
           vec3 col = vec3(0.0), smk = vec3(0.1,0.095,0.09)*uLight;
-          for (int i = 0; i < 10; i++) {
+          if (mode < -1.5) j = 0.5 + (j - 0.5)*0.12;
+          for (int i = 0; i < 16; i++) {
             vec3 p = ro + d*(ta + (float(i) + j)*dt); float den, heat = 0.0; vec3 sc = smk;
             if (mode < -1.5) {
               float pd = plume(p, sd); den = pd*vB.y;
               if (den < 0.01) continue;
-              float sh = exp(-max(0.0, plume(p + sL*0.3, sd) - pd*0.6)*4.2), band = smoothstep(0.18, 0.26, sh)*0.55 + smoothstep(0.6, 0.68, sh)*0.45;
-              sc = mix(vec3(0.07, 0.075, 0.09)*uLight, vec3(0.2, 0.19, 0.18)*(uLight + uSunCol*0.8), band) + uSunCol*ph*sh*0.3
+              float sh = exp(-max(0.0, plume(p + sL*0.22, sd) - pd*0.45)*3.4), band = smoothstep(0.22, 0.28, sh)*0.55 + smoothstep(0.62, 0.68, sh)*0.45;
+              sc = mix(vec3(0.035, 0.038, 0.055)*uLight, vec3(0.145, 0.132, 0.125)*(uLight + uSunCol*0.8), band) + uSunCol*ph*sh*0.14
                  + vec3(1.0, 0.33, 0.07)*(1.0 - smoothstep(0.0, 0.2, p.y*0.5 + 0.5))*1.2*vB.y*(1.0 - 0.5*band);
             } else if (mode < -0.5) {
               float y = p.y*0.5 + 0.5, w = fbm(vec3(p.x*1.4, p.y*1.1 - uTime*1.7, p.z*1.4) + sd);
               p.xz += (w - 0.45)*1.3*y;
               float n = fbm(vec3(p.x*4.6, p.y*3.2 - uTime*4.2, p.z*4.6) + w*2.2 + sd);
-              den = clamp((0.95*pow(max(1.0 - y, 0.0), 0.55) - length(p.xz))*2.6 + (n - 0.36)*3.6, 0.0, 1.0);
+              den = clamp((0.95*pow(max(1.0 - y, 0.0), 0.55) - length(p.xz))*3.0 + (n - 0.4)*5.5, 0.0, 1.0);
               heat = den*(0.95 - 0.7*y)*vB.y;
             } else {
-              float n = fbm(p*2.3 + vec3(0.0, -uTime*1.4, sd)), l = length(p);
-              den = clamp((0.45 + 0.5*sqrt(mode) - l)*3.0 + (n - 0.42)*2.6, 0.0, 1.0);
-              heat = den*(1.0 - l*0.7)*1.3*(1.0 - mode)*(1.0 - mode)*vB.y;
+              float n = billow(p*2.4 + vec3(0.0, -uTime*0.9, sd)), l = length(p);
+              den = clamp((0.4 + 0.45*sqrt(mode) - l)*4.0 + (n - 0.3)*2.4, 0.0, 1.0);
+              heat = den*(1.0 - l*0.8 + (n - 0.4))*1.4*(1.0 - mode)*(1.0 - mode)*vB.y;
+              float lit = smoothstep(0.1, 0.16, dot(p, sL) + (n - 0.4)); sc = mix(vec3(0.04, 0.038, 0.05), vec3(0.2, 0.16, 0.13), lit)*uLight;
             }
             if (den < 0.01) continue;
             float a = 1.0 - exp(-den*dt*k), hot = smoothstep(0.02, 0.3, heat);
-            col += T*a*mix(sc, ramp(heat), hot); ex += T*a*(1.0 - hot);
-            T *= 1.0 - a*mix(1.0, 0.35, hot);
+            col += T*a*(1.0 - hot)*sc; ex += T*a*(1.0 - hot); ew += T*a*hot; eh += T*a*hot*heat;
+            T *= 1.0 - a*mix(1.0, 0.6, hot);
             if (T < 0.03) break;
           }
-          float A = ((1.0 - T)*0.35 + ex*0.65)*soft; col *= soft;
+          if (ew > 0.0) col += ramp(eh/ew)*min(ew*1.3, 1.0);
+          float A = ((1.0 - T)*0.65 + ex*0.35)*soft; col *= soft;
           if (A < 0.004 && dot(col, col) < 1e-4) discard;
           gl_FragColor = vec4(col, min(A, 1.0)); }`,
     });
-    this.mesh = new THREE.Mesh(quad({ iA: new THREE.InstancedBufferAttribute(this.a, 4), iB: new THREE.InstancedBufferAttribute(this.b, 4) }), this.mat);
+    this.mesh = new THREE.Mesh(quad({ iA: new THREE.InstancedBufferAttribute(this.a, 4), iB: new THREE.InstancedBufferAttribute(this.b, 4), iC: new THREE.InstancedBufferAttribute(this.c, 2) }), this.mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 11; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }
   add(x: number, y: number, z: number, halfWidth: number, halfHeight: number, heat: number, seed: number) { this.put(x, y + halfHeight, z, halfWidth, halfHeight, heat, seed, -1); }
-  plume(x: number, y: number, z: number, halfWidth: number, halfHeight: number, density: number, seed: number) { this.put(x, y + halfHeight, z, halfWidth, halfHeight, density, seed, -2); }
+  plume(x: number, y: number, z: number, halfWidth: number, halfHeight: number, density: number, seed: number) {
+    let lx = 0, lz = 0, gust = 0;
+    for (const b of this.blasts) {
+      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz), f = 1 - d / (b.r * 3);
+      if (f <= 0) continue;
+      const k = f * Math.min(1, b.t / 0.15) * Math.exp(-Math.max(0, b.t - 0.15) * 1.3);
+      lx += (dx / (d || 1)) * k * 2.5; lz += (dz / (d || 1)) * k * 2.5; gust = Math.max(gust, k);
+    }
+    const lean = Math.min(1, 1.2 / (Math.hypot(lx, lz) || 1)); lx *= lean; lz *= lean;
+    this.put(x, y + halfHeight, z, halfWidth * (1 + Math.hypot(lx, lz)), halfHeight, density * (1 - 0.7 * gust), seed, -2, lx, lz);
+  }
+  blast(x: number, z: number, r: number) { this.blasts.push({ x, z, r, t: 0 }); }
   ball(x: number, y: number, z: number, r: number, life: number) { this.balls.push({ x, y, z, r, t: 0, life, seed: Math.random() }); }
   lightOnlyFire(x: number, y: number, z: number, r: number, k: number, seed: number) { this.glows.push(x, y, z, r, k, seed); }
   private lightNearestFires(cx: number, cz: number) {
@@ -106,12 +125,14 @@ export class Flames {
     }
     FLASH.release(n); L.length = 0;
   }
-  private put(x: number, y: number, z: number, w: number, h: number, heat: number, seed: number, mode: number) {
+  private put(x: number, y: number, z: number, w: number, h: number, heat: number, seed: number, mode: number, lx = 0, lz = 0) {
     if (this.n >= FIRE_CAP) return;
+    this.c[this.n * 2] = lx; this.c[this.n * 2 + 1] = lz;
     const i = this.n++ * 4; this.a[i] = x; this.a[i + 1] = y; this.a[i + 2] = z; this.a[i + 3] = w; this.b[i] = h; this.b[i + 1] = heat; this.b[i + 2] = seed % 1; this.b[i + 3] = mode;
   }
   flush(dt: number, cx: number, cz: number) {
     this.lightNearestFires(cx, cz);
+    for (let i = this.blasts.length - 1; i >= 0; i--) if ((this.blasts[i].t += dt) > 3.5) this.blasts.splice(i, 1);
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i], k = (b.t += dt) / b.life;
       if (k >= 1) { this.balls.splice(i, 1); continue; }

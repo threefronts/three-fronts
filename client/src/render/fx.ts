@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FX_LAYER, SOFT, type Stage } from './stage';
 import type { SimClient, ViewUnit } from '../client/client';
 import { P_STRIDE } from '../host/protocol';
-import { makePuffTexture } from './textures';
+import { makePuffTexture, makeSmokeTexture } from './textures';
 import { type FactionKey } from './factionModels';
 import { vehicles } from './vehicles';
 import { SHARED } from './materials';
@@ -38,21 +38,28 @@ class Particles {
     g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
     this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.aCol = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    this.aRot = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
+    this.aRot = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
     this.aVel = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPos', this.aPos); g.setAttribute('iCol', this.aCol); g.setAttribute('iRot', this.aRot); g.setAttribute('iVel', this.aVel); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTex: { value: tex }, uStretch: { value: stretch }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, uFlP: FLASH.uP, uFlC: FLASH.uC, ...SOFT },
-      vertexShader: `attribute vec4 iPos; attribute vec4 iCol; attribute float iRot; attribute vec3 iVel; uniform float uStretch; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW;
-        void main(){ vUv = uv; vCol = iCol; vSz = iPos.w;
+      vertexShader: `attribute vec4 iPos; attribute vec4 iCol; attribute vec2 iRot; attribute vec3 iVel; uniform float uStretch; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW; varying vec2 vRot;
+        void main(){ vRot = iRot; vUv = uv; vCol = iCol; vSz = iPos.w;
           vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
           vec2 sv = vec2(dot(iVel, r), dot(iVel, u)); float sl = length(sv) * uStretch; vec2 p = position.xy * iPos.w;
           if (sl > 0.05) { vec2 ax = sv / length(sv); p.x *= 1.0 + sl; p.y /= 1.0 + sl*0.25; p = vec2(ax.x*p.x - ax.y*p.y, ax.y*p.x + ax.x*p.y); }
-          else { float c = cos(iRot), s = sin(iRot); p = vec2(p.x*c - p.y*s, p.x*s + p.y*c); }
+          else { float c = cos(iRot.x), s = sin(iRot.x); p = vec2(p.x*c - p.y*s, p.x*s + p.y*c); }
           vQ = p / iPos.w * 2.0; vec3 w = iPos.xyz + r*p.x + u*p.y; vW = w; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`,
-      fragmentShader: `uniform sampler2D uTex, tDepth; uniform vec3 uLight, uSun; uniform vec2 uSoftRes; uniform float uDepthR, uNight; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW;
+      fragmentShader: `uniform sampler2D uTex, tDepth; uniform vec3 uLight, uSun; uniform vec2 uSoftRes; uniform float uDepthR, uNight; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW; varying vec2 vRot;
         ${additive ? '' : FLASH_GLSL}
-        void main(){ vec4 tx = texture2D(uTex, vUv); float soft = clamp((texture2D(tDepth, gl_FragCoord.xy / uSoftRes).r - gl_FragCoord.z) * uDepthR / clamp(vSz*0.1, 0.25, 0.8), 0.0, 1.0); ${additive ? 'float a = smoothstep(0.12, 0.45, tx.a) * vCol.a * soft; vec3 cc = mix(vec3(dot(vCol.rgb, vec3(0.333))), vCol.rgb, 1.0 + 0.8*uNight) * (1.0 - 0.3*uNight); gl_FragColor = vec4(max(cc, 0.0) * a, a);' : 'float a = smoothstep(0.26, 0.36, tx.a) * vCol.a * soft; vec3 n = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])*vQ.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1])*vQ.y + vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])*sqrt(max(0.05, 1.0 - dot(vQ, vQ)))); vec3 fl = flashAt(vW); gl_FragColor = vec4((vCol.rgb * uLight * mix(mix(0.62, 1.15, smoothstep(-0.05, 0.2, dot(n, uSun))), 0.95, smoothstep(1.8, 0.9, vSz)) + fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.06 + vCol.rgb * 1.3) * (0.6 + 0.4 * dot(n, normalize(fl + 1e-4)))) * mix(0.35, 1.0, smoothstep(0.36, 0.5, tx.a)), a);'} }`,
+        void main(){ vec4 tx = texture2D(uTex, vUv); float soft = clamp((texture2D(tDepth, gl_FragCoord.xy / uSoftRes).r - gl_FragCoord.z) * uDepthR / clamp(vSz*0.1, 0.25, 0.8), 0.0, 1.0); ${additive ? 'float a = smoothstep(0.12, 0.45, tx.a) * vCol.a * soft; vec3 cc = mix(vec3(dot(vCol.rgb, vec3(0.333))), vCol.rgb, 1.0 + 0.8*uNight) * (1.0 - 0.3*uNight); gl_FragColor = vec4(max(cc, 0.0) * a, a);' : `float age = vRot.y, c = cos(vRot.x), s = sin(vRot.x), d = tx.b + (texture2D(uTex, vUv*1.9 + vRot.x).b - 0.5)*0.45, cut = 0.04 + 0.55*age*age;
+          float a = smoothstep(cut, cut + 0.2, d) * tx.a * min(1.0, vCol.a*1.5) * soft;
+          if (a < 0.004) discard;
+          vec2 t = tx.rg*2.0 - 1.0; t = vec2(t.x*c - t.y*s, t.x*s + t.y*c);
+          vec3 n = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])*t.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1])*t.y + vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])*sqrt(max(0.05, 1.0 - dot(t, t))));
+          float l = (dot(n, uSun)*0.5 + 0.5) * mix(0.65, 1.0, d), band = smoothstep(0.4, 0.46, l)*0.55 + smoothstep(0.66, 0.72, l)*0.45;
+          vec3 fl = flashAt(vW), lit = vCol.rgb * mix(vec3(0.58, 0.6, 0.69), vec3(1.22, 1.17, 1.09), band) + vec3(0.07, 0.062, 0.052)*band*band;
+          gl_FragColor = vec4((lit * uLight + fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.06 + vCol.rgb * 1.3) * (0.6 + 0.4 * dot(n, normalize(fl + 1e-4)))) * mix(0.74, 1.0, smoothstep(cut + 0.04, cut + 0.24, d)), a);`} }`,
     });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 12 : 10; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }
@@ -66,6 +73,16 @@ class Particles {
     if (this.dirtyLo < 0 || i < this.dirtyLo) this.dirtyLo = i;
     if (i > this.dirtyHi) this.dirtyHi = i;
   }
+  blast(x: number, y: number, z: number, r: number) {
+    const reach = r * 3;
+    for (let i = 0; i < this.live; i++) {
+      const dx = this.px[i] - x, dz = this.pz[i] - z, d = Math.hypot(dx, this.py[i] - y, dz);
+      if (d >= reach) continue;
+      const f = 1 - d / reach, h = Math.hypot(dx, dz) || 1, k = r * 5 * f;
+      this.vx[i] += (dx / h) * k; this.vz[i] += (dz / h) * k; this.vy[i] += k * 0.2;
+      this.drag[i] = Math.min(this.drag[i], 0.96); this.age[i] += (this.life[i] - this.age[i]) * 0.35 * f;
+    }
+  }
   private write(i: number, t: number) {
     const p = this.aPos.array as Float32Array, c = this.aCol.array as Float32Array, r = this.aRot.array as Float32Array, v = this.aVel.array as Float32Array;
     const po = i * 4, co = i * 4, vo = i * 3;
@@ -73,7 +90,7 @@ class Particles {
     p[po] = this.px[i]; p[po + 1] = this.py[i]; p[po + 2] = this.pz[i]; p[po + 3] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(t);
     const fi = Math.min(1, t * 12);
     for (let k = 0; k < 3; k++) c[co + k] = this.c0[co + k] + (this.c1[co + k] - this.c0[co + k]) * t;
-    c[co + 3] = (this.c0[co + 3] + (this.c1[co + 3] - this.c0[co + 3]) * t) * fi; r[i] = this.rot[i];
+    c[co + 3] = (this.c0[co + 3] + (this.c1[co + 3] - this.c0[co + 3]) * t) * fi; r[i * 2] = this.rot[i]; r[i * 2 + 1] = t;
   }
   private remove(i: number) {
     const last = --this.live;
@@ -140,8 +157,8 @@ export class Fx {
   private light = { value: new THREE.Color(1, 1, 1) }; private uPrev = new Map<number, { x: number; z: number; t: number; e: number }>(); private dBurn = new Uint8Array(3500); private dustC = [0.5, 0.44, 0.36, 0.4]; private dustHex = 0x6e5a3e;
 
   constructor(private stage: Stage, private client: SimClient) {
-    const tex = makePuffTexture(); const scene = stage.scene;
-    this.smoke = new Particles(6000, tex, false, scene, 0, this.light, 0.18); this.glow = new Particles(4000, tex, true, scene, 0.06, this.light);
+    const scene = stage.scene;
+    this.smoke = new Particles(6000, makeSmokeTexture(), false, scene, 0, this.light, 0.18); this.glow = new Particles(4000, makePuffTexture(), true, scene, 0.06, this.light);
     this.flames = new Flames(scene, this.light); this.bolts = new Bolts(scene); this.lasers = new Lasers(scene);
     const dg = new THREE.BoxGeometry(1, 1, 1), dm = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     this.debris = new THREE.InstancedMesh(dg, dm, this.dN); this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -271,10 +288,12 @@ export class Fx {
       case 'expl': { this.stage.addHeat(ev.x, ev.y + 1.5, ev.z, Math.max(5, ev.r * 2.2), 1.2); { const big = ev.w === 'shell' || ev.w === 'bomb'; FLASH.push(ev.x, ev.y + 1.5, ev.z, Math.max(6, ev.r * (big ? 3.2 : 2.4)), [1, 0.62, 0.28], big ? 2.4 : 1.4); }
         const r = Math.max(1.5, ev.r), big = r >= 5, heavy = ev.w === 'shell' || ev.w === 'bomb', dc = this.dustC, tr = this.client.terrain;
         if (tr.heightAt(ev.x, ev.z) < tr.waterLevel && ev.y < tr.waterLevel + 1.5) { this.splash(ev.x, tr.waterLevel + 0.1, ev.z, r); break; }
+        this.smoke.blast(ev.x, ev.y, ev.z, r); this.flames.blast(ev.x, ev.z, r);
+        if (heavy && r >= 10) { this.bigBlast(ev.x, ev.y, ev.z, r); this.stage.shake = Math.max(this.stage.shake, 2.4 / (1 + Math.hypot(ev.x - cam.x, ev.z - cam.z) / 60)); break; }
         this.glow.spawn(ev.x, ev.y + 0.6, ev.z, 0, 0, 0, 0.08, r * 1.6, r * 2.4, [1, 0.9, 0.7, 0.85], [1, 0.6, 0.2, 0]);
         for (let k = 0, n = big ? 12 : 8, a0 = Math.random(); k < n; k++) { const a = (k + a0) / n * 6.283, sp = r * (k % 2 ? 9 : 14); this.glow.spawn(ev.x, ev.y + 0.8, ev.z, Math.cos(a) * sp, r * 2, Math.sin(a) * sp, 0.17, r * 0.55, r * 0.25, [1, 0.95, 0.55, 1], [1, 0.45, 0.05, 0], 0.82); }
         this.glow.spawn(ev.x, ev.y + 0.5, ev.z, 0, 0, 0, 0.2, r * 1.2, r * 2.0, [1, 0.7, 0.3, 0.6], [1, 0.35, 0.05, 0]);
-        this.puffs(this.glow, 4 + Math.round(r * 1.6), ev.x, ev.y + 0.6, ev.z, { sp: r * 0.8, up: r * 1.4, life: [0.45, 1.0], s0: r * 0.7, s1: r * 1.7, c0: [1, 0.5, 0.12, 0.7], c1: [0.3, 0.04, 0, 0], drag: 0.93, jit: r * 0.6 });
+        this.puffs(this.glow, 4 + Math.round(r * 1.6), ev.x, ev.y + 0.6, ev.z, { sp: r * 0.8, up: r * 1.4, life: [0.45, 1.0], s0: r * 0.7, s1: r * 1.7, c0: [1, 0.42, 0.06, 0.45], c1: [0.3, 0.04, 0, 0], drag: 0.93, jit: r * 0.6 });
         this.puffs(this.smoke, 4 + Math.round(r * 1.8), ev.x, ev.y + 1, ev.z, { sp: r * 0.5, up: r * 1.0, life: [big ? 2.4 : 1.5, big ? 4.5 : 3], s0: r * 0.7, s1: r * 2.1, c0: [0.05, 0.045, 0.04, 0.55], c1: [0.24, 0.23, 0.22, 0], drag: 0.985, jit: r * 0.6 });
         this.puffs(this.smoke, 5 + Math.round(r * 2.5), ev.x, ev.y + 0.3, ev.z, { sp: r * 2.4, up: 0, life: [0.8, 1.7], s0: r * 0.7, s1: r * 2.4, c0: [dc[0] * 0.85, dc[1] * 0.85, dc[2] * 0.85, 0.4], c1: [dc[0], dc[1], dc[2], 0], drag: 0.92, flat: true, jit: r * 0.5 });
         if (heavy) this.puffs(this.smoke, 4 + Math.round(r), ev.x, ev.y + 0.5, ev.z, { sp: r * 0.5, up: r * 4.5, life: [1.2, 2.4], s0: r * 0.5, s1: r * 1.6, c0: [dc[0] * 0.7, dc[1] * 0.7, dc[2] * 0.7, 0.75], c1: [dc[0], dc[1], dc[2], 0], drag: 0.9, grav: 6, jit: r * 0.3 });
@@ -459,7 +478,7 @@ export class Fx {
         this.glow.spawn(p.x, p.y, p.z, 0, 0, 0, 0.14, 1.1, 0.3, HEAD0, HEAD1);
       }
       const k = (this.wreckT.get(wr.id) ?? 0) + dt, hot = wr.t < 25;
-      if (hot && FOG.sample(wr.x, wr.z) >= 0.99) { const f = 1 - wr.t / 25, gy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) : wr.y + 0.6; this.flames.add(wr.x, gy, wr.z, 0.7 + 0.6 * f, 1.1 + 1.6 * f, 0.5 + 0.5 * f, wr.id * 0.618); this.flames.plume(wr.x, gy, wr.z, 1.2 + 0.4 * f, 2.4 + 1.2 * f, 0.25 + 0.3 * f, wr.id * 0.31); }
+      if (hot && FOG.sample(wr.x, wr.z) >= 0.99) { const f = 1 - wr.t / 25, gy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) : wr.y + 0.6; this.flames.add(wr.x, gy, wr.z, 0.7 + 0.6 * f, 1.1 + 1.6 * f, 0.5 + 0.5 * f, wr.id * 0.618); this.flames.plume(wr.x, gy, wr.z, 1.55 + 0.5 * f, 2.4 + 1.2 * f, 0.25 + 0.3 * f, wr.id * 0.31); }
       if (k > (hot ? 0.12 : 0.35)) {
         this.wreckT.set(wr.id, 0); const jx = (Math.random() - 0.5) * 1.2, jz = (Math.random() - 0.5) * 1.2, hy = wr.kind === 'heli' ? this.client.terrain.heightAt(wr.x, wr.z) + 0.6 : wr.y + 1.3;
         if (Math.random() < (hot ? 0.45 : 1)) this.smoke.spawn(wr.x + jx, hy + 0.3, wr.z + jz, (Math.random() - 0.5) * 0.6, 2.2, (Math.random() - 0.5) * 0.6, hot ? 5 : 3.5, 0.8, hot ? 3.6 : 2.6, [0.03, 0.03, 0.03, hot ? 0.65 : 0.45], [0.2, 0.2, 0.2, 0], 0.99);
@@ -493,7 +512,7 @@ export class Fx {
         if (b.frac < 0.6) this.glow.spawn(x, y + 0.2, z, 0, 1.2, 0, 0.5, 1.6, 0.5, [1, 0.5, 0.1, 0.8], [0.5, 0.08, 0, 0]);
       }
     }
-    for (let i = 0; i < this.bFires.length; i += 5) { const f = this.bFires[i + 3]; this.flames.add(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 0.8 + 0.5 * f, 1.3 + 1.7 * f, 0.55 + 0.45 * f, this.bFires[i + 4]); this.flames.plume(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 2 + 1.2 * f, 5 + 4 * f, 0.5 + 0.5 * f, this.bFires[i + 4] * 0.7); }
+    for (let i = 0; i < this.bFires.length; i += 5) { const f = this.bFires[i + 3]; this.flames.add(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 0.8 + 0.5 * f, 1.3 + 1.7 * f, 0.55 + 0.45 * f, this.bFires[i + 4]); this.flames.plume(this.bFires[i], this.bFires[i + 1] - 0.3, this.bFires[i + 2], 2.6 + 1.5 * f, 5 + 4 * f, 0.6 + 0.4 * f, this.bFires[i + 4] * 0.7); }
     for (const p of c.points) if (p.kind === 'rig' && c.explored(p.x, p.z)) this.flames.lightOnlyFire(p.x - 3.6, p.baseY + 9, p.z + 3.6, 30, 1.5, p.id);
     this.trails(dt); this.wounds(dt);
     const L = this.light.value, st = this.stage;
@@ -527,6 +546,22 @@ export class Fx {
       }
     }
     if (Math.random() < dt) for (const id of this.uPrev.keys()) if (!c.unitById.has(id)) this.uPrev.delete(id);
+  }
+
+  private bigBlast(x: number, y: number, z: number, r: number) {
+    const dc = this.dustC, H = r * 1.5, seen = FOG.sample(x, z) >= 0.99;
+    FLASH.push(x, y + 4, z, r * 4, [1, 0.7, 0.35], 3.5); this.stage.addHeat(x, y + 1.5, z, r * 3, 1.6);
+    this.glow.spawn(x, y + 2, z, 0, 0, 0, 0.18, r * 2, r * 3, [1, 0.95, 0.8, 0.75], [1, 0.6, 0.2, 0]);
+    this.addRing(x, y, z, r, 0xffd9a0, 0.6, 0.25);
+    if (seen) this.flames.ball(x, y + r * 0.3, z, r * 0.75, 2.4);
+    if (seen) for (let i = 0; i < 4; i++) { const a = (i + Math.random()) * 1.571; this.later.push({ t: 0.06 + i * 0.07, f: () => this.flames.ball(x + Math.cos(a) * r * 0.5, y + r * 0.2, z + Math.sin(a) * r * 0.5, r * 0.4, 1.5) }); }
+    for (let i = 0; i < 110; i++) { const a = (i / 110) * 6.283, sp = r * (3 + Math.random() * 3.4); this.smoke.spawn(x, y + 0.8, z, Math.cos(a) * sp, 0.4, Math.sin(a) * sp, 1.4 + Math.random(), r * 0.2, r * (0.45 + Math.random() * 0.35), [dc[0], dc[1], dc[2], 0.55], [dc[0], dc[1], dc[2], 0], 0.95); }
+    for (let i = 0; i < 14; i++) this.later.push({ t: 0.25 + i * 0.09, f: () => this.puffs(this.smoke, 3, x, y + 1.5, z, { sp: 1.5, up: H * 0.75, life: [3, 4.5], s0: r * 0.22, s1: r * 0.5, c0: [0.22, 0.16, 0.11, 0.85], c1: [0.2, 0.18, 0.16, 0], drag: 0.98, jit: r * 0.2 }) });
+    this.later.push({ t: 0.35, f: () => {
+      for (let i = 0; i < 44; i++) { const a = Math.random() * 6.283, sp = r * 0.65 * Math.sqrt(Math.random()); this.smoke.spawn(x + Math.cos(a) * r * 0.15, y + r * 0.4, z + Math.sin(a) * r * 0.15, Math.cos(a) * sp, H * (1 + Math.random() * 0.25), Math.sin(a) * sp, 4 + Math.random() * 1.5, r * 0.3, r * 0.75, [0.24, 0.15, 0.09, 0.95], [0.2, 0.18, 0.16, 0], 0.98); }
+      this.puffs(this.glow, 14, x, y + r * 0.5, z, { sp: r * 0.4, up: H * 0.9, life: [0.7, 1.3], s0: r * 0.3, s1: r * 0.5, c0: [1, 0.4, 0.06, 0.35], c1: [0.4, 0.05, 0, 0], drag: 0.98, jit: r * 0.3 });
+    } });
+    this.addDebris(x, y, z, 40, this.dustHex, 1.8, 1.6, 0.4); this.addDebris(x, y, z, 18, 0x55524c, 1.5, 1.8, 0.8);
   }
 
   private splash(x: number, y: number, z: number, r: number) {
