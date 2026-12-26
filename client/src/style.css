@@ -274,6 +274,7 @@ body[data-fac] { --acc-d:color-mix(in srgb,var(--acc) 16%,transparent); --line2:
 .title .tcta .cta:disabled { filter:grayscale(.95) brightness(.65); opacity:.62; cursor:not-allowed; pointer-events:none; box-shadow:3px 3px 0 #000; }
 .title .tsec { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .title .tsec .ghost { margin-top:0; padding:10px 12px; display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:rgba(6,9,13,.62); border:1px solid var(--line); border-left:3px solid rgba(255,255,255,.14); box-shadow:3px 3px 0 rgba(0,0,0,.75); letter-spacing:.14em; font-size:12px; }
+.title .tcta strong, .title .tsec .ghost span { text-transform:uppercase; }
 .title .tsec .ghost small { font-size:10px; font-weight:600; letter-spacing:.05em; text-transform:none; color:var(--mute); }
 .title .tsec .ghost:hover, .title .tsec .ghost.on { border-color:var(--line2); border-left-color:var(--acc); background:color-mix(in srgb,var(--acc) 12%,rgba(8,11,16,.88)); color:var(--acc2); }
 .title .tpanel { position:relative; width:min(620px,calc(100vw - 470px)); max-height:calc(100vh - 130px); display:flex; flex-direction:column; background:var(--brackets), var(--scan), linear-gradient(180deg,rgba(18,24,31,.95),rgba(8,11,15,.96)); border:2px solid #05070a; outline:1px solid var(--line2); outline-offset:-3px; box-shadow:8px 10px 0 rgba(0,0,0,.7), 0 24px 60px rgba(0,0,0,.6); backdrop-filter:blur(10px); animation:drop .14s ease-out; }

@@ -27,10 +27,10 @@ export function showTitle(): Promise<'play' | 'campaign'> {
         </div>
         <nav class="tsec">
           <button class="ghost" data-a="load"><span>Load game</span><small>Saved operations</small></button>
-          <button class="ghost" data-a="career"><span>CAREER</span><small>Medals &amp; record</small></button>
-          <button class="ghost" data-a="controls"><span>FIELD MANUAL</span><small>Hotkeys &amp; orders</small></button>
-          <button class="ghost" data-a="settings"><span>SETTINGS</span><small>Audio, graphics &amp; updates</small></button>
-          <button class="ghost" data-a="credits"><span>CREDITS</span><small>Music, sound &amp; art</small></button>
+          <button class="ghost" data-a="career"><span>Career</span><small>Medals &amp; record</small></button>
+          <button class="ghost" data-a="controls"><span>Field manual</span><small>Hotkeys &amp; orders</small></button>
+          <button class="ghost" data-a="settings"><span>Settings</span><small>Audio, graphics &amp; updates</small></button>
+          <button class="ghost" data-a="credits"><span>Credits</span><small>Music, sound &amp; art</small></button>
         </nav>
       </div>
       <aside class="tpanel" hidden></aside>
