@@ -6,14 +6,14 @@ import type { UnitDef } from './config';
 export interface Order {
   type: 'idle' | 'move' | 'attackMove' | 'attack' | 'garrison' | 'build' | 'harvest' | 'board' | 'unload' | 'recover' | 'hold' | 'guard' | 'forceFire';
   x: number; z: number; fx: number; fz: number;
-  target: Unit | Building | null; building: Building | null; field: Field | null; fieldVer: number; cap: number;
+  target: Unit | Building | null; building: Building | null; field: Field | null; fieldVer: number; cap: number; lock?: boolean;
 }
 export const newOrder = (): Order => ({ type: 'idle', x: 0, z: 0, fx: 0, fz: 0, target: null, building: null, field: null, fieldVer: 0, cap: Infinity });
 
 // an order waiting for the ones before it
 export type Step =
   | { k: 'move' | 'attackMove'; x: number; z: number; cap: number }
-  | { k: 'attack'; t: Unit | Building } | { k: 'build'; b: Building } | { k: 'garrison'; b: Building } | { k: 'board'; t: Unit } | { k: 'recover'; t: Unit }
+  | { k: 'attack'; t: Unit | Building; lock?: boolean } | { k: 'build'; b: Building } | { k: 'garrison'; b: Building } | { k: 'board'; t: Unit } | { k: 'recover'; t: Unit }
   | { k: 'harvest'; p: CapturePoint | null } | { k: 'deploy' };
 
 let uid = 1;

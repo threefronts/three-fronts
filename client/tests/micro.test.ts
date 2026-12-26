@@ -9,9 +9,9 @@ const run = (w: World, s: number) => { for (let i = 0; i < s * 30; i++) w.step(1
 describe('javelin lock-on', () => {
   it('holds fire until locked, then a guided missile always hits', () => {
     const w = duel('aegis', 'dominion'), x = w.size / 2, z = w.size / 2, L = w.cfg.abilities.lock;
-    const jav = w.spawnUnit('rpg', 0, x, z), tank = w.spawnUnit('tank', 1, x + 30, z);
-    tank.cd = 1e9; w.toggleDeploy([jav]);
-    run(w, w.cfg.abilities.deploy.setup + L.time * 0.8);
+    const jav = w.spawnUnit('rpg', 0, x, z), tank = w.spawnUnit('tank', 1, x + 24, z);
+    tank.cd = 1e9; w.orderAttack([jav], tank, false, true);
+    run(w, L.time * 0.8);
     expect(w.projectiles.length).toBe(0); expect(tank.hp).toBe(tank.maxHp);
     run(w, L.time * 0.5);
     expect(w.projectiles.some((p) => p.guided?.t === tank)).toBe(true);
@@ -20,9 +20,18 @@ describe('javelin lock-on', () => {
     expect(tank.hp).toBeLessThan(tank.maxHp);
   });
 
+  it('gives no extra range and stands down on any other order', () => {
+    const w = duel('aegis', 'dominion'), x = w.size / 2, z = w.size / 2;
+    const jav = w.spawnUnit('rpg', 0, x, z), tank = w.spawnUnit('tank', 1, x + 36, z);
+    tank.cd = 1e9; w.orderAttack([jav], tank, false, true);
+    run(w, 1); expect(jav.deployT).toBe(-1); expect(jav.x).toBeGreaterThan(x);
+    run(w, 4); expect(jav.deployT).toBeGreaterThanOrEqual(0);
+    w.orderHold([jav]); run(w, 0.1); expect(jav.deployT).toBe(-1);
+  });
+
   it('only USA Javelins can lock on', () => {
     const w = duel('dominion', 'aegis'), rpg = w.spawnUnit('rpg', 0, w.size / 2, w.size / 2);
-    w.toggleDeploy([rpg]); expect(rpg.deployT).toBe(-1);
+    w.orderAttack([rpg], w.spawnUnit('tank', 1, w.size / 2 + 20, w.size / 2), false, true); expect(rpg.order.type).toBe('idle');
   });
 });
 

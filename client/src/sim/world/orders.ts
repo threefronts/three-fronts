@@ -5,6 +5,7 @@ import type { Target } from '../combat';
 import type { NavClass } from '../nav';
 import { clamp } from '../rng';
 import type { World } from '../world';
+import { locks } from '../abilities';
 import { repairs } from './economy';
 import { release } from './garrison';
 import { clearPlan, enqueue } from './plan';
@@ -51,7 +52,7 @@ export function advancePlan(w: World, u: Unit) {
   const [s, ...rest] = u.plan;
   switch (s.k) {
     case 'move': case 'attackMove': startMove(u, s); break;
-    case 'attack': if (s.t && (s.t instanceof Building || s.t.alive)) w.orderAttack([u], s.t); break;
+    case 'attack': if (s.t && (s.t instanceof Building || s.t.alive)) w.orderAttack([u], s.t, false, s.lock); break;
     case 'build': if (needsWork(s.b)) w.orderBuild([u], s.b); break;
     case 'recover': if (s.t) w.recover([u], s.t.id); break;
     case 'harvest': w.orderHarvest([u], s.p); break;
@@ -132,8 +133,12 @@ export function orderForceFire(w: World, us: Unit[], x: number, z: number, t: Ta
   }
 }
 
-export function orderAttack(w: World, us: Unit[], t: Target, queue = false) {
-  for (const u of us) { if (enqueue(u, queue, { k: 'attack', t })) continue; release(w, u, t.x, t.z); const o = u.order; o.type = 'attack'; o.target = t; o.field = null; }
+export function orderAttack(w: World, us: Unit[], t: Target, queue = false, lock = false) {
+  for (const u of us) {
+    if (lock && !(locks(w, u) && !(t instanceof Building) && t.armor !== 'inf')) continue;
+    if (enqueue(u, queue, { k: 'attack', t, lock })) continue;
+    release(w, u, t.x, t.z); const o = u.order; o.type = 'attack'; o.target = t; o.field = null; o.lock = lock;
+  }
 }
 
 export function setRally(w: World, pid: number, bid: number, x: number, z: number) {

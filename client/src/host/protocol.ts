@@ -24,7 +24,7 @@ export type Cmd =
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
   | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean; q?: boolean }
-  | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number; q?: boolean }
+  | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number; q?: boolean; lock?: boolean }
   | { c: 'hold'; ids: number[] }
   | { c: 'harvest'; ids: number[]; pt?: number; q?: boolean }
   | { c: 'guard'; ids: number[]; x: number; z: number; tk?: 'u' | 'b'; tid?: number }

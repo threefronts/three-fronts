@@ -1,5 +1,6 @@
 import type { ViewUnit } from '../client/client';
 import { classic, factionOf, nameOf, unitDef, type Ctx } from './ctx';
+import { lockers } from './input/rules';
 import { floorH, isHero, isInf } from '../sim/config';
 import { UF } from '../host/protocol';
 
@@ -143,6 +144,7 @@ export class Overlay {
     }
     if (c.mode === 'storm' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.storm.radius, 'rgba(214,170,96,.1)', 'rgba(230,190,110,.9)', 2, 48);
     if (c.mode && LZ_LABEL[c.mode] && c.hover.ok) { const ok = cl.seeing(c.hover.x, c.hover.z), y = cl.terrain.heightAt(c.hover.x, c.hover.z), s = this.P(c.hover.x, y + 6, c.hover.z); this.ring(c.hover.x, y, c.hover.z, LZ_R, ok ? 'rgba(90,200,255,.1)' : 'rgba(255,70,50,.1)', ok ? 'rgba(90,200,255,.9)' : 'rgba(255,70,50,.9)', 2, 40); this.pill(ok ? LZ_LABEL[c.mode] : 'NO VISION', s.x, s.y, ok ? '#7dd3ff' : '#ff6b5a', 10); }
+    if (c.mode === 'lock') for (const u of lockers(c)) this.ring(u.x, cl.terrain.heightAt(u.x, u.z), u.z, unitDef(c, u.kind).range, null, 'rgba(255,190,80,.8)', 2, 48);
     if (c.mode === 'flare' && c.hover.ok) this.ring(c.hover.x, cl.terrain.heightAt(c.hover.x, c.hover.z), c.hover.z, c.cfg.powers.flare.radius, 'rgba(255,244,190,.12)', 'rgba(255,232,140,.9)', 2, 48);
   }
 

@@ -2,7 +2,7 @@ import { actionFor, panKey, type PanDir } from '../bindings';
 import type { Ctx } from '../ctx';
 import type { Feedback } from './feedback';
 import type { Pointer } from './pointer';
-import { deployablesSelected, tandemSelected, ownHq } from './rules';
+import { deployablesSelected, tandemSelected, ownHq, lockers } from './rules';
 
 const EDGE = 5;
 
@@ -34,7 +34,7 @@ export class CameraRig {
 
   private orderOwns(key: string) {
     const c = this.ctx, a = actionFor(key);
-    return !!a && c.sel.size > 0 && (a !== 'deploy' || deployablesSelected(c) || tandemSelected(c));
+    return !!a && c.sel.size > 0 && (a !== 'deploy' || deployablesSelected(c) || tandemSelected(c) || lockers(c).length > 0);
   }
 
   private translate(rx: number, fz: number, scale: number) {

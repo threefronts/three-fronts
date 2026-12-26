@@ -8,7 +8,7 @@ import type { CameraRig } from './camera';
 import type { Feedback } from './feedback';
 import { cancelMode } from './modes';
 import type { Selection } from './selection';
-import { hasHabit, deployablesSelected, tandemSelected, mineOf, seats, trainTarget } from './rules';
+import { hasHabit, deployablesSelected, tandemSelected, lockers, mineOf, seats, trainTarget } from './rules';
 
 export class Hotkeys {
   readonly held = new Set<string>(); focused = true;
@@ -58,6 +58,7 @@ export class Hotkeys {
       case 'scatter': if (ids.length) { c.client.send({ c: 'scatter', ids }); this.fb.ack('move'); this.fb.flash('Scatter'); } break;
       case 'retreat': if (ids.length) { c.client.send({ c: 'retreat', ids }); this.fb.ack('move'); this.fb.flash('Retreat'); } break;
       case 'deploy':
+        if (lockers(c).length) c.mode = 'lock';
         if (deployablesSelected(c)) c.client.send({ c: 'deploy', ids, q: shift });
         else if (tandemSelected(c)) c.client.send({ c: 'tandem', pid: c.me, ids });
         break;

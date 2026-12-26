@@ -186,7 +186,7 @@ export const DEFAULT_BALANCE = {
     smuggler: { name: 'Smuggler Routes', desc: 'Each market +$3/s.', cost: 600, time: 30, building: 'market', icon: 'market', faction: 'militia', mods: { marketIncome: 3 } },
     triage: { name: 'Advanced Triage', desc: 'Medics heal 60% faster.', cost: 500, time: 25, building: 'barracks', icon: 'medic', faction: 'aegis', mods: { heal: 1.6 } },
   } as Record<string, UpgradeDef>,
-  abilities: { horde: { radius: 20, min: 5, rof: 0.15, faction: 'dominion' }, deploy: { setup: 2, range: 0.25 }, lock: { faction: 'aegis', time: 2, dmg: 1.4, range: 0.3, speed: 30 }, aura: { radius: 16, heal: 0.03 }, warcry: { radius: 20 }, stealth: { calm: 3 }, medic: { radius: 10, heal: 0.035, n: 3, seek: 28, xp: 0.5 } },
+  abilities: { horde: { radius: 20, min: 5, rof: 0.15, faction: 'dominion' }, deploy: { setup: 2, range: 0.25 }, lock: { faction: 'aegis', time: 2, dmg: 1.4, speed: 30 }, aura: { radius: 16, heal: 0.03 }, warcry: { radius: 20 }, stealth: { calm: 3 }, medic: { radius: 10, heal: 0.035, n: 3, seek: 28, xp: 0.5 } },
   transport: { capacity: 4, ejectDmg: 0.5, chinook: 8, jeep: 1 },
   hero: { respawn: 60, rebuildCost: 0.75, xp: 2 },
   points: {

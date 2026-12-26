@@ -170,8 +170,7 @@ export class AIPlayer implements Ticker {
     if (this.diff === 'easy') return;
     const hs = own.filter((u) => u.kind === 'howitzer' && u.deployT < 0 && !u.garrison && (u.order.type === 'idle' || (this.mode === 'attack' && !this.tasks.has(u.id) && this.inRange(u))));
     if (hs.length) this.w.toggleDeploy(hs);
-    const jv = own.filter((u) => u.deployT < 0 && locks(this.w, u) && !u.garrison && !u.ride && u.target && 'armor' in u.target && u.target.armor !== 'inf' && this.w.rng.next() < 0.3);
-    if (jv.length) this.w.toggleDeploy(jv);
+    for (const u of own) if (!this.braced(u) && locks(this.w, u) && !u.garrison && !u.ride && u.target && 'armor' in u.target && u.target.armor !== 'inf' && this.w.rng.next() < 0.3) this.w.orderAttack([u], u.target, false, true);
   }
 
   private inRange(u: Unit) {
@@ -185,8 +184,8 @@ export class AIPlayer implements Ticker {
   }
   private power(us: Unit[]) { let s = 0; for (const u of us) s += this.w.cfg.units[u.kind].cost * (u.hp / u.maxHp); return s; }
   private braced(u: Unit) {
-    const w = this.w, A = w.cfg.abilities;
-    return u.deployT >= 0 && locks(w, u) && (u.lockT > 0 || !!u.target || w.time - u.firedT < 5 || u.deployT < A.deploy.setup + A.lock.time + 1);
+    const t = u.order.target;
+    return u.order.type === 'attack' && !!u.order.lock && !!t && !('cx' in t) && Math.hypot(t.x - u.x, t.z - u.z) < this.w.def(this.pid, u.kind).range * 1.3;
   }
   private go(us: Unit[], x: number, z: number, attack = true) {
     const todo = us.filter((u) => !this.braced(u)).filter((u) => (u.order.type === 'idle' && !(u.deployT >= 0 && Math.hypot(u.x - x, u.z - z) < 16)) || Math.hypot(u.order.x - x, u.order.z - z) > 6);

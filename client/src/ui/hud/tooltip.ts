@@ -2,7 +2,6 @@ import { BUILDABLE, NODES, TREE, type NodeId, type PowerKind, type UnitKind } fr
 import { costMult, factionOf, nameOf, unitDef, type Ctx } from '../ctx';
 import { keyOf, spelled } from '../bindings';
 import { BOLTS } from './rules';
-import { isJavelin, mineOf } from '../input/rules';
 
 export class Tooltip {
   constructor(private ctx: Ctx, private el: HTMLElement, private root: HTMLElement) {}
@@ -21,7 +20,7 @@ export class Tooltip {
     else if (id.startsWith('up:')) { const u = cfg.upgrades[id.slice(3)]; h = `<b>${u.name}</b> · $${u.cost} · ${u.time}s<br>${u.desc}<br><i>Researched at ${nameOf(c, u.building)} · right-click cancels</i>`; }
     else if (BOLTS.some((b) => b[0] === id)) { const X = cfg.fx.bolts; h = `<b>${BOLTS.find((b) => b[0] === id)![1]}</b> · ${X[id as 'armor']} scrap<br>${id === 'armor' ? `+${X.armorHp * 100}% HP` : id === 'rockets' ? `+${X.rocketsDmg * 100}% damage` : `+${X.turboSpeed * 100}% speed`} for one selected vehicle<br><i>Infantry scavenge scrap from wrecks and rubble</i>`; }
     else if (id === 'tandem') h = `<b>Tandem Warhead (${spelled(keyOf('deploy'))})</b> · ${cfg.fx.tandem.cost} scrap each<br>Loads a scrap-built warhead into each selected RPG Team. Its next rocket at a vehicle does ×${cfg.fx.tandem.dmg} damage<br><i>Spent when fired, hit or miss · infantry scavenge scrap from wrecks and rubble</i>`;
-    else if (id === 'deploy' && mineOf(c).length && mineOf(c).every((u) => isJavelin(c, u))) { const L = cfg.abilities.lock; h = `<b>Lock On (${spelled(keyOf('deploy'))})</b><br>Brace for ${cfg.abilities.deploy.setup}s, then lock each target for ${L.time}s before firing<br>Locked missiles fly a top-attack arc over cover and always hit · +${Math.round((L.dmg - 1) * 100)}% damage · +${L.range * 100}% range · thermal sight ignores night<br><i>Cannot move while locked on · a move order stands down · smoke or losing sight breaks the lock</i>`; }
+    else if (id === 'lock') { const L = cfg.abilities.lock; h = `<b>Lock On (${spelled(keyOf('deploy'))})</b><br>Click an enemy vehicle. The team closes to rocket range and locks for ${L.time}s before firing<br>Locked missiles fly a top-attack arc over cover and always hit · +${Math.round((L.dmg - 1) * 100)}% damage · thermal sight ignores night<br><i>Stays on that target until it dies · any other order stands the team down</i>`; }
     else if (id === 'deploy') h = `<b>Deploy</b><br>${cfg.abilities.deploy.setup}s setup, then +${cfg.abilities.deploy.range * 100}% range<br><i>Cannot move while deployed · a move order packs up</i>`;
     else if (id === 'hold') h = `<b>Hold Position (${spelled(keyOf('hold'))})</b><br>Units stay put and engage enemies in range without chasing<br><i>Ideal for snipers and dug-in infantry</i>`;
     else if (id === 'guard') h = `<b>Guard (${spelled(keyOf('guard'))})</b><br>Patrol and defend a point or friendly unit/structure, returning after engaging nearby threats`;

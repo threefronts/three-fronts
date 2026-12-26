@@ -7,7 +7,7 @@ import { angDiff, clamp } from './rng';
 import { effRange, fire, fireGround, fireY, findTarget, isBuilding, los, rangeY, spotted, surfaceH, targetDist, targetY, validTarget } from './combat';
 import { HULL_REACH, hullGap, hullOf, pointGap, spineGap } from './hull';
 import { STALE, type NavClass } from './nav';
-import { deployed, deploying, stepLock } from './abilities';
+import { deployed, deploying, locks, stepLock } from './abilities';
 import { boltSpeed, stepRecover } from './habits';
 import type { World } from './world';
 import { firePort, land, landed } from './world/transport';
@@ -62,6 +62,8 @@ export function stepUnit(w: World, u: Unit, dt: number) {
   const d = w.def(u.owner, u.kind), o = u.order;
   u.px = u.x; u.pz = u.z; u.py = u.y; u.ph = u.heading; u.pt = u.turret;
   if (u.cd > 0) u.cd -= dt; if (u.flash > 0) u.flash -= dt;
+  const locking = o.type === 'attack' && !!o.lock;
+  if (u.deployT >= 0 && !locking && locks(w, u)) u.deployT = -1;
   if (u.garrison?.type === 'tunnel') { u.target = null; return; }
   if (u.ride) { u.x = u.ride.x; u.z = u.ride.z; if (!firePort(w, u.ride)) { u.target = null; return; } }
   if (u.kind === 'chinook') u.armor = deployed(w, u) ? 'veh' : 'air';
@@ -111,9 +113,10 @@ export function stepUnit(w: World, u: Unit, dt: number) {
         const t = o.target;
         if (!t || !validTarget(w, u, t)) { o.type = 'idle'; o.target = null; break; }
         u.target = t;
-        const tY = rangeY(w, t), inRange = targetDist(w, u, t) <= effRange(w, u, tY) * 0.92 && targetDist(w, u, t) >= d.minRange;
-        const seen = spotted(w, u.team, t) && (d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
-        if (!inRange || !seen) { dest = [t.x, t.z]; chasing = true; useField = true; }
+        const tY = rangeY(w, t), inRange = targetDist(w, u, t) <= effRange(w, u, tY) * (locking && u.deployT >= 0 ? 1 : 0.92) && targetDist(w, u, t) >= d.minRange;
+        const seen = spotted(w, u.team, t) && (locking || d.weapon === 'shell' || u.kind === 'heli' || los(w, u.x, fireY(w, u), u.z, t.x, tY, t.z, null, isBuilding(t) ? t : null));
+        if (!inRange || !seen) { if (locking) u.deployT = -1; dest = [t.x, t.z]; chasing = true; useField = true; }
+        else if (locking && u.deployT < 0) u.deployT = w.cfg.abilities.deploy.setup;
         break;
       }
       case 'build': {
@@ -167,7 +170,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       u.turret = u.heading;
     }
     const seen = spotted(w, u.team, t), locked = stepLock(w, u, t, inRange && seen, dt);
-    if (inRange && aligned && u.cd <= 0 && seen && locked && (!moving || !STILL_FIRE.includes(u.kind)) && !deploying(w, u)) fire(w, u, t, moving);
+    if (inRange && aligned && u.cd <= 0 && seen && locked && (!moving || !STILL_FIRE.includes(u.kind)) && !deploying(w, u) && (!locking || deployed(w, u))) fire(w, u, t, moving);
   } else {
     stepLock(w, u, null, false, dt);
     if (hasTurret(u.kind)) u.turret += angDiff(u.turret, u.heading) * Math.min(1, dt * 3);

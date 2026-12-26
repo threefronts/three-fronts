@@ -4,6 +4,7 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Javelin Lock On is now aimed: press D or the button, then click an enemy vehicle. The team closes to rocket range, locks and keeps firing at that target until it dies or gets another order. It no longer adds range.
 - Shift queues any order, not just moves: attack, attack-move, garrison, board, build, recover, haul and deploy run one after another. Shift+right-click on the minimap now queues a move instead of attack-moving.
 - Retreat (F) sends the selected units to the nearest HQ, helipad or repair bay to heal.
 - Keys can be changed under Key Bindings in the settings and the pause menu. A key that is already taken swaps with the old one.

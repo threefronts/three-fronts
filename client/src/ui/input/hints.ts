@@ -13,6 +13,7 @@ const MODE_HINTS: Record<string, string> = {
   storm: 'Sandstorm: click the area to blind',
   paradrop: 'Paradrop: click a drop zone you can see (Esc cancel)',
   ambush: 'Rebel Ambush: click a point you can see (Esc cancel)',
+  lock: 'Lock On: click an enemy vehicle · Shift queues (Esc cancel)',
   airlift: 'Chinook Airlift: click a landing zone you can see (Esc cancel)',
   flare: 'Illumination Flare: click target area to light up the night',
   attackMove: 'Attack-move: click target · Shift queues · Esc cancel',

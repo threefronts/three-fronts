@@ -131,7 +131,7 @@ export class World {
   orderRetreat(us: Unit[]) { orderRetreat(this, us); }
   orderScatter(us: Unit[]) { orderScatter(this, us); }
   orderForceFire(us: Unit[], x: number, z: number, t: Target | null = null) { orderForceFire(this, us, x, z, t); }
-  orderAttack(us: Unit[], t: Target, queue = false) { orderAttack(this, us, t, queue); }
+  orderAttack(us: Unit[], t: Target, queue = false, lock = false) { orderAttack(this, us, t, queue, lock); }
   setRally(pid: number, bid: number, x: number, z: number) { setRally(this, pid, bid, x, z); }
   stop(us: Unit[]) { stop(this, us); }
   toggleDeploy(us: Unit[], queue = false) { toggleDeploy(this, us, queue); }

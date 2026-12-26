@@ -1,7 +1,7 @@
 import { POWERS, type PowerKind } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import type { Feedback } from './feedback';
-import { myTeam, ownHq } from './rules';
+import { lockers, myTeam, ownHq } from './rules';
 
 export const cancelMode = (c: Ctx) => { c.mode = null; c.carpet = null; c.build.ghost = null; c.build.anchor = null; c.build.dir = null; };
 
@@ -13,11 +13,20 @@ export function releaseMode(c: Ctx, fb: Feedback, shift: boolean): boolean {
     return true;
   }
   if (c.mode === 'guard') { releaseGuard(c, fb); return true; }
+  if (c.mode === 'lock') { releaseLock(c, fb, shift); return true; }
   if ((c.mode === 'carpet' || c.mode === 'strafe') && c.carpet) { releaseCarpet(c, c.carpet, c.mode); return true; }
   if (c.mode && POWERS.includes(c.mode as PowerKind) && c.mode !== 'carpet' && c.mode !== 'strafe' && h.ok) { c.client.send({ c: 'power', pid: c.me, kind: c.mode as PowerKind, x: h.x, z: h.z, x2: h.x, z2: h.z }); c.mode = null; return true; }
   if ((c.mode === 'markA' || c.mode === 'markD') && h.ok) { c.client.send({ c: 'marker', pid: c.me, kind: c.mode === 'markA' ? 'attack' : 'defend', x: h.x, z: h.z }); c.mode = null; return true; }
   if (c.debug.clickSpawn && h.ok) { c.client.send({ c: 'debug', op: 'spawn', pid: c.debug.spawnOwner, kind: c.debug.spawnKind, n: c.debug.spawnN, x: h.x, z: h.z }); return true; }
   return false;
+}
+
+function releaseLock(c: Ctx, fb: Feedback, shift: boolean) {
+  const t = c.hover.unit;
+  if (!t || t.team === myTeam(c) || c.cfg.units[t.kind].armor === 'inf') { fb.flash('Lock On needs an enemy vehicle'); return; }
+  fb.ping(t.x, t.z, '#ff7a45'); fb.ack('attack');
+  c.client.send({ c: 'attack', ids: lockers(c).map((u) => u.id), tk: 'u', tid: t.id, lock: true, q: shift });
+  if (!shift) c.mode = null;
 }
 
 function releaseGuard(c: Ctx, fb: Feedback) {
