@@ -4,6 +4,13 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Shift queues any order, not just moves: attack, attack-move, garrison, board, build, recover, haul and deploy run one after another. Shift+right-click on the minimap now queues a move instead of attack-moving.
+- Retreat (F) sends the selected units to the nearest HQ, helipad or repair bay to heal.
+- Keys can be changed under Key Bindings in the settings and the pause menu. A key that is already taken swaps with the old one.
+- The A key pans the camera again when no units are selected.
+- Build keys only work when every selected unit is a builder, so F, U and other order keys work in mixed groups.
+- The load menu marks replays recorded in another version, since they may play out differently.
+
 ## v0.12.0 - 2026-12-22
 
 - Vehicles collide by the hull you see: long tanks keep their distance nose to tail, small ones pack closer, and only what is under the hull gets run over.

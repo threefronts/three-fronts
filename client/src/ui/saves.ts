@@ -1,11 +1,12 @@
 import type { Ctx } from './ctx';
 import type { LobbyResult } from './lobby';
 import { launch } from './session';
+import { VERSION } from './updates';
 import { getFaction } from '../sim/factions';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export interface Slot { id: string; name: string; at: number; map: string; mapName: string; t: number; thumb: string; lobby: LobbyResult; data: Blob; replay?: boolean }
+export interface Slot { id: string; name: string; at: number; map: string; mapName: string; t: number; thumb: string; lobby: LobbyResult; data: Blob; replay?: boolean; ver?: string }
 type Mode = 'save' | 'load';
 
 const STORE = 'saves', AUTOSAVE = 120, LOADED = 'bf.loaded', REPLAYS_KEPT = 5;
@@ -43,7 +44,7 @@ export function saveReplay() {
     const { ctx, menu } = game, cl = ctx.client, shot = thumb(ctx), data = await cl.replay();
     if (!data.length) return null;
     const id = `r${Date.now()}`;
-    await putSlot({ id, name: `Replay · ${modeOf(menu)}`, at: Date.now(), map: menu.map, mapName: cl.mapName, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]), replay: true });
+    await putSlot({ id, name: `Replay · ${modeOf(menu)}`, at: Date.now(), map: menu.map, mapName: cl.mapName, t: cl.time, thumb: shot, lobby: { ...menu, load: undefined }, data: new Blob([data as BlobPart]), replay: true, ver: VERSION });
     for (const s of (await listSlots()).filter((x) => x.replay).slice(REPLAYS_KEPT)) await delSlot(s.id);
     note('Replay saved');
     return id;
@@ -105,7 +106,7 @@ export async function openSlots(mode: Mode, onClose?: () => void) {
     const list = await listSlots().catch(() => [] as Slot[]);
     el.innerHTML = `<div class="pmenu"><div class="ph"><div><h2>${mode === 'save' ? 'Save game' : 'Load game'}</h2><small>${list.length} saved · F5 quicksave · F9 quickload</small></div><button class="sx" data-close title="Close (Esc)">✕</button></div><div class="slist">
       ${mode === 'save' ? '<button class="slot new" data-new>+ NEW SAVE</button>' : ''}
-      ${list.map((s) => `<div class="slot" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><div><b>${esc(s.name)}</b><small>${esc(s.mapName)} · ${fmt(s.t)} played · ${new Date(s.at).toLocaleString()}</small></div><i data-x="exp" title="Export as .json file">EXPORT</i><i data-x="del" title="Delete">✕</i></div>`).join('') || (mode === 'load' ? '<div class="empty">No saved games yet</div>' : '')}
+      ${list.map((s) => `<div class="slot" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><div><b>${esc(s.name)}</b><small>${esc(s.mapName)} · ${fmt(s.t)} played · ${new Date(s.at).toLocaleString()}${s.replay && s.ver !== VERSION ? ` · recorded in ${esc(s.ver ?? 'an older version')}, may play out differently` : ''}</small></div><i data-x="exp" title="Export as .json file">EXPORT</i><i data-x="del" title="Delete">✕</i></div>`).join('') || (mode === 'load' ? '<div class="empty">No saved games yet</div>' : '')}
       </div><div class="sb">${mode === 'load' ? '<button class="ghost" data-imp>IMPORT .JSON</button>' : ''}<button class="ghost" data-close>BACK</button></div></div>`;
     el.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = close));
     const imp = el.querySelector<HTMLElement>('[data-imp]');

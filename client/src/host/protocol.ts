@@ -24,27 +24,28 @@ export type Cmd =
   | { c: 'sell'; pid: number; bid: number }
   | { c: 'buildAt'; ids: number[]; bid: number; q?: boolean }
   | { c: 'move'; ids: number[]; x: number; z: number; attack: boolean; q?: boolean }
-  | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number }
+  | { c: 'attack'; ids: number[]; tk: 'u' | 'b'; tid: number; q?: boolean }
   | { c: 'hold'; ids: number[] }
-  | { c: 'harvest'; ids: number[]; pt?: number }
+  | { c: 'harvest'; ids: number[]; pt?: number; q?: boolean }
   | { c: 'guard'; ids: number[]; x: number; z: number; tk?: 'u' | 'b'; tid?: number }
   | { c: 'scatter'; ids: number[] }
+  | { c: 'retreat'; ids: number[] }
   | { c: 'forceFire'; ids: number[]; x: number; z: number; bid?: number; uid?: number }
-  | { c: 'garrison'; ids: number[]; bid: number }
+  | { c: 'garrison'; ids: number[]; bid: number; q?: boolean }
   | { c: 'stop'; ids: number[] }
   | { c: 'rally'; pid: number; bid: number; x: number; z: number }
   | { c: 'unload'; pid: number; bid: number }
   | { c: 'unloadOne'; pid: number; bid: number; uid: number }
-  | { c: 'board'; ids: number[]; tid: number }
+  | { c: 'board'; ids: number[]; tid: number; q?: boolean }
   | { c: 'dequeue'; pid: number; bid: number; index: number }
   | { c: 'queue'; pid: number; kind: UnitKind; bid?: number }
   | { c: 'power'; pid: number; kind: PowerKind; x: number; z: number; x2: number; z2: number }
   | { c: 'pick'; pid: number; id: NodeId }
   | { c: 'research'; pid: number; id: string; bid?: number }
   | { c: 'cancelResearch'; pid: number; bid: number }
-  | { c: 'deploy'; ids: number[] }
-  | { c: 'recover'; ids: number[]; wid: number }
-  | { c: 'fort'; pid: number; bid: number; ids: number[] }
+  | { c: 'deploy'; ids: number[]; q?: boolean }
+  | { c: 'recover'; ids: number[]; wid: number; q?: boolean }
+  | { c: 'fort'; pid: number; bid: number; ids: number[]; q?: boolean }
   | { c: 'bolt'; pid: number; ids: number[]; k: 'armor' | 'rockets' | 'turbo' }
   | { c: 'tandem'; pid: number; ids: number[] }
   | { c: 'repeat'; pid: number; bid: number; v: boolean }

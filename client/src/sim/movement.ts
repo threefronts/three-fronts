@@ -118,7 +118,7 @@ export function stepUnit(w: World, u: Unit, dt: number) {
       }
       case 'build': {
         const b = o.building;
-        if (!b || !needsWork(b)) { w.advanceBuild(u); break; }
+        if (!b || !needsWork(b)) { o.type = 'idle'; o.building = null; break; }
         if (rectDist(b, u.x, u.z) < w.cfg.build.workRange) { if (!b.done) b.crew++; if (damaged(b)) {
           const p = w.players[u.owner], hp = w.cfg.build.repairRate * dt, cost = hp * (w.cfg.buildings[b.type].cost || w.cfg.economy.hqValue) * w.cfg.build.repairCost / (b.total * b.maxBlockHp);
           if (p.money >= cost) { p.money -= cost; repairBlocks(w, b, hp); }
@@ -188,6 +188,8 @@ export function stepUnit(w: World, u: Unit, dt: number) {
 
 const chase = (o: Unit['order']) => o.type === 'attack' || o.type === 'guard' || o.type === 'forceFire' || o.type === 'board';
 
+const movesOn = (u: Unit) => u.plan[0]?.k === 'move' || u.plan[0]?.k === 'attackMove';
+
 function separation(w: World, u: Unit): [number, number] {
   let sx = 0, sz = 0; const { h, r } = hullOf(w, u), inf = isInf(u.kind);
   w.hash.each<Unit>(u.x, u.z, h + r + HULL_REACH, (e) => {
@@ -208,8 +210,6 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
   let gx = dest[0], gz = dest[1];
   const dd = Math.hypot(gx - u.x, gz - u.z);
   if (o.type !== 'attack' && o.type !== 'guard' && dd < 1.3) {
-    const next = o.waypoints?.shift();
-    if (next) { o.x = o.fx = next[0]; o.z = o.fz = next[1]; o.field = null; return; }
     if (o.type !== 'attackMove' || !u.target) o.type = 'idle';
     return;
   }
@@ -228,7 +228,7 @@ function move(w: World, u: Unit, dest: [number, number], useField: boolean, dt: 
   }
   if (u.kind !== 'bomber') {
     const M = w.cfg.move, k = isInf(u.kind) ? 'inf' : ground ? 'veh' : 'air', brake = M.brake[k];
-    if (!o.waypoints?.length && !chase(o)) spd = Math.min(spd, Math.sqrt(2 * brake * Math.max(0, dd - 1)));
+    if (!movesOn(u) && !chase(o)) spd = Math.min(spd, Math.sqrt(2 * brake * Math.max(0, dd - 1)));
     spd = u.v = spd > u.v ? Math.min(spd, u.v + M.accel[k] * dt) : Math.max(spd, u.v - brake * dt);
   }
   const [sx, sz] = ground ? separation(w, u) : [0, 0];

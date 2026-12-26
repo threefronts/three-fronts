@@ -132,6 +132,8 @@ export function loadWorld(d: SaveData): { w: World } {
   for (const p of w.players) { p.made ??= 0; p.earned ??= 0; p.tally ??= emptyTally(); backfillDefaults(p, habitDefaults(w.cfg.fx.requisition.period)); for (const k of POWERS) p.cd[k] ??= 0; }
   const protoU = new Unit('squad', 0, 0, 0, 0, 1, 'inf'), protoB = new Building('barracks', 0, 0, 0, 0, 1, 1, 1, 1, 0);
   fresh(units, { ...protoU, order: undefined, id: undefined } as J); fresh(wrecks, { ...protoU, order: undefined, id: undefined } as J); fresh(buildings, { ...protoB, id: undefined, hp: undefined, alive: undefined } as J);
+  // saves up to v0.12 kept waypoints and build queues on the order
+  for (const u of units) { const o = u.order as J; u.plan.push(...(o.waypoints ?? []).map(([x, z]: [number, number]) => ({ k: 'move', x, z, cap: o.cap ?? Infinity })), ...(o.queue ?? []).filter(Boolean).map((b: Building) => ({ k: 'build', b }))); delete o.waypoints; delete o.queue; }
   w.zones ??= []; w.habitT ??= 0;
   const shared = d.shared.map((x) => dec(x, r));
   w.ais.forEach((a, i) => Object.assign(a, Object.fromEntries(Object.entries(d.ais[i]).map(([k, x]) => [k, x && typeof x === 'object' && '$sh' in x ? shared[(x as J).$sh] : dec(x, r)]))));

@@ -1,5 +1,6 @@
 import type { BuildingType } from '../../sim/config';
 import { nameOf, type Ctx } from '../ctx';
+import { keyLabel, keyOf, onKeys, spelled } from '../bindings';
 import { ICONS } from '../icons';
 import { setHtmlIfChanged, setTextIfChanged } from './dom';
 import { trainBuilding } from './rules';
@@ -7,10 +8,17 @@ import { trainBuilding } from './rules';
 export class QuickBars {
   constructor(private ctx: Ctx, private qbar: HTMLElement, private gbar: HTMLElement, private ovw: HTMLElement) {
     ovw.onclick = (e) => { const o = (e.target as HTMLElement).closest('button')?.dataset.o; if (o === 'hq') ctx.controls?.centerBase(); else if (o === 'idle') ctx.controls?.nextIdle(); else if (o === 'army') ctx.controls?.selectArmy(); else if (o === 'wounded') ctx.controls?.selectWounded(); };
+    onKeys(() => this.relabel()); this.relabel();
     qbar.onclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.qb) ctx.controls?.cycleBuilding(b.dataset.qb as BuildingType, false); };
     qbar.ondblclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.qb) ctx.controls?.cycleBuilding(b.dataset.qb as BuildingType, true); };
     gbar.onclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.gn) ctx.controls?.recallGroup(+b.dataset.gn, false); };
     gbar.ondblclick = (e) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.gn) ctx.controls?.recallGroup(+b.dataset.gn, true); };
+  }
+
+  private relabel() {
+    for (const [o, title] of [['hq', 'Jump to HQ'], ['idle', 'Next idle builder'], ['army', 'Select all combat units']] as const) {
+      const b = this.ovw.querySelector<HTMLElement>(`[data-o="${o}"]`)!, k = keyOf(o); b.title = `${title} (${spelled(k)})`; b.querySelector('kbd')!.textContent = keyLabel(k);
+    }
   }
 
   update() {

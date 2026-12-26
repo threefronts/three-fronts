@@ -2,6 +2,7 @@ import { ABILITIES, isInf, type AbilityId } from './config';
 import { Unit, type Building } from './entities';
 import type { World } from './world';
 import { habit, moraleRof } from './habits';
+import { enqueue } from './world/plan';
 
 export const hasAbility = (u: Unit, id: AbilityId) => !!ABILITIES[u.kind]?.includes(id);
 export const stealthed = (w: World, u: Unit) => (u.cloak || hasAbility(u, 'stealth')) && w.time - u.firedT > w.cfg.abilities.stealth.calm && w.time - u.lastHit > w.cfg.abilities.stealth.calm && !w.reveals.some((r) => r.detect && r.team !== u.team && r.until > w.time && Math.hypot(u.x - r.x, u.z - r.z) <= r.r);
@@ -21,8 +22,8 @@ export function stepLock(w: World, u: Unit, t: Unit | Building | null, ok: boole
 }
 export const rofMult = (w: World, u: Unit) => 1 + (u.horde ? w.cfg.abilities.horde.rof * w.players[u.owner].eff.horde : 0) + (u.buffT > 0 ? w.cfg.powers.frenzy.rof : 0) + moraleRof(w, u.owner);
 
-export function toggleDeploy(w: World, us: Unit[]) {
-  const hs = us.filter((u) => u.alive && (hasAbility(u, 'deploy') || locks(w, u)) && !u.garrison && !u.ride), on = hs.some((u) => u.deployT < 0);
+export function toggleDeploy(w: World, us: Unit[], queue = false) {
+  const hs = us.filter((u) => u.alive && (hasAbility(u, 'deploy') || locks(w, u)) && !u.garrison && !u.ride && !enqueue(u, queue, { k: 'deploy' })), on = hs.some((u) => u.deployT < 0);
   for (const u of hs) if (on) { if (u.deployT < 0 && (u.kind !== 'chinook' || canLand(w, u.x, u.z))) { u.deployT = 0; u.order.type = 'idle'; u.order.field = null; } } else u.deployT = -1;
 }
 

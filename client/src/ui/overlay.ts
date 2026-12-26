@@ -347,7 +347,7 @@ export class Minimap {
     return [h + (Math.cos(yaw) * cx + Math.sin(yaw) * cy) / s, h + (-Math.sin(yaw) * cx + Math.cos(yaw) * cy) / s];
   }
   private jump(e: MouseEvent) { const [x, z] = this.toWorld(e), S = this.ctx.client.size, t = this.ctx.stage.target; t.x = Math.max(0, Math.min(S, x)); t.z = Math.max(0, Math.min(S, z)); }
-  private order(e: MouseEvent) { const [x, z] = this.toWorld(e), c = this.ctx; if (c.sel.size) c.client.send({ c: 'move', ids: [...c.sel], x, z, attack: e.shiftKey }); }
+  private order(e: MouseEvent) { const [x, z] = this.toWorld(e), c = this.ctx; if (!c.sel.size) return; c.client.send({ c: 'move', ids: [...c.sel], x, z, attack: c.mode === 'attackMove', q: e.shiftKey }); if (c.mode === 'attackMove' && !e.shiftKey) c.mode = null; }
 
   private pings: { x: number; z: number; t: number; good: boolean }[] = []; private seen = new Map<number, number>();
   private ping(x: number, z: number, good: boolean, now: number) {

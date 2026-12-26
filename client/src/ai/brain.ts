@@ -8,6 +8,7 @@ import { locks } from '../sim/abilities';
 import type { Building, CapturePoint, Unit } from '../sim/entities';
 import { canEnter } from '../sim/movement';
 import { damaged } from '../sim/buildings';
+import { planned } from '../sim/world/construction';
 import type { Ticker, World } from '../sim/world';
 
 interface Board { ready: Map<number, number>; launchAt: number; handled: Set<number> }
@@ -252,7 +253,7 @@ export class AIPlayer implements Ticker {
     const count = (t: BuildingType) => mine.filter((b) => b.type === t).length;
     const hq = mine.find((b) => b.type === 'hq'); this.reserve = 0; if (!hq) return;
     const hurt = mine.find((b) => b.done && damaged(b)), idle = w.units.filter((u) => u.alive && u.owner === this.pid && canBuildWith(u.kind) && u.order.type === 'idle' && !u.ride);
-    const orphan = mine.find((b) => !b.done && !w.units.some((u) => u.owner === this.pid && u.alive && u.order.type === 'build' && (u.order.building === b || u.order.queue.includes(b))));
+    const orphan = mine.find((b) => !b.done && !w.units.some((u) => u.owner === this.pid && u.alive && u.order.type === 'build' && (u.order.building === b || planned(u, b))));
     if (orphan) w.orderBuild(w.pickBuilders(this.pid, [], orphan.cx, orphan.cz), orphan);
     else if (hurt && idle.length) w.orderBuild(idle.slice(0, 2), hurt);
     const plan = this.plan, airThreat = enemies.some((e) => isAir(e.kind)), trade = incomeBuilding(me.faction, !w.skirmish);

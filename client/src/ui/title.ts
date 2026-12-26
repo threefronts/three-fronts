@@ -2,6 +2,7 @@ import type { Quality } from '../render/stage';
 import { cselect, slider } from './select';
 import { fullscreenButton, saveQuality, storedQuality, toggleFullscreen } from './settings';
 import { openSlots } from './saves';
+import { bindPanel } from './bindPanel';
 import { gfxPanel } from './gfx';
 import { manualHtml } from './keys';
 import { careerHtml } from './career';
@@ -76,7 +77,7 @@ export function showTitle(): Promise<'play' | 'campaign'> {
       body.querySelector('#tv')!.replaceChildren(slider(+(localStorage.getItem('bf.vol') ?? 0.7), (v) => localStorage.setItem('bf.vol', String(v))));
       body.querySelector('#tm')!.replaceChildren(slider(musicVolume(), setMusicVolume));
       const tq = body.querySelector('#tq')!, drawQ = () => tq.replaceChildren(cselect((['low', 'medium', 'high', 'ultra'] as Quality[]).map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) })), storedQuality() ?? 'high', (v) => { saveQuality(v as Quality); drawQ(); }));
-      drawQ(); body.querySelector('.opts')!.append(fullscreenButton()); body.append(gfxPanel(() => {}), updatesPanel());
+      drawQ(); body.querySelector('.opts')!.append(fullscreenButton()); body.append(gfxPanel(() => {}), bindPanel(), updatesPanel());
     }));
   });
 }

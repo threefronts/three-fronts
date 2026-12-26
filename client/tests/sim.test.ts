@@ -427,7 +427,7 @@ describe('tactical orders', () => {
     const m = w.spawnUnit('jeep', 0, 100, 120);
     w.orderMove([m], 112, 120, false, false);
     w.orderMove([m], 112, 134, false, true);
-    expect(m.order.waypoints.length).toBe(1);
+    expect(m.plan.length).toBe(1);
     for (let i = 0; i < 30 * 10; i++) w.step(1 / 30);
     expect(Math.hypot(m.x - 112, m.z - 134)).toBeLessThan(4);
   });

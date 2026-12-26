@@ -23,7 +23,9 @@ A slow-paced isometric real-time strategy game that runs in the browser. Build a
 |---|---|
 | Left mouse | Select, drag to box-select, double-click to select every unit of that type on screen |
 | Right mouse | Move, attack, garrison, board or capture. With a building selected: set its rally point |
-| `A` / `Shift`+right mouse | Attack-move |
+| `A` | Attack-move |
+| `Shift`+right mouse | Queue the order after the current ones |
+| `F` | Retreat to the nearest repair building |
 | `W A S D`, wheel, `Q`/`E` | Pan, zoom, rotate |
 | `H` / `Space` | Jump to HQ |
 | `I` / `.` | Next idle builder / combat unit |
@@ -32,7 +34,7 @@ A slow-paced isometric real-time strategy game that runs in the browser. Build a
 | `F5` / `F9` | Quicksave / quickload |
 | `Esc` | Pause menu |
 
-The full list is in the **Field Manual** in the main menu.
+The full list is in the **Field Manual** in the main menu. Change keys under **Settings > Key bindings**.
 
 ## Development
 

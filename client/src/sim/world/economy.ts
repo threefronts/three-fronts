@@ -24,12 +24,14 @@ export function buildingIncome(w: World, b: Building) {
   return base + (b.type === 'market' || b.type === 'farm' ? w.players[b.owner]?.eff.marketIncome ?? 0 : 0);
 }
 
+export const repairs = (b: Building) => b.type === 'hq' || b.type === 'helipad' || ((b.type === 'dropzone' || b.type === 'recoverybay') && b.done);
+
 export function stepEconomy(w: World, dt: number) {
   const er = w.cfg.economy, ps = w.players, incs = ps.map(() => er.hqIncome), rep: Building[] = [];
   for (const pt of w.points) if (pt.owner >= 0 && ps[pt.ownerPlayer]) { incs[pt.ownerPlayer] += w.cfg.points[pt.kind].income; if (pt.kind !== 'supply') addCp(w, pt.ownerPlayer, w.cfg.general.point * dt); }
   for (const p of ps) p.uplink = false;
   for (const b of w.buildings) {
-    if (b.type === 'hq' || b.type === 'helipad' || ((b.type === 'dropzone' || b.type === 'recoverybay') && b.done)) rep.push(b);
+    if (repairs(b)) rep.push(b);
     if (b.owner < 0 || !b.done || b.dead) continue;
     if (b.type === 'uplink') ps[b.owner].uplink = true;
     incs[b.owner] += buildingIncome(w, b);

@@ -3,6 +3,7 @@ import { Building, Unit, newOrder } from './entities';
 import { buildRequires, paletteOf } from './factions';
 import { CELL } from './nav';
 import { checkPlacement } from './placement';
+import { enqueue } from './world/plan';
 import type { World } from './world';
 
 export const BOLT = { armor: 1, rockets: 2, turbo: 4 } as const;
@@ -28,12 +29,12 @@ export const recoverable = (w: World, wreck: Unit) =>
 export const recoverCost = (w: World, wreck: Unit) =>
   Math.round(w.def(wreck.owner, wreck.kind).cost * w.cfg.fx.recovery.cost * (w.players[wreck.owner].eff.salvage > 1 ? 0.9 : 1));
 
-export function orderRecover(w: World, us: Unit[], wreckId: number) {
+export function orderRecover(w: World, us: Unit[], wreckId: number, queue = false) {
   const wreck = w.wrecks.find((x) => x.id === wreckId);
   if (!wreck || !recoverable(w, wreck)) return;
   for (const u of us) {
-    if (u.kind !== 'builder' || u.owner !== wreck.owner) continue;
-    const o = u.order; o.type = 'recover'; o.target = wreck; o.building = null; o.queue = []; o.x = wreck.x; o.z = wreck.z; o.field = w.nav.field(0, wreck.x, wreck.z); u.target = null;
+    if (u.kind !== 'builder' || u.owner !== wreck.owner || enqueue(u, queue, { k: 'recover', t: wreck })) continue;
+    const o = u.order; o.type = 'recover'; o.target = wreck; o.building = null; o.x = wreck.x; o.z = wreck.z; o.field = w.nav.field(0, wreck.x, wreck.z); u.target = null;
   }
 }
 
@@ -54,7 +55,7 @@ export function stepRecover(w: World, u: Unit, dt: number): [number, number] | n
 function revive(w: World, wreck: Unit) {
   w.wrecks.splice(w.wrecks.indexOf(wreck), 1);
   const p = w.players[wreck.owner];
-  Object.assign(wreck, { alive: true, hp: wreck.maxHp * w.cfg.fx.recovery.hp, wreckT: 0, recover: 0, cd: 0, deployT: -1, target: null, garrison: null, ride: null, riders: [], paintT: -99, stillT: 0, scrap: 0, lastHit: -99, order: newOrder() });
+  Object.assign(wreck, { alive: true, hp: wreck.maxHp * w.cfg.fx.recovery.hp, wreckT: 0, recover: 0, cd: 0, deployT: -1, target: null, garrison: null, ride: null, riders: [], paintT: -99, stillT: 0, scrap: 0, lastHit: -99, order: newOrder(), plan: [] });
   wreck.y = wreck.py = w.terrain.heightAt(wreck.x, wreck.z); wreck.px = wreck.x; wreck.pz = wreck.z;
   w.units.push(wreck);
   p.reqLost = Math.max(0, p.reqLost - w.def(wreck.owner, wreck.kind).cost);
@@ -101,7 +102,7 @@ export function farmIncome(w: World, b: Building) {
   return b.doneT < 0 ? F.base : Math.min(F.max, F.base + Math.floor((w.time - b.doneT) / F.step));
 }
 
-export function fortRubble(w: World, pid: number, bid: number, ids: number[]): Building | null {
+export function fortRubble(w: World, pid: number, bid: number, ids: number[], queue = false): Building | null {
   const b = w.bById.get(bid), p = w.players[pid];
   if (!b || !p || p.defeated || !b.collapsed || b.forted || !habit(w, pid, 'dominion') || !paletteOf(p.faction).includes('bunker')) return null;
   if (buildRequires(p.faction, 'bunker').some((r) => !w.has(pid, r))) return null;
@@ -113,7 +114,7 @@ export function fortRubble(w: World, pid: number, bid: number, ids: number[]): B
   p.money -= cost; p.spent += cost; b.forted = true; b.scrap = 0;
   const f = w.addBuilding('bunker', pid, p.team, b.cx, b.cz); f.construct = 0; f.buildTime = d.buildTime * p.eff.buildTime * w.cfg.fx.fort.time; f.hp.fill(f.level);
   w.navDirty = true; w.emit({ t: 'construct', x: f.cx, z: f.cz, owner: pid });
-  w.orderBuild(crew, f);
+  w.orderBuild(crew, f, queue);
   return f;
 }
 

@@ -2,7 +2,8 @@ import { HERO, canBuildWith, type UnitKind } from '../../sim/config';
 import type { Ctx } from '../ctx';
 import { factionOf, nameOf, unitPrice } from '../ctx';
 import { unitAllowed } from '../../sim/factions';
-import { KEYS, buildFor } from '../keys';
+import { actionFor, comboOf, trainKey, type Action } from '../bindings';
+import { buildFor } from '../keys';
 import type { CameraRig } from './camera';
 import type { Feedback } from './feedback';
 import { cancelMode } from './modes';
@@ -24,50 +25,65 @@ export class Hotkeys {
     if (k === 'tab') { e.preventDefault(); c.rosterOpen = down && !c.menuOpen; document.getElementById('roster')?.classList.toggle('on', c.rosterOpen); return; }
     if (!down) return;
     if (c.menuOpen) { if (k === 'escape') c.menu(false); return; }
-    if (c.spectate) { if (k === 'q') this.camera.rotate(1); if (k === 'e') this.camera.rotate(-1); if (k === 'escape') c.menu(true); return; }
+    const act = this.actionOf(e);
+    if (c.spectate) { if (act === 'rotL' || act === 'rotR') this.act(act, false); if (k === 'escape') c.menu(true); return; }
     if (e.ctrlKey && k === 'a') { e.preventDefault(); this.selection.selectAll(); return; }
     const gn = /^Digit(\d)$/.exec(e.code)?.[1];
     if (gn !== undefined && !e.metaKey && (e.ctrlKey || e.altKey)) { e.preventDefault(); this.selection.group(+gn, e.ctrlKey); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (k === 'q') this.camera.rotate(1); if (k === 'e') this.camera.rotate(-1);
-    if (k === 'escape') { const gt = document.getElementById('gtree'); if (gt?.classList.contains('on')) gt.classList.remove('on'); else if (c.mode) cancelMode(c); else c.menu(true); }
+    if (k === 'escape') { const gt = document.getElementById('gtree'); if (gt?.classList.contains('on')) gt.classList.remove('on'); else if (c.mode) cancelMode(c); else c.menu(true); return; }
     if (k === 'backspace') { e.preventDefault(); this.camera.jumpAlert(); return; }
-    if (k === '.') { this.selection.nextIdleArmy(); return; }
-    if (e.shiftKey) { this.shifted(k); return; }
-    if (this.contextKey(k)) return;
-    if (gn !== undefined && !e.metaKey) { this.selection.recallGroup(+gn); return; }
-    if (k === 'a') c.mode = 'attackMove'; if (k === 'r') c.mode = 'barrage'; if (k === 't') c.mode = 'carpet'; if (k === 'z') c.mode = 'markA'; if (k === 'x') c.mode = 'markD';
-    if (k === 's') c.client.send({ c: 'stop', ids: [...c.sel] });
-    if (k === 'j' && c.sel.size) { c.client.send({ c: 'hold', ids: [...c.sel] }); this.fb.flash('Hold Position'); }
-    if (k === 'g' && c.sel.size) c.mode = 'guard';
-    if (k === 'v' && c.sel.size) { c.client.send({ c: 'scatter', ids: [...c.sel] }); this.fb.ack('move'); this.fb.flash('Scatter'); }
-    if (k === 'd' && deployablesSelected(c)) c.client.send({ c: 'deploy', ids: [...c.sel] });
-    else if (k === 'd' && tandemSelected(c)) c.client.send({ c: 'tandem', pid: c.me, ids: [...c.sel] });
-    if (k === 'u') this.unload();
-    if (k === ' ' || k === 'h') { e.preventDefault(); this.camera.centerBase(); }
-    if (k === 'i') this.selection.nextIdle();
-    if (k === 'p') c.client.send({ c: 'pause', v: !c.client.paused });
+    if (k === ' ') { e.preventDefault(); this.camera.centerBase(); return; }
+    if (!e.shiftKey && this.contextKey(k)) return;
+    if (gn !== undefined && !e.shiftKey) { this.selection.recallGroup(+gn); return; }
+    if (act) this.act(act, e.shiftKey);
+  }
+
+  // Shift also means "fast pan" and "queue", so these still answer to their plain key while it is held
+  private actionOf(e: KeyboardEvent): Action | undefined {
+    const key = comboOf(e), exact = key ? actionFor(key) : undefined; if (exact || !e.shiftKey) return exact;
+    const plain = actionFor(e.key.toLowerCase());
+    return plain === 'rotL' || plain === 'rotR' || plain === 'deploy' ? plain : undefined;
+  }
+
+  private act(a: Action, shift: boolean) {
+    const c = this.ctx, ids = [...c.sel], fid = factionOf(c)?.id;
+    switch (a) {
+      case 'rotL': this.camera.rotate(1); break;
+      case 'rotR': this.camera.rotate(-1); break;
+      case 'attackMove': if (ids.length) c.mode = 'attackMove'; break;
+      case 'stop': c.client.send({ c: 'stop', ids }); break;
+      case 'hold': if (ids.length) { c.client.send({ c: 'hold', ids }); this.fb.flash('Hold Position'); } break;
+      case 'guard': if (ids.length) c.mode = 'guard'; break;
+      case 'scatter': if (ids.length) { c.client.send({ c: 'scatter', ids }); this.fb.ack('move'); this.fb.flash('Scatter'); } break;
+      case 'retreat': if (ids.length) { c.client.send({ c: 'retreat', ids }); this.fb.ack('move'); this.fb.flash('Retreat'); } break;
+      case 'deploy':
+        if (deployablesSelected(c)) c.client.send({ c: 'deploy', ids, q: shift });
+        else if (tandemSelected(c)) c.client.send({ c: 'tandem', pid: c.me, ids });
+        break;
+      case 'unload': this.unload(); break;
+      case 'markA': case 'markD': case 'barrage': case 'carpet': case 'flare': c.mode = a; break;
+      case 'power': c.mode = fid === 'dominion' ? 'frenzy' : fid === 'militia' ? 'reveal' : 'repair'; break;
+      case 'storm': if (hasHabit(c, 'militia')) c.mode = 'storm'; break;
+      case 'army': this.selection.selectArmy(); break;
+      case 'idle': this.selection.nextIdle(); break;
+      case 'idleArmy': this.selection.nextIdleArmy(); break;
+      case 'hq': this.camera.centerBase(); break;
+      case 'promote': document.getElementById('gtree')?.classList.toggle('on'); break;
+      case 'hero': { const kind = HERO[fid ?? '']; if (kind) c.client.send({ c: 'queue', pid: c.me, kind }); break; }
+      case 'pause': c.client.send({ c: 'pause', v: !c.client.paused }); break;
+    }
   }
 
   private contextKey(k: string) {
     const c = this.ctx, bid = trainTarget(c), fid = factionOf(c)?.id ?? '';
     if (bid !== undefined) {
-      const bt = c.client.bById.get(bid)!.type, kind = (Object.keys(KEYS) as UnitKind[]).find((x) => KEYS[x] === k && unitAllowed(fid, x) && c.cfg.units[x].producedBy.includes(bt as 'hq'));
+      const bt = c.client.bById.get(bid)!.type, kind = (Object.keys(c.cfg.units) as UnitKind[]).find((x) => trainKey(x) === k && unitAllowed(fid, x) && c.cfg.units[x].producedBy.includes(bt as 'hq'));
       if (kind) { this.train(kind); return true; }
     }
-    if (!mineOf(c).some((u) => u.owner === c.me && canBuildWith(u.kind))) return false;
+    const us = mineOf(c); if (!us.length || !us.every((u) => u.owner === c.me && canBuildWith(u.kind))) return false;
     const bt = buildFor(c, k); if (bt) c.startBuild(bt);
     return !!bt;
-  }
-
-  private shifted(k: string) {
-    const c = this.ctx;
-    if (k === 'a') { this.selection.selectArmy(); return; }
-    if (k === 'g' && hasHabit(c, 'militia')) { c.mode = 'storm'; return; }
-    if (k === 'l') { c.mode = 'flare'; return; }
-    if (k === 'p') { document.getElementById('gtree')?.classList.toggle('on'); return; }
-    if (k === 'f') { const fid = factionOf(c)?.id; c.mode = fid === 'dominion' ? 'frenzy' : fid === 'militia' ? 'reveal' : 'repair'; return; }
-    if (k === 'h') { const hk = HERO[factionOf(c)?.id ?? '']; if (hk) c.client.send({ c: 'queue', pid: c.me, kind: hk }); return; }
   }
 
   private unload() {

@@ -15,15 +15,16 @@ export function applyCmd(w: World, c: SimCmd) {
     case 'sell': w.sellBuilding(c.pid, c.bid); break;
     case 'buildAt': { const b = w.bById.get(c.bid), us = ids(w, c.ids); if (b && !b.dead && us.length && (b.owner === us[0].owner || b.owner < 0)) w.orderBuild(us, b, !!c.q); break; }
     case 'move': w.orderMove(unattached(w, c.ids), c.x, c.z, c.attack, !!c.q); break;
-    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(unattached(w, c.ids), t); break; }
+    case 'attack': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : w.bById.get(c.tid); if (t) w.orderAttack(unattached(w, c.ids), t, !!c.q); break; }
     case 'hold': w.orderHold(ids(w, c.ids)); break;
     case 'guard': { const t = c.tk === 'u' ? w.units.find((u) => u.id === c.tid) : c.tk === 'b' ? w.bById.get(c.tid!) : null; w.orderGuard(unattached(w, c.ids), c.x, c.z, t ?? null); break; }
+    case 'retreat': w.orderRetreat(unattached(w, c.ids)); break;
     case 'scatter': w.orderScatter(unattached(w, c.ids)); break;
     case 'forceFire': { const t = c.uid !== undefined ? w.units.find((u) => u.id === c.uid && u.alive) ?? null : c.bid !== undefined ? w.bById.get(c.bid) ?? null : null; w.orderForceFire(unattached(w, c.ids), c.x, c.z, t); break; }
-    case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true); break; }
-    case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true); break; }
+    case 'garrison': { const b = w.bById.get(c.bid); if (b) w.orderGarrison(ids(w, c.ids), b, true, !!c.q); break; }
+    case 'board': { const v = w.units.find((u) => u.id === c.tid); if (v) w.orderBoard(ids(w, c.ids), v, true, !!c.q); break; }
     case 'unloadOne': w.unloadOne(c.pid, c.bid, c.uid); break;
-    case 'harvest': w.orderHarvest(ids(w, c.ids), w.points.find((p) => p.id === c.pt) ?? null); break;
+    case 'harvest': w.orderHarvest(ids(w, c.ids), w.points.find((p) => p.id === c.pt) ?? null, !!c.q); break;
     case 'stop': w.stop(ids(w, c.ids)); break;
     case 'rally': w.setRally(c.pid, c.bid, c.x, c.z); break;
     case 'unload': w.unload(c.pid, c.bid); break;
@@ -33,9 +34,9 @@ export function applyCmd(w: World, c: SimCmd) {
     case 'pick': w.pick(c.pid, c.id); break;
     case 'research': w.research(c.pid, c.id, c.bid); break;
     case 'cancelResearch': w.cancelResearch(c.pid, c.bid); break;
-    case 'deploy': w.toggleDeploy(ids(w, c.ids)); break;
-    case 'recover': w.recover(unattached(w, c.ids), c.wid); break;
-    case 'fort': w.fortRubble(c.pid, c.bid, c.ids); break;
+    case 'deploy': w.toggleDeploy(ids(w, c.ids), !!c.q); break;
+    case 'recover': w.recover(unattached(w, c.ids), c.wid, !!c.q); break;
+    case 'fort': w.fortRubble(c.pid, c.bid, c.ids, !!c.q); break;
     case 'bolt': w.bolt(c.pid, ids(w, c.ids), c.k); break;
     case 'tandem': w.loadTandem(c.pid, ids(w, c.ids)); break;
     case 'repeat': w.setRepeat(c.pid, c.bid, c.v); break;

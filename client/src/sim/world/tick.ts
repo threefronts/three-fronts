@@ -3,6 +3,7 @@ import { stepCollapse } from '../buildings';
 import { explode, stepGun, stepProjectiles } from '../combat';
 import { bump, type Building, type Unit } from '../entities';
 import { clamp } from '../rng';
+import { advancePlan } from './orders';
 import { localUnit } from '../factions';
 import { onBuilt, stepHabits } from '../habits';
 import { placeY, stepUnit } from '../movement';
@@ -72,7 +73,7 @@ function idleTrucksHarvest(w: World) {
 
 function moveUnits(w: World, dt: number) {
   const U = w.units, n = U.length, reversed = fairUnitOrderReversed(w.tickN);
-  for (let k = 0; k < U.length; k++) { const u = U[reversed && k < n ? n - 1 - k : k]; if (u.alive) { stepUnit(w, u, dt); placeY(w, u, dt); } }
+  for (let k = 0; k < U.length; k++) { const u = U[reversed && k < n ? n - 1 - k : k]; if (u.alive) { stepUnit(w, u, dt); placeY(w, u, dt); advancePlan(w, u); } }
 }
 
 function stepBuildings(w: World, dt: number) {

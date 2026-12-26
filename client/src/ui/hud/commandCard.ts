@@ -4,16 +4,17 @@ import { unitAllowed } from '../../sim/factions';
 import { deployable, isJavelin, seats, tandemCapable } from '../input/rules';
 import { UF } from '../../host/protocol';
 import { classic, costMult, factionOf, nameOf, paletteFor, unitDef, unitPrice, type Ctx } from '../ctx';
-import { KEYS, keyFor } from '../keys';
+import { buildKey, keyLabel, keyOf, onKeys, trainKey } from '../bindings';
 import { ICONS } from '../icons';
 import { setStyleIfChanged, setTextIfChanged } from './dom';
 import { BOLTS, boltable, buildBlock, buildLock, occupants, trainBuilding } from './rules';
 import type { Tooltip } from './tooltip';
 
-const SHORT: Record<string, string> = { hold: 'Hold', guard: 'Guard', scatter: 'Scatter', uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
+const SHORT: Record<string, string> = { hold: 'Hold', guard: 'Guard', scatter: 'Scatter', retreat: 'Retreat', uplink: 'Uplink', recoverybay: 'Bay', farm: 'Farm', speaker: 'Speaker', cache: 'Cache', storm: 'Storm', armor: 'Armor', rockets: 'Rockets', turbo: 'Turbo', factory: 'Factory', squad: 'Rifle', tank: 'Tank', howitzer: 'Gun', heli: 'Gunship', supplycenter: 'Supply', techlab: 'Tech', turret: 'Turret', bunker: 'Bunker', rocketpit: 'Rockets', rpg: 'AT', apc: 'APC', medic: 'Medic', unload: 'Unload', builder: 'Builder', truck: 'Truck', carpet: 'Carpet', markA: 'Attack', markD: 'Defend', jeep: 'Jeep', aa: 'AA', sniper: 'Sniper', ironside: 'Heavy', hunter: 'ATGM', vbied: 'Bomb', radar: 'Radar', dropzone: 'Drop', flak: 'Flak', emplacement: 'Artillery', market: 'Market', titan: 'Hero', dragon: 'Hero', phantom: 'Hero', deploy: 'Deploy', repair: 'Repair', frenzy: 'Rally', reveal: 'Reveal' };
 
 export class CommandCard {
   private btns = new Map<string, HTMLButtonElement>();
+  private keys = new Map<HTMLElement, () => string>();
   private buildGrps: { el: HTMLElement; types: BuildingType[] }[] = [];
   private grp = new Map<string, HTMLElement[]>();
   private upSep!: HTMLElement; private orderSep!: HTMLElement;
@@ -31,37 +32,42 @@ export class CommandCard {
       prod.appendChild(wrap); this.reg(wrap);
       this.buildGrps.push({ el: wrap, types: bg.types });
       this.host = wrap.querySelector('.bgrid') as HTMLElement;
-      for (const t of bg.types) this.btn(t, nameOf(ctx, t), keyFor(ctx, t).toUpperCase(), t, () => ctx.startBuild(t));
+      for (const t of bg.types) this.btn(t, nameOf(ctx, t), () => buildKey(t), t, () => ctx.startBuild(t));
     }
     this.host = prod; this.sep(); this.cur = 'train';
-    for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) this.btn(k, nameOf(ctx, k), KEYS[k].toUpperCase(), k, (e) => {
+    for (const k of Object.keys(UNIT_NAMES) as UnitKind[]) this.btn(k, nameOf(ctx, k), () => (isHero(k) ? keyOf('hero') : trainKey(k)), k, (e) => {
       const bid = trainBuilding(ctx)?.id;
       const count = e.shiftKey && !isHero(k) ? 5 : 1;
       for (let i = 0; i < count; i++) ctx.client.send({ c: 'queue', pid: ctx.me, kind: k, bid });
     }, isHero(k));
     this.sep(); this.upSep = prod.lastElementChild as HTMLElement;
-    for (const [id, u] of Object.entries(ctx.cfg.upgrades)) this.btn('up:' + id, u.name, '', u.icon, () => ctx.client.send({ c: 'research', pid: ctx.me, id, bid: trainBuilding(ctx)?.id }), true);
+    for (const [id, u] of Object.entries(ctx.cfg.upgrades)) this.btn('up:' + id, u.name, null, u.icon, () => ctx.client.send({ c: 'research', pid: ctx.me, id, bid: trainBuilding(ctx)?.id }), true);
     this.sep(); this.cur = 'unit';
-    this.btn('deploy', 'Deploy', 'D', 'howitzer', () => ctx.client.send({ c: 'deploy', ids: [...ctx.sel] }));
-    this.btn('unload', 'Evacuate', 'U', 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && seats(ctx, u)) ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } });
-    this.btn('tandem', 'Tandem Warhead', 'D', 'rockets', () => ctx.client.send({ c: 'tandem', pid: ctx.me, ids: [...ctx.sel] }));
-    for (const [k, name] of BOLTS) this.btn(k, name, '', k, () => ctx.client.send({ c: 'bolt', pid: ctx.me, ids: this.boltTargets(k), k }));
+    this.btn('deploy', 'Deploy', () => keyOf('deploy'), 'howitzer', (e) => ctx.client.send({ c: 'deploy', ids: [...ctx.sel], q: e.shiftKey }));
+    this.btn('unload', 'Evacuate', () => keyOf('unload'), 'apc', () => { for (const id of ctx.sel) { const u = ctx.client.unitById.get(id); if (u?.owner === ctx.me && seats(ctx, u)) ctx.client.send({ c: 'unload', pid: ctx.me, bid: id }); } });
+    this.btn('tandem', 'Tandem Warhead', () => keyOf('deploy'), 'rockets', () => ctx.client.send({ c: 'tandem', pid: ctx.me, ids: [...ctx.sel] }));
+    for (const [k, name] of BOLTS) this.btn(k, name, null, k, () => ctx.client.send({ c: 'bolt', pid: ctx.me, ids: this.boltTargets(k), k }));
     prod.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); this.orderSep = prod.lastElementChild as HTMLElement;
-    this.btn('hold', 'Hold Position', 'J', 'markD', () => ctx.client.send({ c: 'hold', ids: [...ctx.sel] }));
-    this.btn('guard', 'Guard', 'G', 'bunker', () => (ctx.mode = 'guard'));
-    this.btn('scatter', 'Scatter', 'V', 'jeep', () => ctx.client.send({ c: 'scatter', ids: [...ctx.sel] })); this.sep();
+    this.btn('hold', 'Hold Position', () => keyOf('hold'), 'markD', () => ctx.client.send({ c: 'hold', ids: [...ctx.sel] }));
+    this.btn('guard', 'Guard', () => keyOf('guard'), 'bunker', () => (ctx.mode = 'guard'));
+    this.btn('scatter', 'Scatter', () => keyOf('scatter'), 'jeep', () => ctx.client.send({ c: 'scatter', ids: [...ctx.sel] }));
+    this.btn('retreat', 'Retreat', () => keyOf('retreat'), 'repair', () => ctx.client.send({ c: 'retreat', ids: [...ctx.sel] })); this.sep();
     this.cur = 'power'; this.host = document.createElement('div'); this.host.className = 'bgrid'; prod.appendChild(this.host); this.reg(this.host);
-    this.btn('markA', 'Ping Attack', 'Z', 'markA', () => (ctx.mode = 'markA')); this.btn('markD', 'Ping Defend', 'X', 'markD', () => (ctx.mode = 'markD'));
+    this.btn('markA', 'Ping Attack', () => keyOf('markA'), 'markA', () => (ctx.mode = 'markA')); this.btn('markD', 'Ping Defend', () => keyOf('markD'), 'markD', () => (ctx.mode = 'markD'));
+    onKeys(() => this.relabel()); this.relabel();
   }
+
+  private relabel() { for (const [el, key] of this.keys) el.textContent = keyLabel(key()); }
 
   private reg(el: HTMLElement) { const l = this.grp.get(this.cur) ?? []; l.push(el); this.grp.set(this.cur, l); }
 
   private sep() { this.prod.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); this.reg(this.prod.lastElementChild as HTMLElement); }
 
-  private btn(id: string, name: string, key: string, icon: string, fn: (e: MouseEvent) => void, cd = false) {
+  private btn(id: string, name: string, key: (() => string) | null, icon: string, fn: (e: MouseEvent) => void, cd = false) {
     const ctx = this.ctx, b = document.createElement('button');
-    b.innerHTML = `${ICONS[icon]}<div class="n"><span class="ln">${name}</span><span class="sn">${SHORT[id] ?? name}</span></div><div class="c"></div>${key ? `<span class="k">${key}</span>` : ''}<span class="q"></span><span class="lk">${ICONS.lock}</span>${cd ? '<div class="cd"></div>' : ''}`;
+    b.innerHTML = `${ICONS[icon]}<div class="n"><span class="ln">${name}</span><span class="sn">${SHORT[id] ?? name}</span></div><div class="c"></div>${key ? '<span class="k"></span>' : ''}<span class="q"></span><span class="lk">${ICONS.lock}</span>${cd ? '<div class="cd"></div>' : ''}`;
     if (id.startsWith('up:')) b.classList.add('up');
+    if (key) this.keys.set(b.querySelector('.k')!, key);
     b.onclick = fn;
     b.oncontextmenu = (e) => { e.preventDefault(); const tb = trainBuilding(ctx); if (tb?.research && id === 'up:' + tb.research.r) ctx.client.send({ c: 'cancelResearch', pid: ctx.me, bid: tb.id }); if (tb && ctx.cfg.units[id as UnitKind]) { const i = tb.queue.map((q) => q.kind).lastIndexOf(id as UnitKind); if (i >= 0) ctx.client.send({ c: 'dequeue', pid: ctx.me, bid: tb.id, index: i }); } };
     b.onmouseenter = () => { this.tipBtn = b; this.tooltip.show(id, b); };
@@ -124,6 +130,7 @@ export class CommandCard {
     setStyleIfChanged(this.btns.get('hold')!, 'display', combatSel.length ? '' : 'none');
     setStyleIfChanged(this.btns.get('guard')!, 'display', combatSel.length ? '' : 'none'); this.btns.get('guard')!.classList.toggle('active', c.mode === 'guard');
     setStyleIfChanged(this.btns.get('scatter')!, 'display', combatSel.length ? '' : 'none');
+    setStyleIfChanged(this.btns.get('retreat')!, 'display', combatSel.length ? '' : 'none');
     setStyleIfChanged(this.btns.get('unload')!, 'display', apcs.length ? '' : 'none'); this.btns.get('unload')!.disabled = !apcs.some((v) => occupants(c, v.id).length);
     const db = this.btns.get('deploy')!; setStyleIfChanged(db, 'display', hz.length ? '' : 'none'); const setting = hz.some((u) => u.deploy === 1), dl2 = lifts.length === hz.length ? (setting ? 'Landing' : lifts.every((u) => u.deploy === 2) ? 'Take Off' : 'Land') : hz.every((u) => isJavelin(c, u)) ? (setting ? 'Bracing' : hz.every((u) => u.deploy === 2) ? 'Stand Down' : 'Lock On') : setting ? 'Setting Up' : hz.length && hz.every((u) => u.deploy === 2) ? 'Pack Up' : 'Deploy';
     db.classList.toggle('active', hz.some((u) => u.deploy > 0)); setTextIfChanged(db.querySelector('.n .ln') as HTMLElement, dl2); setTextIfChanged(db.querySelector('.n .sn') as HTMLElement, dl2);

@@ -10,10 +10,10 @@ import { Rng } from './rng';
 import type { Terrain } from './terrain';
 import { deckHeight, type Bridge } from './bridges';
 import { baseSupply, buildTerrain, getMap, populate, type MapDef } from './maps';
-import { addBuilding, advanceBuild, buildEnv, canConstruct, hasBuilding, orderBuild, pickBuilders, placeBuilding } from './world/construction';
+import { addBuilding, buildEnv, canConstruct, hasBuilding, orderBuild, pickBuilders, placeBuilding } from './world/construction';
 import { buildingIncome, sellBuilding } from './world/economy';
 import { ejectUnit, tunnelUnits, dismount } from './world/garrison';
-import { addMarker, orderAttack, orderForceFire, orderGuard, orderHarvest, orderHold, orderMove, orderScatter, setRally, stop } from './world/orders';
+import { addMarker, orderAttack, orderForceFire, orderGuard, orderHarvest, orderHold, orderMove, orderRetreat, orderScatter, setRally, stop } from './world/orders';
 import { canBuildHero, dequeue, heroLock, heroQueued, queueUnit, setRepeat } from './world/production';
 import { addXp, damageUnit, inCraterCover, killUnit } from './world/damage';
 import { cancelResearch, canResearch, grantUpgrade, research, researching, researchLock } from './world/research';
@@ -87,7 +87,6 @@ export class World {
   canConstruct(pid: number, type: BuildingType) { return canConstruct(this, pid, type); }
   pickBuilders(pid: number, ids: number[], x: number, z: number): Unit[] { return pickBuilders(this, pid, ids, x, z); }
   orderBuild(us: Unit[], b: Building, queue = false) { orderBuild(this, us, b, queue); }
-  advanceBuild(u: Unit) { advanceBuild(this, u); }
   addBuilding(type: BuildingType, owner: number, team: number, cx: number, cz: number, rot = false, yaw = 0) { return addBuilding(this, type, owner, team, cx, cz, rot, yaw); }
 
   emit(e: GameEvent) { if (this.emitFx) this.events.push(e); }
@@ -112,14 +111,14 @@ export class World {
   unload(pid: number, bid: number) { unload(this, pid, bid); }
   unloadOne(pid: number, bid: number, uid: number) { unloadOne(this, pid, bid, uid); }
   canBoard(u: Unit, v: Unit) { return canBoard(this, u, v); }
-  orderBoard(us: Unit[], v: Unit, swap = false) { orderBoard(this, us, v, swap); }
+  orderBoard(us: Unit[], v: Unit, swap = false, queue = false) { orderBoard(this, us, v, swap, queue); }
   board(u: Unit, v: Unit) { board(this, u, v); }
   dismount(u: Unit, k = 0) { dismount(this, u, k); }
   unloadApc(vs: Unit[]) { unloadApc(this, vs); }
   orderUnload(vs: Unit[]) { orderUnload(this, vs); }
   enterGarrison(u: Unit, b: Building) { enterGarrison(this, u, b); }
   ejectUnit(u: Unit, b: Building, k = -1) { ejectUnit(this, u, b, k); }
-  orderGarrison(us: Unit[], b: Building, swap = false) { orderGarrison(this, us, b, swap); }
+  orderGarrison(us: Unit[], b: Building, swap = false, queue = false) { orderGarrison(this, us, b, swap, queue); }
 
   visible(team: number, x: number, z: number) { return visible(this, team, x, z); }
   stepVision(dt: number) { stepVision(this, dt); }
@@ -127,14 +126,15 @@ export class World {
 
   orderMove(us: Unit[], x: number, z: number, attackMove = false, queue = false) { orderMove(this, us, x, z, attackMove, queue); }
   orderHold(us: Unit[]) { orderHold(us); }
-  orderHarvest(us: Unit[], depot: CapturePoint | null = null) { orderHarvest(this, us, depot); }
+  orderHarvest(us: Unit[], depot: CapturePoint | null = null, queue = false) { orderHarvest(this, us, depot, queue); }
   orderGuard(us: Unit[], x: number, z: number, target: Unit | Building | null = null) { orderGuard(this, us, x, z, target); }
+  orderRetreat(us: Unit[]) { orderRetreat(this, us); }
   orderScatter(us: Unit[]) { orderScatter(this, us); }
   orderForceFire(us: Unit[], x: number, z: number, t: Target | null = null) { orderForceFire(this, us, x, z, t); }
-  orderAttack(us: Unit[], t: Target) { orderAttack(this, us, t); }
+  orderAttack(us: Unit[], t: Target, queue = false) { orderAttack(this, us, t, queue); }
   setRally(pid: number, bid: number, x: number, z: number) { setRally(this, pid, bid, x, z); }
   stop(us: Unit[]) { stop(this, us); }
-  toggleDeploy(us: Unit[]) { toggleDeploy(this, us); }
+  toggleDeploy(us: Unit[], queue = false) { toggleDeploy(this, us, queue); }
   addMarker(owner: number, kind: 'attack' | 'defend', x: number, z: number) { addMarker(this, owner, kind, x, z); }
 
   queueUnit(pid: number, kind: UnitKind, bid = -1, cap = this.cfg.economy.queueMax): boolean { return queueUnit(this, pid, kind, bid, cap); }
@@ -155,8 +155,8 @@ export class World {
   pick(pid: number, id: NodeId) { return pick(this, pid, id); }
 
   onBuildingLost(b: Building) { onBuildingLost(this, b); }
-  recover(ids: Unit[], wreckId: number) { orderRecover(this, ids, wreckId); }
-  fortRubble(pid: number, bid: number, ids: number[]) { return fortRubble(this, pid, bid, ids); }
+  recover(ids: Unit[], wreckId: number, queue = false) { orderRecover(this, ids, wreckId, queue); }
+  fortRubble(pid: number, bid: number, ids: number[], queue = false) { return fortRubble(this, pid, bid, ids, queue); }
   bolt(pid: number, us: Unit[], k: BoltKind) { applyBolt(this, pid, us, k); }
   loadTandem(pid: number, us: Unit[]) { loadTandem(this, pid, us); }
   isPainted(t: Unit | Building, team: number) { return painted(this, t, team); }

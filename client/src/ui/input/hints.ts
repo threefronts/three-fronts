@@ -1,5 +1,6 @@
 import type { ViewPoint, ViewUnit } from '../../client/client';
 import { canBuildWith, isInf } from '../../sim/config';
+import { keyOf, spelled } from '../bindings';
 import type { Ctx } from '../ctx';
 import { nameOf, unitDef } from '../ctx';
 import { pickWreck, recoverableWreck } from './picking';
@@ -14,7 +15,7 @@ const MODE_HINTS: Record<string, string> = {
   ambush: 'Rebel Ambush: click a point you can see (Esc cancel)',
   airlift: 'Chinook Airlift: click a landing zone you can see (Esc cancel)',
   flare: 'Illumination Flare: click target area to light up the night',
-  attackMove: 'Attack-move: click target (Esc cancel)',
+  attackMove: 'Attack-move: click target · Shift queues · Esc cancel',
   barrage: 'Artillery Barrage: click target area',
   repair: 'Emergency Repair: click your units or base',
   frenzy: 'Battle Cry: click your troops',
@@ -48,7 +49,7 @@ export function cursorHint(c: Ctx, x: number, y: number, force = false): Hint | 
   if (h.unit && h.unit.owner === c.me && seats(c, h.unit) && units.some((u) => isInf(u.kind) && u !== h.unit)) { const n = c.client.units.filter((u) => u.garrison === h.unit!.id).length, cap = seats(c, h.unit); return { text: n < cap ? `Board ${n}/${cap}` : `Board · full — swaps out the weakest`, col: '#5ad1ff' }; }
   if (h.pt?.kind === 'supply' && units.some((u) => u.kind === 'worker' || u.kind === 'truck')) return { text: 'Haul supplies from this depot', col: '#f2d35a' };
   if (h.pt) return pointLabel(c, h.pt);
-  return units.some((u) => seats(c, u) > 0 && c.client.units.some((p) => p.garrison === u.id)) ? { text: 'Move · U: unload on arrival', col: '#7dff9a' } : { text: 'Move', col: '#7dff9a' };
+  return units.some((u) => seats(c, u) > 0 && c.client.units.some((p) => p.garrison === u.id)) ? { text: `Move · ${spelled(keyOf('unload'))}: unload on arrival`, col: '#7dff9a' } : { text: 'Move', col: '#7dff9a' };
 }
 
 function pointLabel(c: Ctx, p: ViewPoint): Hint {

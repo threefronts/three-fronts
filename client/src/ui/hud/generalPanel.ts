@@ -2,11 +2,12 @@ import { NODES, SORTIES, type NodeId, type PowerKind } from '../../sim/config';
 import { powerRequires } from '../../sim/factions';
 import { nodeLock, sparePicks, treeOf } from '../../sim/world/general';
 import { classic, costMult, factionOf, nameOf, type Ctx } from '../ctx';
+import { keyLabel, keyOf, onKeys, spelled, type Action } from '../bindings';
 import { ICONS } from '../icons';
 import { setStyleIfChanged, setTextIfChanged } from './dom';
 import type { Tooltip } from './tooltip';
 
-const POWER_KEYS: Partial<Record<NodeId, string>> = { barrage: 'R', carpet: 'T', repair: '⇧F', frenzy: '⇧F', reveal: '⇧F', storm: '⇧G', flare: '⇧L' };
+const POWER_KEYS: Partial<Record<NodeId, Action>> = { barrage: 'barrage', carpet: 'carpet', repair: 'power', frenzy: 'power', reveal: 'power', storm: 'storm', flare: 'flare' };
 
 export class GeneralPanel {
   private fid = '';
@@ -16,8 +17,9 @@ export class GeneralPanel {
   private bar: HTMLElement;
 
   constructor(private ctx: Ctx, private el: HTMLElement, private tree: HTMLElement, private tooltip: Tooltip) {
-    el.innerHTML = '<button class="gh" title="General\'s Promotion (⇧P)"><span class="gr"></span><b>GENERAL</b><span class="gp"></span></button><div class="gq"></div>';
+    el.innerHTML = '<button class="gh"><span class="gr"></span><b>GENERAL</b><span class="gp"></span></button><div class="gq"></div>';
     this.head = el.querySelector('.gh')!; this.bar = el.querySelector('.gq')!;
+    onKeys(() => (this.fid = ''));
     this.head.onclick = () => this.toggle();
     addEventListener('pointerdown', (e) => { const t = e.target as Node; if (!tree.contains(t) && !el.contains(t)) this.toggle(false); }, true);
   }
@@ -35,10 +37,12 @@ export class GeneralPanel {
 
   private build(fid: string) {
     this.fid = fid; this.bar.innerHTML = ''; this.quick.clear(); this.cards.clear();
+    this.head.title = `General's Promotion (${spelled(keyOf('promote'))})`;
     const nodes = treeOf(fid), G = this.ctx.cfg.general;
     for (const [id] of nodes) if (!NODES[id].passive) {
       const b = document.createElement('button'); b.className = 'gb';
-      b.innerHTML = `${ICONS[NODES[id].icon]}<div class="cd"></div>${POWER_KEYS[id] ? `<span class="k">${POWER_KEYS[id]}</span>` : ''}`;
+      const act = POWER_KEYS[id];
+      b.innerHTML = `${ICONS[NODES[id].icon]}<div class="cd"></div>${act ? `<span class="k">${keyLabel(keyOf(act))}</span>` : ''}`;
       b.onclick = () => this.use(id); this.hover(b, id); this.bar.appendChild(b); this.quick.set(id, b);
     }
     this.tree.innerHTML = `<h4>General's Promotion <button class="x" title="Close (Esc)">✕</button></h4><div class="gcp"><i></i></div><small class="gst"></small>${[1, 2, 3].map((t) => `<div class="gtier"><span>Rank ${G.tiers[t - 1]}</span><div data-t="${t}"></div></div>`).join('')}`;

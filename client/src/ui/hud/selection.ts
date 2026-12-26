@@ -1,3 +1,4 @@
+import { keyOf, spelled } from '../bindings';
 import { sellValue } from '../../sim/config';
 import { classic, costMult, factionOf, nameOf, unitDef, type Ctx } from '../ctx';
 import { ICONS } from '../icons';
@@ -32,7 +33,7 @@ export class SelectionPanel {
     return '<div class="slots">' + [...by].map(([k, l]) => {
       const first = l.reduce((a, x) => (x.hp / x.maxHp < a.hp / a.maxHp ? x : a)), hp = l.reduce((a, x) => a + x.hp, 0), mx = l.reduce((a, x) => a + x.maxHp, 0);
       return `<i data-u1="${first.id}" data-hb="${id}" title="${nameOf(c, k)} ×${l.length} · ${Math.round(hp / mx * 100)}% HP\nClick: evacuate one · Shift: all ${l.length}">${ICONS[k] ?? ''}<b style="width:${Math.round(hp / mx * 100)}%"></b><em>${l.length}</em></i>`;
-    }).join('') + '</div>' + (occ.length ? `<button class="sell unload" data-unload="${id}">Evacuate all (U)</button>` : '');
+    }).join('') + '</div>' + (occ.length ? `<button class="sell unload" data-unload="${id}">Evacuate all (${spelled(keyOf('unload'))})</button>` : '');
   }
 
   private statusLines(sel: { owner: number; kind: string; dug: boolean; cover: boolean; painted: boolean; flags: number }[]) {

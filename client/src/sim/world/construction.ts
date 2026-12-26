@@ -1,11 +1,12 @@
 import { B, canBuildWith, type BuildingType } from '../config';
 import { Building, Unit } from '../entities';
-import { growBlocks, needsWork, registerBuilding } from '../buildings';
+import { growBlocks, registerBuilding } from '../buildings';
 import { buildRequires, paletteOf } from '../factions';
 import { checkPlacement, inSight, type PlaceEnv } from '../placement';
 import type { World } from '../world';
 import { release, tunnels } from './garrison';
 import { gridSpeed } from './economy';
+import { enqueue } from './plan';
 
 export function hasBuilding(w: World, pid: number, type: BuildingType) {
   return w.buildings.some((b) => b.owner === pid && b.type === type && b.done && !b.dead);
@@ -59,17 +60,12 @@ export function pickBuilders(w: World, pid: number, ids: number[], x: number, z:
 export function orderBuild(w: World, us: Unit[], b: Building, queue = false) {
   for (const u of us) {
     if (!canBuildWith(u.kind)) continue;
-    const o = u.order;
-    if (queue && o.type === 'build' && o.building && needsWork(o.building)) { if (o.building !== b && !o.queue.includes(b)) o.queue.push(b); continue; }
-    o.queue = []; setBuild(w, u, b);
+    if (queue && ((u.order.type === 'build' && u.order.building === b) || planned(u, b))) continue;
+    if (!enqueue(u, queue, { k: 'build', b })) setBuild(w, u, b);
   }
 }
 
-export function advanceBuild(w: World, u: Unit) {
-  const o = u.order; let n: Building | undefined;
-  while ((n = o.queue.shift()) && !needsWork(n));
-  if (n) setBuild(w, u, n); else { o.type = 'idle'; o.building = null; }
-}
+export const planned = (u: Unit, b: Building) => u.plan.some((s) => s.k === 'build' && s.b === b);
 
 function setBuild(w: World, u: Unit, b: Building) {
   release(w, u, b.cx, b.cz);

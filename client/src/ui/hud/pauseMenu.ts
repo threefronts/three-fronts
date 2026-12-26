@@ -1,5 +1,7 @@
 import type { Quality } from '../../render/stage';
 import { factionOf, type Ctx } from '../ctx';
+import { bindPanel } from '../bindPanel';
+import { onKeys } from '../bindings';
 import { manualHtml } from '../keys';
 import { cselect, slider } from '../select';
 import { fullscreenButton, objectivesOn, saveObjectives, saveQuality } from '../settings';
@@ -8,13 +10,13 @@ import { gfxPanel } from '../gfx';
 import { musicVolume, setMusicVolume } from '../../render/music';
 
 export class PauseMenu {
-  private wasPaused = false;
+  private wasPaused = false; private offKeys?: () => void;
 
   constructor(private ctx: Ctx) {}
 
   setOpen(open: boolean) {
     const c = this.ctx, cl = c.client, el = document.getElementById('menu')!; if (c.menuOpen === open) return; c.menuOpen = open;
-    if (!open) { el.classList.remove('on'); if (!this.wasPaused) cl.send({ c: 'pause', v: false }); return; }
+    if (!open) { this.offKeys?.(); el.classList.remove('on'); if (!this.wasPaused) cl.send({ c: 'pause', v: false }); return; }
     this.wasPaused = cl.paused; cl.send({ c: 'pause', v: true }); c.mode = null; c.build.ghost = null; c.carpet = null;
     const fac = factionOf(c), t = `${Math.floor(cl.time / 60)}:${Math.floor(cl.time % 60).toString().padStart(2, '0')}`;
     el.innerHTML = `<div class="pmenu"><div class="pcol"><div class="ph"><span class="tag">${fac?.short ?? ''}</span><div><h2>Operations Paused</h2><small>${cl.mapName} · ${fac?.name ?? ''} · ${t}</small></div></div>
@@ -30,8 +32,9 @@ export class PauseMenu {
     dq();
     const ob = el.querySelector<HTMLElement>('[data-o="obj"]')!, drawOb = () => (ob.textContent = `TUTORIAL OBJECTIVES: ${objectivesOn() ? 'ON' : 'OFF'}`);
     ob.onclick = () => { saveObjectives(!objectivesOn()); drawOb(); }; drawOb(); ob.after(fullscreenButton());
-    el.querySelector('.pcol .opts:last-of-type')?.after(gfxPanel(() => c.stage.setQuality(c.stage.quality)));
+    el.querySelector('.pcol .opts:last-of-type')?.after(gfxPanel(() => c.stage.setQuality(c.stage.quality)), bindPanel(fac?.id));
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => (b.dataset.a === 'save' || b.dataset.a === 'load' ? openSlots(b.dataset.a) : b.dataset.a === 'quit' ? (b.classList.contains('arm') ? c.quit() : (b.classList.add('arm'), (b.textContent = 'CLICK AGAIN TO CONFIRM'))) : this.setOpen(false))));
+    this.offKeys?.(); this.offKeys = onKeys(() => (el.querySelector('.keys')!.innerHTML = manualHtml(fac?.id ?? '-')));
     el.classList.add('on');
   }
 }

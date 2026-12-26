@@ -1,19 +1,22 @@
-import { DEFAULT_BALANCE as CFG, DEFENSES, type BuildingType, type UnitKind } from '../sim/config';
-import { classic, factionOf, paletteFor, type Ctx } from './ctx';
+import { DEFAULT_BALANCE as CFG, type BuildingType } from '../sim/config';
+import { buildKey, keyOf, panKey, spelled, type Action } from './bindings';
+import { paletteFor, type Ctx } from './ctx';
 import { FACTIONS } from '../sim/factions';
 import { ICONS } from './icons';
 
-export const KEYS: Record<UnitKind, string> = { squad: 'r', rpg: 't', sniper: 'n', medic: 'm', tank: 't', howitzer: 'y', jeep: 'j', aa: 'k', apc: 'c', ironside: 'v', hunter: 'n', vbied: 'b', heli: 'g', chinook: 'c', bomber: '', builder: 'b', worker: 'b', truck: 'v', titan: '⇧h', dragon: '⇧h', phantom: '⇧h' };
-export const BUILD_KEYS: Record<string, BuildingType> = { b: 'barracks', f: 'factory', l: 'helipad', u: 'supplycenter', t: 'techlab', c: 'turret', n: 'tunnel', r: 'radar', o: 'dropzone', m: 'market', k: 'flak', y: 'emplacement' };
 type Bind = [string, string, string?];
-export const KEY_GROUPS: [string, Bind[]][] = [
-  ['Select', [['LMB', 'select · drag to box · double-click same type'], ['Shift+LMB', 'add / remove from selection'], ['Ctrl+LMB', 'select every unit of that type'], ['Ctrl+A · Shift+A', 'all units · combat army'], ['Ctrl+1-9', 'set control group'], ['1-9', 'recall group (twice: center)'], ['I', 'next idle builder'], ['.', 'next idle combat unit']]],
-  ['Orders', [['RMB', 'move · attack · garrison · board · capture'], ['Shift+RMB', 'attack-move there'], ['A', 'attack-move'], ['S', 'stop'], ['D', 'deploy / pack up howitzers · Javelin lock-on · RPG tandem warhead'], ['U', 'evacuate garrison / carrier (moving carrier: on arrival)'], ['RMB wreck', 'builders recover it (USA) · infantry scavenge scrap (MEC)'], ['RMB rubble', 'builders raise a rubble fort', 'dominion'], ['Z / X', 'ping attack / defend']]],
-  ['Camera', [['W A S D / Arrows', 'pan (Shift: fast)'], ['Wheel · MMB', 'zoom · drag to pan'], ['Q / E', 'rotate'], ['H / Space', 'jump to HQ'], ['Backspace', 'jump to latest alert'], ['Tab', 'theater roster (hold)']]],
-  ['Build & train', [['Letters', 'train units (building selected) · construct (builder selected) · see buttons'], ['RMB', 'rally point (building selected)'], ['Shift+H', 'train hero (HQ)'], ['R · M', 'uplink tower · recovery bay (builder)', 'aegis'], ['M · N', 'commune farm · loudspeaker tower (builder)', 'dominion'], ['R', 'hidden cache (builder)', 'militia'], ['N · U', 'tunnel · unload tunnels', 'militia']]],
-  ['Powers', [['R · T · Shift+F', 'barrage · carpet bomb · faction power (once picked)'], ['Shift+P', "General's Promotion"], ['Shift+G', 'sandstorm', 'militia']]],
-  ['System', [['P', 'pause'], ['Esc', 'cancel · pause menu'], ['F5 / F9', 'quicksave / quickload'], ['F2', 'debug panel']]],
-];
+const B = (t: BuildingType) => spelled(buildKey(t));
+const keyGroups = (): [string, Bind[]][] => {
+  const K = (a: Action) => spelled(keyOf(a)), pan = (['up', 'left', 'down', 'right'] as const).map((d) => spelled(panKey(d))).join(' ');
+  return [
+    ['Select', [['LMB', 'select · drag to box · double-click same type'], ['Shift+LMB', 'add / remove from selection'], ['Ctrl+LMB', 'select every unit of that type'], [`Ctrl+A · ${K('army')}`, 'all units · combat army'], ['Ctrl+1-9', 'set control group'], ['1-9', 'recall group (twice: center)'], [K('idle'), 'next idle builder'], [K('idleArmy'), 'next idle combat unit']]],
+    ['Orders', [['RMB', 'move · attack · garrison · board · capture'], ['Shift+RMB', 'do it after the current orders'], [K('attackMove'), 'attack-move (Shift: queue it)'], [K('stop'), 'stop'], [K('retreat'), 'retreat to the nearest HQ, helipad or repair bay'], [K('deploy'), 'deploy / pack up howitzers · Javelin lock-on · RPG tandem warhead (Shift: deploy after the current orders)'], [K('unload'), 'evacuate garrison / carrier (moving carrier: on arrival)'], ['RMB wreck', 'builders recover it (USA) · infantry scavenge scrap (MEC)'], ['RMB rubble', 'builders raise a rubble fort', 'dominion'], [`${K('markA')} / ${K('markD')}`, 'ping attack / defend']]],
+    ['Camera', [[`${pan} / Arrows`, 'pan (Shift: fast)'], ['Wheel · MMB', 'zoom · drag to pan'], [`${K('rotL')} / ${K('rotR')}`, 'rotate'], [`${K('hq')} / Space`, 'jump to HQ'], ['Backspace', 'jump to latest alert'], ['Tab', 'theater roster (hold)']]],
+    ['Build & train', [['Letters', 'train units (building selected) · construct (builder selected) · see buttons'], ['RMB', 'rally point (building selected)'], [K('hero'), 'train hero (HQ)'], [`${B('uplink')} · ${B('recoverybay')}`, 'uplink tower · recovery bay (builder)', 'aegis'], [`${B('farm')} · ${B('speaker')}`, 'commune farm · loudspeaker tower (builder)', 'dominion'], [B('cache'), 'hidden cache (builder)', 'militia'], [`${B('tunnel')} · ${K('unload')}`, 'tunnel · unload tunnels', 'militia']]],
+    ['Powers', [[`${K('barrage')} · ${K('carpet')} · ${K('power')}`, 'barrage · carpet bomb · faction power (once picked)'], [K('promote'), "General's Promotion"], [K('storm'), 'sandstorm', 'militia']]],
+    ['System', [[K('pause'), 'pause'], ['Esc', 'cancel · pause menu'], ['F5 / F9', 'quicksave / quickload'], ['F2', 'debug panel']]],
+  ];
+};
 const MOUSE: Record<string, string> = { LMB: 'l', RMB: 'r', MMB: 'm', Wheel: 'w' }, CAPS: Record<string, string> = { Letters: 'A–Z', Arrows: '↑ ↓ ← →' };
 // a drawn mouse with the used button (or the wheel) filled in
 const mouse = (b: string) => `<svg class="mouse" viewBox="0 0 16 22" width="15" height="21"><rect class="mb" x="1" y="1" width="14" height="20" rx="7"/><path class="ml" d="M8 1v8M1.3 9h13.4"/>${
@@ -27,7 +30,7 @@ const keyHtml = (k: string) => k.split(' ').reduce<string[]>((out, x) => {
   return out;
 }, []).join('');
 const forFac = (fac?: string) => ([, , f]: Bind | [string, string, string?]) => !f || !fac || f === fac;
-const keysHtml = (fac?: string) => KEY_GROUPS.map(([g, rows]) => `<div><h5>${g}</h5>${rows.filter(forFac(fac)).map(([k, t]) => `<div class="kr"><span class="k">${keyHtml(k)}</span><span>${t}</span></div>`).join('')}</div>`).join('');
+const keysHtml = (fac?: string) => keyGroups().map(([g, rows]) => `<div><h5>${g}</h5>${rows.filter(forFac(fac)).map(([k, t]) => `<div class="kr"><span class="k">${keyHtml(k)}</span><span>${t}</span></div>`).join('')}</div>`).join('');
 const n = (x: number | string) => `<em>${x}</em>`, pct = (x: number) => n(`${Math.round(x * 100)}%`), M = CFG.fx.morale, L = CFG.abilities.lock;
 export const CONCEPTS: [string, string, string?][] = [
   ['Firing on the move', `Infantry hit ${pct(1 - CFG.combat.moveAccuracy)} less often while moving. Tank cannons scatter widely on the move, so stop to shoot at long range`],
@@ -66,14 +69,4 @@ export const manualHtml = (fac?: string) => {
     <nav>${tab('k', 'Controls')}${tab('c', 'Concepts')}${tab('f', own ? own.name : 'Factions')}</nav>
     <section class="fm-k">${keysHtml(fac)}</section><section class="fm-c">${CONCEPTS.filter(([, , f]) => !f).map(card).join('')}</section><section class="fm-f">${factions}</section></div>`;
 };
-const FACTION_BUILD_KEYS: Record<string, Record<string, BuildingType>> = { aegis: { r: 'uplink', m: 'recoverybay' }, dominion: { m: 'farm', n: 'speaker' }, militia: { r: 'cache' } };
-export function buildFor(c: Ctx, key: string): BuildingType | null {
-  const f = factionOf(c), t0 = (!classic(c) && FACTION_BUILD_KEYS[f?.id ?? '']?.[key]) || BUILD_KEYS[key]; if (!t0) return null;
-  const t = DEFENSES.includes(t0) && f ? f.defense : t0;
-  return paletteFor(c).includes(t) ? t : null;
-}
-export function keyFor(c: Ctx, t: BuildingType) {
-  if (DEFENSES.includes(t)) return 'c';
-  const fk = classic(c) ? undefined : FACTION_BUILD_KEYS[factionOf(c)?.id ?? ''];
-  return Object.keys(fk ?? {}).find((k) => fk![k] === t) ?? Object.keys(BUILD_KEYS).find((k) => BUILD_KEYS[k] === t && !fk?.[k]) ?? '';
-}
+export const buildFor = (c: Ctx, key: string): BuildingType | null => paletteFor(c).find((t) => buildKey(t) === key) ?? null;

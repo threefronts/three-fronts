@@ -25,7 +25,7 @@ export class Hud {
     this.root.innerHTML = `
       <div id="top" class="panel"></div><button id="menuBtn" class="panel" title="Menu (Esc)"><i></i><i></i><i></i></button><div id="hint"></div><div id="stamp"><b></b><span></span></div>
       <div id="roster" class="panel"></div>
-      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq" title="Jump to HQ (H)">⌂ HQ <kbd>H</kbd></button><button data-o="idle" title="Next idle builder (I)">⚒ Idle <b>0</b> <kbd>I</kbd></button><button data-o="army" title="Select all combat units (Shift+A)">⚔ Army <b>0</b> <kbd>⇧A</kbd></button><button data-o="wounded" title="Select wounded units">✚ Wnd <b>0</b></button></div><div id="mm" class="panel"><canvas></canvas></div>
+      <div id="goals" class="panel"></div><div id="ovw" class="panel"><button data-o="hq">⌂ HQ <kbd></kbd></button><button data-o="idle">⚒ Idle <b>0</b> <kbd></kbd></button><button data-o="army">⚔ Army <b>0</b> <kbd></kbd></button><button data-o="wounded" title="Select wounded units">✚ Wnd <b>0</b></button></div><div id="mm" class="panel"><canvas></canvas></div>
       <div id="qbar" class="panel"></div><div id="gbar" class="panel"></div>
       <div id="sel" class="panel"></div><div id="chat" class="panel"></div><div id="queue" class="panel"></div>
       <div id="prod" class="panel"></div><div id="gen" class="panel"></div><div id="gtree" class="panel"></div><div id="tip"></div><div id="perf" class="panel"><div></div><canvas width="388" height="76"></canvas></div>`;
