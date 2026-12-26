@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+## v0.13.0 - 2026-12-26
+
 - New campaign screen: a world map with faction tabs, a list of operations, the flight route from home base and a briefing with a recon view of each mission.
 - Smoke billows and fire burns in cel-lit bands, the Fuel-Air Bomb leaves a mushroom cloud, and explosions blow smoke away.
 - The main menu shows every entry in capitals.
