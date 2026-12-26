@@ -31,7 +31,7 @@ function buildPreviewCanvas(def: MapDef): HTMLCanvasElement | HTMLImageElement {
   g.putImageData(img, 0, 0);
   const sc = px / S;
   for (const [k, x, z] of def.points) { g.fillStyle = k === 'rig' ? '#222' : '#f2b33d'; g.fillRect(x * sc - 2, z * sc - 2, 4, 4); }
-  def.slots.forEach(([x, z], i) => { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x * sc, z * sc, 5, 0, 6.3); g.stroke(); g.fill(); g.fillStyle = '#000'; g.font = 'bold 8px sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), x * sc, z * sc + 3); });
+  if (!def.hidden) def.slots.forEach(([x, z], i) => { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x * sc, z * sc, 5, 0, 6.3); g.stroke(); g.fill(); g.fillStyle = '#000'; g.font = 'bold 8px sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), x * sc, z * sc + 3); });
   previewCache.set(def.id, cv);
   if (STORE) try { localStorage.setItem(STORE + def.id, cv.toDataURL('image/webp', 0.9)); } catch {}
   return cv;

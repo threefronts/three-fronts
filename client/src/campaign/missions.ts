@@ -27,7 +27,7 @@ function farmhouse(r: Run) { const b = r.prop('house', ...FARM) ?? r.place('hous
 const HOLD = 300, RIG_SECS = 8, RIG_R = 9, CLEAR_R = 20, CROSS_DELAY = 35, BLOW_DELAY = 2.2, FARM_SEEN = 26, HOME_GOAL = 4;
 
 const usa1: MissionDef = {
-  id: 'usa1', campaign: 'aegis', name: 'Hold the line', date: '04 May · 05:40', place: 'Ashford Crossing', requires: [],
+  id: 'usa1', campaign: 'aegis', name: 'Hold the line', date: '04 May · 05:40', place: 'Ashford Crossing', requires: [], pin: [262, 208], theatre: 'aegis',
   me: USA, foe: COALITION, ally: TERRITORIALS, map: 'ashford', daynight: 'day', money: 0, allow: NONE, start: STATION,
   brief: [
     'Ashford crossroads sits a few kilometres south of the only road bridge over the river. A Coalition brigade is massing on the east road.',
@@ -143,7 +143,7 @@ const PRISON: P = [STATION[0], STATION[1] + 2];
 const watchTags = ['sentry', 'patrol0', 'patrol1', 'guard', 'motor'];
 
 const usa2: MissionDef = {
-  id: 'usa2', campaign: 'aegis', name: 'Behind the lines', date: '06 May · 01:30', place: 'Ashford Crossing, south bank', requires: ['usa1'],
+  id: 'usa2', campaign: 'aegis', name: 'Behind the lines', date: '06 May · 01:30', place: 'Ashford Crossing, south bank', requires: ['usa1'], pin: [318, 262], theatre: 'aegis',
   me: USA, foe: COALITION, ally: TERRITORIALS, map: 'ashford', daynight: 'night', money: 0, allow: { ...NONE, powers: ['airlift'] }, start: [40, 214],
   brief: [
     'The Coalition holds Captain Hale and his Territorials in a pen at Ashford crossroads, the position we lost two days ago.',

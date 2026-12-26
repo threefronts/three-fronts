@@ -4,6 +4,9 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- New campaign screen: a world map with faction tabs, a list of operations, the flight route from home base and a briefing with a recon view of each mission.
+- Smoke billows and fire burns in cel-lit bands, the Fuel-Air Bomb leaves a mushroom cloud, and explosions blow smoke away.
+- The main menu shows every entry in capitals.
 - Javelin Lock On is now aimed: press D or the button, then click an enemy vehicle. The team closes to rocket range, locks and keeps firing at that target until it dies or gets another order. It no longer adds range.
 - Shift queues any order, not just moves: attack, attack-move, garrison, board, build, recover, haul and deploy run one after another. Shift+right-click on the minimap now queues a move instead of attack-moving.
 - Retreat (F) sends the selected units to the nearest HQ, helipad or repair bay to heal.

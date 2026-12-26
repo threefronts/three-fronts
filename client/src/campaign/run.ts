@@ -13,6 +13,7 @@ export interface Allow { units: string[]; buildings: string[]; powers: PowerKind
 export interface Side { name: string; faction: string; sub: string; team: number; slot: number }
 export interface MissionDef {
   id: string; campaign: 'aegis' | 'dominion' | 'militia'; name: string; date: string; place: string; requires: string[];
+  pin: P; theatre: 'aegis' | 'dominion' | 'militia';
   brief: string[]; map: string; daynight: DayMode; money: number; allow: Allow; goals: Goal[];
   me: Side; foe: Side; ally?: Side; start: P; cines?: Record<string, Shot[]>;
   notes?(camp: Camp): string[];
