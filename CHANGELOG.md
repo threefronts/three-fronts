@@ -4,7 +4,12 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- City maps are warmer and easier to read: coloured buildings, calmer streets and squares, lighter shadows, and no more burnt-out cars.
+- Roads no longer run into water: main streets and causeways cross on bridges, side streets end at a junction, and Valley roads bend around the lakes.
+- Units are easier to find: brighter hulls, soldiers wear more of their team colour, and the greens of grass and trees are calmer.
 - Landscapes redrawn: rivers visibly flow and lakes lie calm with reeds and lily pads, shores have sand, wet sand and surf, and steep hills are rocky cliffs so height is easy to read.
+- Faster and lighter: higher frame rates and less memory with the same look.
+- City maps no longer change their buildings between matches.
 
 ## v0.13.0 - 2026-12-26
 

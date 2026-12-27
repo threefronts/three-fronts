@@ -14,8 +14,9 @@ const GRASS = [0x7cb043, 0x93c250, 0xaacb5c, 0x86b449], REED = [0x6f8f36, 0x8a9a
 const FLOWER = [0xf0d24a, 0xf4f1e6, 0xd9568a, 0x8c6fd6, 0xe07a3a], PEBBLE = [0x7b776f, 0x5f5a52, 0x938b7c, 0x6e625a], SAND_PEBBLE = [0xa3885e, 0x8f7450, 0xb89a6a];
 
 export function openSite(c: SimClient) {
-  const hqs = c.buildings.filter((b) => b.type === 'hq');
+  const hqs = c.buildings.filter((b) => b.type === 'hq'), decks = getMap(c.mapName).causeways ?? [];
   return (x: number, z: number, pad: number) => {
+    if (decks.some(([a, b]) => x > a[0] - 2 && x < b[0] + 2 && Math.abs(z - a[1]) < 7)) return true;
     if (hqs.some((h) => Math.hypot(h.cx - x, h.cz - z) < 32)) return true;
     if (c.points.some((p) => Math.hypot(p.x - x, p.z - z) < 15)) return true;
     return c.buildings.some((b) => x > b.gx - pad && x < b.gx + b.w * 2 + pad && z > b.gz - pad && z < b.gz + b.d * 2 + pad);

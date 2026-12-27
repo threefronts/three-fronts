@@ -16,7 +16,7 @@ export interface MapDef {
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
   sculpt?: (t: Terrain) => void; landmark?: (t: Terrain) => void;
-  props?: Prop[]; fill?: number; hills?: number; lakes?: number; bridges?: BridgeDef[]; streams?: [number, number][][];
+  props?: Prop[]; fill?: number; hills?: number; lakes?: number; bridges?: BridgeDef[]; streams?: [number, number][][]; causeways?: [[number, number], [number, number]][];
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -215,8 +215,25 @@ export function cityPlan(def: MapDef): CityPlan {
     if (dc < best) { best = dc; monument = [cx, cz]; ml = l; }
   }
   if (ml) ml.use = 2;
-  const plan: CityPlan = { roads, lots, river, flats, monument, r1 };
+  const plan: CityPlan = { roads: stopAtRiver(roads, river), lots, river, flats, monument, r1 };
   plans.set(def.id, plan); return plan;
+}
+
+// Side streets end at their last junction before the river instead of running into it. Main roads (lv 0) cross it.
+function stopAtRiver(roads: Road[], river: [number, number][]): Road[] {
+  const wet = (x: number, z: number) => polyDist(river, x, z) < 9;
+  return roads.flatMap((r) => {
+    if (r.lv === 0) return [r];
+    const dx = r.x1 - r.x0, dz = r.z1 - r.z0, L = Math.hypot(dx, dz);
+    if (L < 1) return polyDist(river, r.x0, r.z0) < 14 ? [] : [r];
+    const blocked: number[] = [], joins: number[] = [];
+    for (let s = 0; s <= L; s++) if (wet(r.x0 + dx / L * s, r.z0 + dz / L * s)) blocked.push(s);
+    if (!blocked.length) return [r];
+    for (let s = 0; s <= L; s += 0.5) if (roads.some((o) => o !== r && segDist(r.x0 + dx / L * s, r.z0 + dz / L * s, o.x0, o.z0, o.x1, o.z1) < 0.3)) joins.push(s);
+    const piece = (a: number, b: number): Road[] => (b - a > 4 ? [{ ...r, x0: r.x0 + dx / L * a, z0: r.z0 + dz / L * a, x1: r.x0 + dx / L * b, z1: r.z0 + dz / L * b }] : []);
+    const before = joins.filter((s) => s < blocked[0]), after = joins.filter((s) => s > blocked[blocked.length - 1]);
+    return [...(before.length ? piece(0, before[before.length - 1]) : []), ...(after.length ? piece(after[0], L) : [])];
+  });
 }
 
 function carveRivers(t: Terrain, def: MapDef) {
@@ -351,7 +368,7 @@ function populateCity(w: World, def: MapDef, rng: Rng) {
     const q = ((l.x0 + l.x1) / 2 > S / 2 ? 1 : 0) + ((l.z0 + l.z1) / 2 > S / 2 ? 2 : 0);
     const gx0 = Math.ceil(l.x0 / B), gz0 = Math.ceil(l.z0 / B), gx1 = Math.floor(l.x1 / B), gz1 = Math.floor(l.z1 / B), W = gx1 - gx0, D = gz1 - gz0;
     if (W < 2 || D < 2) continue;
-    const dc = Math.hypot((l.x0 + l.x1) / 2 - S / 2, (l.z0 + l.z1) / 2 - S / 2) / f, sides = [0, 1, 2, 3].sort(() => rng.next() - 0.5);
+    const dc = Math.hypot((l.x0 + l.x1) / 2 - S / 2, (l.z0 + l.z1) / 2 - S / 2) / f, sides = rng.shuffle([0, 1, 2, 3]);
     for (const side of sides) {
       const len = side < 2 ? W : D; let c = rng.int(0, l.zone >= 2 ? 2 : 0);
       while (c < len - 1 && nq[q] < CITY_MAX && vq[q] < CITY_VOL) {
@@ -380,8 +397,9 @@ function populateRural(w: World, def: MapDef, rng: Rng) {
   const bases = def.slots, near = (x: number, z: number) => bases.some(([a, b]) => Math.hypot(a - x, b - z) < BASE_CLEAR) || w.points.some((p) => Math.hypot(p.x - x, p.z - z) < 20);
   const want = Math.round((desert ? 9 : 12) * (S * S) / (256 * 256) * (def.fill ?? 1)), taken: [number, number][] = [];
   const lane = (x: number, z: number, hz: boolean, len: number, ph: number, hw: number) => {
-    for (let a = -len; a <= len; a++) {
-      const o = Math.sin(a * 0.07 + ph) * 2.2, cx = hz ? x + a : x + o, cz = hz ? z + o : z + a;
+    for (const dir of [1, -1]) for (let s = dir > 0 ? 0 : 1; s <= len; s++) {
+      const a = s * dir, o = Math.sin(a * 0.07 + ph) * 2.2, cx = hz ? x + a : x + o, cz = hz ? z + o : z + a;
+      if ([[6, 0], [-6, 0], [0, 6], [0, -6]].some(([u, v]) => t.heightAt(cx + u, cz + v) < t.waterLevel + 0.3)) break;
       for (let j = Math.floor(cz - hw - 1); j <= cz + hw + 1; j++) for (let i = Math.floor(cx - hw - 1); i <= cx + hw + 1; i++) {
         if (i < 1 || j < 1 || i >= N - 1 || j >= N - 1 || Math.hypot(i - cx, j - cz) > hw) continue;
         const k = j * N + i; if (t.paved[k] < 0.3) t.paved[k] = 0.3;

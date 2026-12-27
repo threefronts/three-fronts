@@ -132,6 +132,13 @@ const C_SKY = new THREE.Color(0xa9c4e8), C_SKYD = new THREE.Color(0x8e8cc4), C_S
 const C_GND = new THREE.Color(0x3a3026), C_GNDN = new THREE.Color(0x1a2130);
 const C_FOG = new THREE.Color(0x8fa6b8), C_FOGD = new THREE.Color(0xb48c96), C_FOGN = new THREE.Color(0x141c2e);
 
+// three's own shadow target carries a never-read RGBA8 colour buffer and 24-bit depth; 16 bits over its 690 units is still far finer than the shadow bias
+function shadowTarget(size: number) {
+  const target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat }), depth = target.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedShortType);
+  depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  return target;
+}
+
 type TrimAttr = THREE.BufferAttribute & { trimF?: number; trimN?: number };
 
 export class Stage {
@@ -162,12 +169,12 @@ export class Stage {
   quality: Quality = 'high'; autoScale = true; private cfg = { ...QUALITY.high, fxaa: false, tilt: true }; ratio = 1; targetRatio = 1;
   private qualityKey = '';
   target = new THREE.Vector3(60, 0, 60); yaw = Math.PI / 4; yawGoal = Math.PI / 4; zoom = 70; zoomGoal = 70; pitch = 0.66;
-  shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
+  shadowDepth = 1; shake = 0; private ft: number[] = []; private lastAdapt = 0; shadowOn = true; bloomOn = true;
   viewDir = new THREE.Vector3();
   cycle: Balance['cycle'] = cloneBalance().cycle; timeOfDay = 1; private sunRaw = new THREE.Vector3(); private tmpC = new THREE.Color();
 
   constructor(public canvas: HTMLCanvasElement, private readonly gfx: () => Gfx) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = new THREE.Color(0x6d8190); this.scene.fog = new THREE.FogExp2(0x9fb4c4, 0.0004);
@@ -220,7 +227,7 @@ export class Stage {
     this.cfg = c; this.autoScale = g.adaptive;
     const shadowStateChanged = this.shadowOn !== (c.shadow > 0);
     this.shadowOn = c.shadow > 0; this.bloomOn = c.bloom; this.sun.castShadow = this.shadowOn; this.renderer.shadowMap.enabled = this.shadowOn;
-    if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
+    if (this.shadowOn && this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = shadowTarget(c.shadow); this.sun.shadow.mapSize.set(c.shadow, c.shadow); }
     this.targetRatio = Math.min(devicePixelRatio, c.maxRatio); this.ratio = this.targetRatio;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.scenePass?.dispose(); this.bloom?.dispose(); this.gradeQ?.dispose(); this.grade?.dispose();
     this.buildComposer();
@@ -253,7 +260,7 @@ export class Stage {
     if (this.previousSun.distanceToSquared(sunDirection) > 0.000004 || Math.abs(this.previousSunIntensity - this.sun.intensity) > 0.05) {
       this.invalidateShadows(); this.previousSun.copy(sunDirection); this.previousSunIntensity = this.sun.intensity;
     }
-    this.sun.shadow.intensity = sunUp ? 1 : 0.7;
+    this.sun.shadow.intensity = (sunUp ? 1 : 0.7) * this.shadowDepth;
     SHARED.uSunCol.value.copy(l).multiplyScalar(this.sun.intensity / 3.4);
     const warm = d * dusk;
     this.hemi.color.copy(C_SKYN).lerp(C_SKY, d).lerp(C_SKYD, warm * 0.5); this.hemi.groundColor.copy(C_GNDN).lerp(C_GND, d);

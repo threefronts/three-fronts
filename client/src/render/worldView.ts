@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SimClient, ViewUnit, ViewWreck } from '../client/client';
 import { BTYPES, P_STRIDE, UF } from '../host/protocol';
 import { FLOW_CELL, flowTexture } from './flow';
+import { buildCrossings } from './crossings';
 import { getMap } from '../sim/maps';
 import { buildingMaterial, ghostify, inkScenery, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { SPOT, SPOTS, updateFog, withFog } from './fog';
@@ -66,9 +67,9 @@ const VILLAGE = new Set(['house', 'hall', 'shop', 'apartment', 'tower']), LOD_ZO
 const BIO_STYLE: Record<string, Partial<Style>> = {
   desert: { walls: [0xc9a070, 0xb88d5f, 0xd9b785, 0xa87a50], roofs: [0xb08a5e, 0x9c7a50] },
   temperate: { walls: [0x8a6a4a, 0x6e5238, 0xd9c9a8, 0xc9b98f], roofs: [0x5a4a3a, 0x6b4a32] },
-  urban: { walls: [0x9aa0a4, 0x8e9498, 0xa9a195, 0x7f8a92], roofs: [0x6e6c68, 0x84868a, 0x5e6064] },
+  urban: { walls: [0xe3cda6, 0xcf8f6c, 0xa9bfae, 0xd9b77e, 0x98adc4], roofs: [0xa9583c, 0x66727e, 0x8a5548, 0x6f8266] },
 };
-const DRESS = ['bench', 'bin', 'busStop', 'fence', 'wreck'];
+const DRESS = ['bench', 'bin', 'busStop', 'fence'];
 const BAL = cloneBalance();
 const FACTION_TINT: Record<string, [number, number, number]> = { aegis: [0x7f93a6, 0x2e3a46, 0.6], dominion: [0xa8483e, 0x6a2a22, 0.6], militia: [0xd2b27c, 0x8a6e4c, 0.65] };
 const HEADS = ['gunHead', 'mgHead', 'rocketHead', 'flakHead', 'heavyGun', 'patriotHead', 'zuHead', 'howitzerHead', 'mortarHead'];
@@ -198,7 +199,7 @@ export class WorldView {
   bMesh: THREE.InstancedMesh; ao: THREE.InstancedMesh; flarePool: THREE.InstancedMesh; bTeam: THREE.InstancedBufferAttribute; bInfo: THREE.InstancedBufferAttribute; bBlk: THREE.InstancedBufferAttribute; bPc: THREE.InstancedBufferAttribute;
   roofs: Record<string, { mesh: THREE.InstancedMesh; team: THREE.InstancedBufferAttribute; roof: THREE.InstancedBufferAttribute; n: number }> = {}; props: Record<string, THREE.InstancedMesh> = {}; veg: Vegetation; bridges: BridgeView;
   private styleCache = new Map<number, { wall: THREE.Color; roof: THREE.Color; seed: number }>();
-  private lastTerrain = -1;
+  private lastTerrain = -1; private carve: (tex: Float32Array) => void;
   private I: Record<string, THREE.InstancedMesh> = {}; private X: Record<string, THREE.InstancedMesh> = {};
   private lods: { meshes: THREE.InstancedMesh[]; full: THREE.BufferGeometry; low: THREE.BufferGeometry }[] = []; private farLod = false;
   private teamAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
@@ -217,7 +218,7 @@ export class WorldView {
   stats = { units: 0, blocks: 0 }; private up = new THREE.Vector3(0, 1, 0);
 
   constructor(private stage: Stage, private client: SimClient) {
-    SHARED.noise = this.noise;
+    SHARED.noise = this.noise; stage.shadowDepth = client.biome === 'urban' ? 0.45 : 1;
     const SIZE = client.size, N = SIZE + 1;
     this.tex = new THREE.DataTexture(client.terrainTex, N, N, THREE.RGBAFormat, THREE.FloatType);
     // the terrain shader samples it ~5x per pixel: one filtered read each instead of four texelFetch, where float filtering exists
@@ -225,20 +226,24 @@ export class WorldView {
     SHARED.terrain = this.tex;
 
     this.city = bakeCity(client.mapName, SIZE); const blank = blankTex();
-    const tm = withFog(terrainMaterial(this.noise, this.tex, SHARED.water, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, bakeDetailTexture(stage.renderer))), dm = terrainDepthMaterial(this.tex, SIZE);
+    const detail = bakeDetailTexture(stage.renderer), ground = (deck: THREE.DataTexture) => withFog(terrainMaterial(this.noise, deck, SHARED.water, SIZE, client.biome, this.city?.road ?? blank, this.city?.light ?? blank, detail));
+    const tm = ground(this.tex), dm = terrainDepthMaterial(this.tex, SIZE);
+    this.carve = buildCrossings(getMap(client.mapName), client.terrain, stage.scene, this.tex.magFilter as THREE.MagnificationTextureFilter, ground); this.carve(client.terrainTex);
     this.terrain = new THREE.Group();
     const T = 48;
     for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {
-      const w = Math.min(T, SIZE - tx), d = Math.min(T, SIZE - tz), W = w + 1, pos = new Float32Array(W * (d + 1) * 3), idx = new Uint32Array(w * d * 6); let k = 0;
+      const w = Math.min(T, SIZE - tx), d = Math.min(T, SIZE - tz), W = w + 1, pos = new Float32Array(W * (d + 1) * 3), idx = new Uint16Array(w * d * 6); let k = 0;
       for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const o = (j * W + i) * 3; pos[o] = tx + i; pos[o + 2] = tz + j; }
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * W + i, b = a + 1, c = a + W, e = c + 1; idx.set([a, c, b, b, c, e], k); k += 6; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, -40, tz), new THREE.Vector3(tx + w, 90, tz + d)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
       const m = new THREE.Mesh(g, tm); m.customDepthMaterial = dm; m.receiveShadow = true; m.castShadow = true; this.terrain.add(m);
+      // drawn after other opaques so covered ground is never shaded
+      m.renderOrder = 1;
     }
     stage.scene.add(this.terrain);
 
-    this.waterMat = waterMaterial(this.noise, this.tex, 2.4, SIZE, flowTexture(getMap(client.mapName), SIZE), FLOW_CELL);
+    this.waterMat = waterMaterial(this.noise, this.tex, 2.4, SIZE, flowTexture(getMap(client.mapName), SIZE, client.terrain), FLOW_CELL);
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2).translate(SIZE / 2, 2.4, SIZE / 2), this.waterMat);
     this.water.renderOrder = 5; stage.scene.add(this.water);
     const skirtCol = client.biome === 'desert' ? 0xa88a62 : client.biome === 'urban' ? 0x6a6e68 : 0x4f6b34;
@@ -312,7 +317,7 @@ export class WorldView {
     mkU('howHull_militia', vh.geo('scud_hull'), 120, hullM); mkU('howGun_militia', vh.geo('scud_gun'), 120, topM);
     this.hinge = { dominion: vh.meta('how_dominion_hull') as { gunX: number; gunY: number }, militia: vh.meta('scud_hull') as { gunX: number; gunY: number } };
     mkU('howMissile_militia', vh.geo('scud_missile'), 120, topM);
-    const fly = vh.geo('scud_missile'), mid = (fly.computeBoundingBox(), fly.boundingBox!).getCenter(new THREE.Vector3()); fly.translate(-mid.x, -mid.y, -mid.z); fly.userData = {}; mkU('scudFlight', fly, 40, topM);
+    const fly = vh.geo('scud_missile').clone(), mid = (fly.computeBoundingBox(), fly.boundingBox!).getCenter(new THREE.Vector3()); fly.translate(-mid.x, -mid.y, -mid.z); fly.userData = {}; mkU('scudFlight', fly, 40, topM);
     for (const f of ['aegis', 'dominion', 'militia'] as const) {
       mkInf(`soldier_${f}`, 'rifle', f, 900); mkInf(`rpg_${f}`, 'rpg', f, 450); mkInf(`sniper_${f}`, 'sniper', f, 200);
     }
@@ -364,7 +369,7 @@ export class WorldView {
     this.props.craneMast.castShadow = this.props.jib.castShadow = false;
     if (this.city) {
       const L = this.city.lamps, n = L.length / 3; mk('lamp', BM.propLamp(), Math.max(1, n), this.props);
-      for (const [k, g] of [['bench', BM.propBench()], ['bin', BM.propBin()], ['busStop', BM.propBusStop()], ['fence', BM.propFence()], ['wreck', BM.propWreck()]] as const) mk(k, g, 300, this.props);
+      for (const [k, g] of [['bench', BM.propBench()], ['bin', BM.propBin()], ['busStop', BM.propBusStop()], ['fence', BM.propFence()]] as const) mk(k, g, 300, this.props);
       for (let i = 0; i < n; i++) this.put(this.props.lamp, i, L[i * 3], client.terrain.heightAt(L[i * 3], L[i * 3 + 1]), L[i * 3 + 1], L[i * 3 + 2], 0, 0, [1, 1, 1, 1]);
       this.lampN = n;
     }
@@ -466,7 +471,7 @@ export class WorldView {
     if (terrainChanged) this.veg.update(now, c.terrainDirty);
     if (terrainChanged) {
       const tx = this.tex, N = tx.image.width, d = c.terrainDirty, same = tx.image.data === c.terrainTex, W = d[2] - d[0] + 1;
-      this.lastTerrain = c.terrainVersion; tx.image.data = c.terrainTex;
+      this.lastTerrain = c.terrainVersion; tx.image.data = c.terrainTex; this.carve(c.terrainTex);
       if (same && W > 0 && W * (d[3] - d[1] + 1) < N * N / 2) for (let z = d[1]; z <= d[3]; z++) tx.addUpdateRange((z * N + d[0]) * 4, W * 4);
       d[0] = d[1] = Infinity; d[2] = d[3] = -Infinity; tx.needsUpdate = true;
     }

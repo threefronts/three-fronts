@@ -74,12 +74,11 @@ export function bakeCity(mapName: string, size: number): CityBake | null {
   const dress: number[] = [], add = (x: number, z: number, yaw: number, k: number) => { if (rdAt(x, z) > 6) dress.push(x, z, yaw, k); };
   for (let i = 0; i < lamps.length; i += 3) {
     const x = lamps[i], z = lamps[i + 1], yaw = lamps[i + 2], h1 = Math.abs((Math.sin(i * 12.9898 + size) * 43758.5453) % 1);
-    const tx = Math.cos(yaw), tz = -Math.sin(yaw), ax = Math.sin(yaw), az = Math.cos(yaw), rk = h1 < 0.1 ? 0 : h1 < 0.17 ? 1 : h1 < 0.2 ? 2 : h1 < 0.3 ? 3 : h1 < 0.31 ? 4 : -1;
+    const tx = Math.cos(yaw), tz = -Math.sin(yaw), ax = Math.sin(yaw), az = Math.cos(yaw), rk = h1 < 0.1 ? 0 : h1 < 0.17 ? 1 : h1 < 0.2 ? 2 : h1 < 0.3 ? 3 : -1;
     if (rk === 0) add(x + tx * 1.5, z + tz * 1.5, yaw, 0);
     else if (rk === 1) add(x - tx * 1.3, z - tz * 1.3, yaw, 1);
     else if (rk === 2) add(x + tx * 2.2, z + tz * 2.2, yaw, 2);
     else if (rk === 3) add(x - ax * 0.7, z - az * 0.7, yaw, 3);
-    else if (rk === 4) add(x + ax * 2.4, z + az * 2.4, yaw, 4);
   }
   for (let i = 0; i < lamps.length; i += 3) {
     const lx = lamps[i], lz = lamps[i + 1], rad = 6.5;

@@ -151,11 +151,6 @@ export const propFence = () => {
   for (const x of [-1.2, -0.4, 0.4, 1.2]) parts.push({ g: box(0.09, 1.0, 0.09, x, 0.5, 0), color: 0xa39c8a });
   return finish(parts);
 };
-export const propWreck = () => {
-  const parts: Part[] = [{ g: box(2.4, 0.6, 1.2, 0, 0.5, 0), color: 0x2a2624 }, { g: box(1.3, 0.55, 1.1, -0.2, 1.05, 0), color: 0x1f1b19 }, { g: box(1.35, 0.05, 1.0, -0.2, 1.36, 0), color: 0x111111 }];
-  for (const [x, z] of [[-0.8, -0.62], [0.8, -0.62], [-0.8, 0.62], [0.8, 0.62]]) parts.push({ g: cyl(0.3, 0.22, x, 0.3, z, 'z', 8), color: DARK });
-  return finish(parts);
-};
 export const propPadLight =() => finish([{ g: cyl(0.12, 0.5, 0, 0.25, 0, 'y', 6), color: DARK }, { g: new THREE.SphereGeometry(0.16, 6, 4).translate(0, 0.55, 0), color: 0xffb02a, mask: 3 }]);
 
 const YEL = 0xe0b020, STEEL = 0xa9adb0, WOOD = 0x8a6a3e;

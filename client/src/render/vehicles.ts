@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGlb } from './glb';
+import { loadGlb, shareGeometry, indexVertices } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface Vehicles { geo(name: string): THREE.BufferGeometry; meta(name: string): Record<string, number> }
@@ -39,10 +39,11 @@ async function build(): Promise<Vehicles> {
     const patch = TOP_PATCH[base]; if (patch) teamPatch(geos.get(node.name)!, ...patch);
     metas.set(node.name, node.userData as Record<string, number>);
   }
+  for (const [name, g] of geos) geos.set(name, indexVertices(g));
   const missing = VEHICLE_MODELS.filter((n) => !geos.has(n));
   if (missing.length) throw new Error(`vehicles.glb lacks ${missing.join(', ')}`);
   const get = <T>(m: Map<string, T>, name: string) => { const v = m.get(name); if (!v) throw new Error(`vehicles.glb lacks ${name}`); return v; };
-  const withLod = (name: string) => { const g = get(geos, name).clone(), low = geos.get(name + '_lod'); g.userData = low ? { lod: low.clone() } : {}; return g; };
+  const withLod = (name: string) => { const g = shareGeometry(get(geos, name)), low = geos.get(name + '_lod'); g.userData = low ? { lod: shareGeometry(low) } : {}; return g; };
   return { geo: withLod, meta: (name) => get(metas, name) };
 }
 

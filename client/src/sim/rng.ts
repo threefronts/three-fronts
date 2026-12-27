@@ -9,6 +9,16 @@ export class Rng {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
+  // binary insertion sort with coin-flip comparisons: Array.sort did this, but Chrome repeats a comparison once the
+  // code is optimised, so the same seed built a different city on later loads
+  shuffle<T>(a: T[]): T[] {
+    for (let i = 1; i < a.length; i++) {
+      let lo = 0, hi = i;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (this.next() < 0.5) hi = mid; else lo = mid + 1; }
+      a.splice(lo, 0, ...a.splice(i, 1));
+    }
+    return a;
+  }
   range(a: number, b: number) { return a + (b - a) * this.next(); }
   int(a: number, b: number) { return Math.floor(this.range(a, b + 1)); }
   pick<T>(arr: T[]): T { return arr[Math.floor(this.next() * arr.length)]; }

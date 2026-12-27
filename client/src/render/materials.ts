@@ -20,9 +20,10 @@ export const BIOMES: Record<string, number> = { temperate: 0, desert: 1, urban: 
 
 export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, water: number, size: number, biome: string, road: THREE.Texture, light: THREE.Texture, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-  if (tex.magFilter === THREE.LinearFilter) m.defines = { TERR_LINEAR: '' };
+  // a define, not a uniform: the compiler drops the other biomes' branches
+  m.defines = { BIOME: BIOMES[biome] ?? 0, ...(tex.magFilter === THREE.LinearFilter && { TERR_LINEAR: '' }) };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = { value: detail }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uBiome = { value: BIOMES[biome] ?? 0 }; s.uniforms.uWind = SHARED.uWind; s.uniforms.uSun = { value: SHARED.sunDir };
+    s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = { value: detail }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uWind = SHARED.uWind; s.uniforms.uSun = { value: SHARED.sunDir };
     (m as any).userData.shader = s;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${TERR_FETCH}\nvarying vec2 vXZ; varying vec3 vWN; varying float vH;`)
@@ -35,7 +36,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         ${TERR_FETCH}
-        uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; uniform int uBiome; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
+        uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; const int uBiome = BIOME; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
         float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0, gRough = 0.94, gRock = 0.0; vec2 gFacet = vec2(0.0); vec3 gLampC = vec3(0.0), gInkT = vec3(0.3,0.32,0.4);
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
@@ -88,31 +89,43 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             col *= mix(vec3(1.0), vec3(0.92, 0.74, 0.55), uNight);
             col = mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.82);
           } else if (uBiome == 2) {
-            vec3 grass = mix(vec3(0.05,0.1,0.03), vec3(0.1,0.15,0.045), smoothstep(0.42,0.58,n1.r)) * (0.93 + 0.14*n3.g) * (0.75 + 0.5*gd);
-            col = mix(grass, vec3(0.15,0.13,0.085), smoothstep(0.5,0.85,n1.g)*0.7);
+            vec3 grass = mix(vec3(0.105,0.215,0.045), vec3(0.165,0.28,0.06), smoothstep(0.47,0.53,n1.r)) * (0.9 + 0.2*gd);
+            col = mix(grass, vec3(0.3,0.24,0.12), smoothstep(0.62,0.78,n1.g)*0.6);
             float pv = T.a;
-            col = mix(col, mix(vec3(0.07,0.14,0.035), vec3(0.11,0.19,0.05), n2.g) * (0.92 + 0.1*step(0.5, fract(vXZ.x*0.25))), smoothstep(0.06,0.1,pv)*(1.0 - smoothstep(0.17,0.25,pv)));
-            float rockM = smoothstep(0.3,0.55, slope);
-            col = mix(col, rock, rockM);
+            col = mix(col, mix(vec3(0.12,0.25,0.05), vec3(0.16,0.3,0.065), n2.g) * (0.92 + 0.12*step(0.5, fract(vXZ.x*0.25))), smoothstep(0.06,0.1,pv)*(1.0 - smoothstep(0.17,0.25,pv)));
+            float rockM = smoothstep(0.12,0.28, slope);
             vec4 RD = texture2D(uRoad, vXZ / uMax);
             float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), detail = 1.0 - smoothstep(0.25, 0.7, fw);
-            vec2 tq = vXZ*0.9; vec2 tf = fract(tq) - 0.5; float tv = fract(sin(dot(floor(tq), vec2(12.9898,78.233)))*43758.5453);
+            vec2 tq = vXZ*0.55; vec2 tf = fract(tq) - 0.5; float tv = fract(sin(dot(floor(tq), vec2(12.9898,78.233)))*43758.5453);
             float grout = (1.0 - aaLine(tf.x, 0.47)*aaLine(tf.y, 0.47)) * detail;
-            vec3 pave = mix(vec3(0.3,0.295,0.285), vec3(0.37,0.36,0.34), n3.r) * (0.93 + 0.12*tv*detail) * (1.0 - 0.18*grout);
-            vec3 yard = mix(vec3(0.24,0.235,0.22), vec3(0.31,0.3,0.28), n2.r) * (0.9 + 0.15*n3.g) * (1.0 - 0.15*(1.0 - aaLine(fract(vXZ.x*0.125) - 0.5, 0.485))*detail);
-            float pavM = max(smoothstep(0.3,0.38,pv)*(1.0 - smoothstep(0.5,0.56,pv)), smoothstep(0.2, 0.6, RD.g));
+            vec3 pave = vec3(0.37,0.31,0.215) * (0.95 + 0.1*tv*detail) * (1.0 - 0.14*grout);
+            vec2 bf = fract(vXZ*0.2) - 0.5;
+            vec3 plaza = vec3(0.3,0.235,0.165) * (0.97 + 0.06*n3.r) * (1.0 - 0.1*(1.0 - aaLine(bf.x, 0.48)*aaLine(bf.y, 0.48))*detail);
+            vec3 yard = vec3(0.27,0.225,0.165) * (0.93 + 0.12*n2.r) * (1.0 - 0.12*(1.0 - aaLine(fract(vXZ.x*0.125) - 0.5, 0.485))*detail);
+            float walk = smoothstep(0.2, 0.6, RD.g);
+            float squareM = smoothstep(0.3,0.38,pv)*(1.0 - smoothstep(0.5,0.56,pv));
+            float civic = smoothstep(0.42,0.445,pv)*(1.0 - smoothstep(0.5,0.56,pv))*(1.0 - RD.r);
             float yardM = smoothstep(0.56,0.6,pv)*(1.0 - smoothstep(0.66,0.7,pv));
-            col = mix(col, pave, pavM); col = mix(col, yard, yardM);
-            gInk = max(seam(rockM), max(seam(pavM), seam(yardM)) * (1.0 - RD.r));
+            col = mix(col, pave, max(squareM, walk)); col = mix(col, yard, yardM); col = mix(col, plaza, civic);
+            float pavM = max(squareM, walk);
+            gInk = max(seam(pavM), seam(yardM) * (1.0 - RD.r));
             float kerb = clamp(1.0 - abs(RD.g - 0.5)*5.0, 0.0, 1.0) * (1.0 - RD.r);
-            col = mix(col, vec3(0.5,0.49,0.46)*(0.9 + 0.15*n3.r), kerb);
-            float patchy = smoothstep(0.55, 0.62, n2.b) * 0.5 + smoothstep(0.6, 0.66, texture2D(uNoise, vXZ*0.07 + 0.3).r) * 0.5;
-            vec3 asph = mix(vec3(0.085,0.085,0.09), vec3(0.13,0.13,0.135), n3.g) * (1.0 - 0.22*patchy) * (0.95 + 0.1*n1.b);
+            col = mix(col, vec3(0.6,0.53,0.4), kerb);
+            vec3 asph = vec3(0.13,0.118,0.11) * (0.95 + 0.08*n3.g) * (1.0 - 0.07*smoothstep(0.55, 0.62, n2.b));
             col = mix(col, asph, RD.r);
-            float wear = 0.75 + 0.25*smoothstep(0.3, 0.7, n3.b);
-            col = mix(col, vec3(0.78,0.78,0.74)*wear, RD.b*0.92);
-            col = mix(col, vec3(0.78,0.58,0.14)*wear, RD.a*0.92);
+            float wear = 0.85 + 0.15*smoothstep(0.3, 0.7, n3.b);
+            col = mix(col, vec3(0.82,0.8,0.72)*wear, RD.b*0.92);
+            col = mix(col, vec3(0.85,0.6,0.1)*wear, RD.a*0.92);
+            float along = (vXZ.x + vXZ.y)*0.62, row = vH*1.15;
+            vec2 bk = vec2(along + 0.5*mod(floor(row), 2.0), row), bkf = fract(bk) - 0.5;
+            float bid = fract(sin(dot(floor(bk), vec2(127.1,311.7)))*43758.5453);
+            vec3 quay = mix(vec3(0.27,0.21,0.14), vec3(0.42,0.34,0.22), bid) * mix(0.6, 1.0, aaLine(bkf.x, 0.44)*aaLine(bkf.y, 0.4));
+            quay *= 1.0 + clamp(dot(normalize(vWN).xz, normalize(uSun.xz + 1e-4))*0.5, -0.08, 0.35);
+            quay *= 1.0 + 0.7*smoothstep(0.0, 0.5, -dot(normalize(vWN).xz, normalize(uSun.xz + 1e-4)));
+            col = mix(col, quay, rockM);
+            col = mix(col, vec3(0.7,0.64,0.5), smoothstep(0.02, 0.06, slope)*(1.0 - smoothstep(0.1, 0.16, slope))*smoothstep(5.0, 6.0, vH)*(1.0 - RD.r));
             gPave = max(max(RD.r, pavM), yardM);
+            gRough = mix(gRough, 0.86, gPave);
             gWetR = RD.r * smoothstep(0.15, 0.55, uNight) * (1.0 - 0.6*smoothstep(0.8, 1.0, uNight));
             gLampC = vec3(1.0,0.74,0.42) * texture2D(uLamp, vXZ / uMax).r;
           } else {
@@ -124,18 +137,16 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             col = mix(grass, dry, dryM*0.7);
             float rockM = smoothstep(0.22,0.4, slope + (n2.r-0.5)*0.15 + (dh-0.5)*0.12);
             col = mix(col, rock*1.3, rockM); gRock = rockM;
-            float padM = smoothstep(0.24,0.34, T.a + (dh-0.5)*0.4 + (n2.b-0.5)*0.3);
-            col = mix(col, vec3(0.34,0.25,0.12)*(0.9+0.2*n3.r)*(0.92 + 0.16*D.a), padM*0.85);
+            float padM = smoothstep(0.24,0.34, T.a + (dh-0.5)*0.4 + (n2.b-0.5)*0.3 + (n1.g-0.5)*0.22);
+            col = mix(col, vec3(0.3,0.235,0.125)*(0.9+0.2*n3.r)*(0.92 + 0.16*D.a), padM*0.7);
             gDirt = max(dryM*0.2, padM*0.85); gInk = seam(rockM);
           }
           col = mix(col, col*vec3(0.78,0.78,0.84)*(0.5 + 0.55*D.g), smoothstep(0.05,0.3,D.g)*gDirt*0.75);
           col *= 1.0 - 0.4*D.b*gDirt;
           float over = vH - uWater;
           if (uBiome == 2) {
-            float shoreEdge = smoothstep(1.6, 0.3, over + (n3.r-0.5)*0.9);
-            col = mix(col, vec3(0.38,0.32,0.18)*(0.85+0.3*n3.r), wet*0.85);
-            col = mix(col, col*vec3(0.6,0.58,0.54), shoreEdge*0.75);
-            col = mix(col, vec3(0.04,0.03,0.02), smoothstep(0.5, -0.2, over));
+            col = mix(col, col*vec3(0.55,0.6,0.55), smoothstep(0.9, 0.3, over + (n3.r-0.5)*0.4));
+            col = mix(col, vec3(0.05,0.13,0.12), smoothstep(0.1, -0.5, over));
           } else {
             float grad = length(vWN.xz)/max(vWN.y, 0.2), reach = max(over, 0.0)/max(grad, 0.125);
             float jag = (n2.b-0.5)*0.55 + (n3.r-0.5)*0.16 + (dh-0.5)*0.5;
@@ -188,6 +199,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
             col = mix(col, col*gInkT, gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
             col *= (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
+          if (uBiome != 1) col = mix(col, mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.68) * 0.94, smoothstep(-0.03, 0.01, col.g - col.r) * smoothstep(1.3, 1.6, col.g / max(col.b, 0.001)));
           float avg = (terr(vXZ + vec2(2.0, 0.0)).r + terr(vXZ - vec2(2.0, 0.0)).r + terr(vXZ + vec2(0.0, 2.0)).r + terr(vXZ - vec2(0.0, 2.0)).r) * 0.25;
           diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*(uBiome == 2 ? 0.4 : 0.6)*(1.0 - gPave*0.7)*smoothstep(uWater, uWater+1.5, vH), 0.55, 1.35);
           gPave *= 1.0 - sc;
@@ -457,6 +469,7 @@ export function buildingMaterial(noise: THREE.Texture, panel = false) {
               wx = 0.17; wy = 0.24; wc = 0.56; frameC = vec3(0.86,0.85,0.8);
             } else if (kind > 6.5 && kind < 7.5) {
               curtain = true; base = vec3(0.55,0.58,0.6); wx = 0.46; wy = 0.34; wc = 0.62; frameC = vec3(0.5,0.54,0.58); glassHi = vec3(0.35,0.62,0.7); glassLo = vec3(0.05,0.13,0.17);
+              if (!hasTeam) { base = wall; frameC = wall*0.85; float gt = h11(seed*13.7); if (gt > 0.66) { glassHi = vec3(0.62,0.46,0.3); glassLo = vec3(0.12,0.08,0.05); } else if (gt > 0.33) { glassHi = vec3(0.3,0.58,0.45); glassLo = vec3(0.04,0.13,0.1); } wx = 0.4; wy = 0.3; }
             } else if (kind > 4.5 && kind < 5.5) {
               vec2 bk = vec2(u*3.0 + 0.5*mod(floor(v*7.0),2.0), v*7.0); vec2 bf = fract(bk);
               base = wall * (0.9 + 0.14*h21(floor(bk) + seed*9.0)) * (1.0 - 0.2*(step(0.93,bf.y) + step(0.95,bf.x)));
@@ -631,6 +644,8 @@ export function vegMaterial() {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VEG_SWAY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vegSway(transformed, instanceMatrix);');
     inkScenery(s);
+    // foliage is unit-sized: muted so it does not compete with them
+    s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299,0.587,0.114))), diffuseColor.rgb, 0.78) * 0.94;\n#include <roughnessmap_fragment>');
   };
   return m;
 }

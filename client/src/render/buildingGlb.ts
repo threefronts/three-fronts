@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGlb } from './glb';
+import { loadGlb, indexVertices } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { withFog } from './fog';
 import { markSourceTeam, teamTop } from './vehicles';
@@ -54,7 +54,7 @@ async function build(): Promise<BuildingModels> {
       meshes.push(m); if (map) maps.set(node.name, map);
     });
     const g = mergeGeometries(meshes.map((m) => painted(m, MODEL_SCALE[node.name.replace(/_lod$/, '')])))!;
-    geos.set(node.name, markSourceTeam(g, meshes) ? g : teamTop(g, 0.3, SLOPED_ROOF_UP)); feet.set(node.name, node.userData as Footprint);
+    geos.set(node.name, indexVertices(markSourceTeam(g, meshes) ? g : teamTop(g, 0.3, SLOPED_ROOF_UP))); feet.set(node.name, node.userData as Footprint);
   }
   const has = (n: string) => geos.has(n);
   return {

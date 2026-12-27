@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { cityPlan, type MapDef } from '../sim/maps';
+import { smooth } from '../sim/rng';
+import type { Terrain } from '../sim/terrain';
 
 type River = [number, number][];
 export const riversOf = (def: MapDef): River[] => def.rivers ?? def.streams ?? (def.biome === 'urban' ? [cityPlan(def).river] : []);
@@ -21,8 +23,18 @@ export function flowAt(rivers: River[], x: number, z: number): [number, number, 
 }
 
 export const FLOW_CELL = 2;
-export function flowTexture(def: MapDef, size: number): THREE.DataTexture {
+// A river strip fills about half of this disc, a lake nearly all of it: lakes on a river's path lie still.
+function openWater(t: Terrain, x: number, z: number) {
+  let wet = 0;
+  for (let i = 0; i < 24; i++) { const a = i * 0.785, r = 6 + 6 * Math.floor(i / 8); if (t.heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r) < t.waterLevel) wet++; }
+  return wet / 24;
+}
+
+export function flowTexture(def: MapDef, size: number, terrain: Terrain): THREE.DataTexture {
   const n = Math.floor(size / FLOW_CELL) + 1, data = new Float32Array(n * n * 4), rivers = riversOf(def);
-  if (rivers.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data.set(flowAt(rivers, i * FLOW_CELL, j * FLOW_CELL), (j * n + i) * 4);
+  if (rivers.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = i * FLOW_CELL, z = j * FLOW_CELL, [s, c, k] = flowAt(rivers, x, z);
+    data.set([s, c, k && k * (1 - smooth(0.6, 0.85, openWater(terrain, x, z)))], (j * n + i) * 4);
+  }
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
 }

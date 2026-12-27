@@ -215,7 +215,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
             float seam = 1.0 - 0.14 * (step(0.95, fract(vObj.x * 1.15)) + step(0.95, fract(vObj.z * 1.15)) + step(0.96, fract(vObj.y * 1.6))) * 0.5;
             base = mix(camo, vTeam.rgb * 0.6, vMask * 0.55) * shade * seam;
           }
-          vec3 teamPaint = mix(vTeam.rgb, vec3(dot(vTeam.rgb, vec3(0.299,0.587,0.114))), 0.18) * 0.78;
+          vec3 teamPaint = mix(vTeam.rgb, vec3(dot(vTeam.rgb, vec3(0.299,0.587,0.114))), 0.05);
           if (vMask >= 0.99) base = teamPaint * shade;
           if (part > 18.5 && part < 19.5 && vObj.y > vPiv.x && vObj.y < vPiv.y) base = teamPaint * 1.1;
           if (part > 19.5 && vObj.x > vPiv.x && vObj.x < vPiv.y && abs(vObj.z) < vPiv.z) base = teamPaint * 1.1;
@@ -227,6 +227,7 @@ export function unitMaterial(env: THREE.Texture | null, o: UnitShade) {
           if (part > 13.5 && part < 14.5) { vec2 wq = vObj.xy - vPiv.xy; float wr = length(wq) / max(vPiv.z, 0.05); base *= mix(1.0, 0.6 + 0.6*step(0.5, fract(atan(wq.y, wq.x)*1.91)), step(0.82, wr)); gRough = 0.85; }
           if (part > 8.5 && part < 11.5) gEm = base * (part > 10.5 ? 0.8 + 6.5*uNight : (1.5 + 3.0*uNight) * step(0.5, fract(uTime*0.9 + vAnim.z*0.37)));
           if (part > 11.5 && part < 12.5) gEm = base * (2.4 + 0.8 * sin(uTime * 28.0 + vObj.z * 7.0));
+          base = base*1.35 + 0.01;
           float dirt = smoothstep(uDirtY, uDirtY - 0.9, vObj.y) * (0.45 + 0.55*n.b);
           base = mix(base, vec3(0.075,0.058,0.038), dirt*0.75);
           float wear = smoothstep(0.62, 0.7, nf.g) * step(0.01, vMask);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGlb } from './glb';
+import { loadGlb, shareGeometry, indexVertices } from './glb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type InfantryKind = 'rifle' | 'rpg' | 'sniper' | 'medic' | 'worker';
@@ -20,7 +20,7 @@ const FPS = 60, HEIGHT = 1.25, PHASE_PER_M = 2.4, LOD_CELL = 0.05;
 export const UNIT_SCALE = 1.37;
 // camo parts are re-greyed so the camo shader sets their hue; mask 1 = pure team colour
 type Paint = Record<string, [mask: number, greyOrColour: number]>;
-const SOLDIER_PAINT: Paint = { Uniform_Top: [0.08, 0x7a7a7a], Uniform_Pants: [0.05, 0x6c6c6c], Helmet: [0.98, 0x8a8a8a], Vest: [0.98, 0x8a8a8a] };
+const SOLDIER_PAINT: Paint = { Uniform_Top: [0.55, 0x8e8e8e], Uniform_Pants: [0.3, 0x747474], Helmet: [1, 0xb4b4b4], Vest: [1, 0xa0a0a0] };
 const PAINT: Record<InfantryKind, Paint> = {
   rifle: SOLDIER_PAINT, rpg: SOLDIER_PAINT, sniper: SOLDIER_PAINT,
   medic: { ...SOLDIER_PAINT, Vest: [0, 0xdedbd2] },
@@ -72,8 +72,8 @@ async function bake(): Promise<Infantry> {
   const geos = new Map<string, THREE.BufferGeometry>(), lods = new Map<string, THREE.BufferGeometry>();
   const geo = (kind: InfantryKind, faction: Faction) => {
     const gear = gearFor(kind, faction), key = `${kind}:${gear.join()}`;
-    if (!geos.has(key)) { const g = mergeGeometries(parts.filter((p) => !p.tag || gear.includes(p.tag)).map((p) => painted(p, PAINT[kind])))!; geos.set(key, g); lods.set(key, clustered(g, LOD_CELL)); }
-    const g = geos.get(key)!.clone(); g.userData = { lod: lods.get(key)!.clone() }; return g;
+    if (!geos.has(key)) { const g = mergeGeometries(parts.filter((p) => !p.tag || gear.includes(p.tag)).map((p) => painted(p, PAINT[kind])))!; geos.set(key, indexVertices(g)); lods.set(key, indexVertices(clustered(g, LOD_CELL))); }
+    const g = shareGeometry(geos.get(key)!); g.userData = { lod: shareGeometry(lods.get(key)!) }; return g;
   };
 
   const mixer = new THREE.AnimationMixer(root), names = INFANTRY_CLIPS;
@@ -96,7 +96,7 @@ async function bake(): Promise<Infantry> {
     if (c.name === 'Run' && fMax > fMin) stride = 2 * (fMax - fMin) * UNIT_SCALE;
     table.set(c.name, new THREE.Vector4(row - frames, frames, FPS, c.name === 'Death' ? 0 : 1));
   }
-  const tex = new THREE.DataTexture(data, W, rows, THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(Uint16Array.from(data, (x) => THREE.DataUtils.toHalfFloat(x)), W, rows, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   const shared = { uBones: { value: tex }, uRunK: { value: clips[names.indexOf('Run')].duration / (PHASE_PER_M * stride) } };
   const skins = new Map<string, Skin>();
