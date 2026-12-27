@@ -99,7 +99,7 @@ export const SCULPTED_MAPS: MapDef[] = [
     props: [['hall', 224, 194, 2], ['hall', 224, 254, 2], ...([[184, 196], [264, 252], [184, 252], [264, 196]] as P[]).map(([x, z]) => ['house', x, z, 1] as Prop),
       ...([[84, 196], [364, 252], [84, 252], [364, 196]] as P[]).map(([x, z]) => ['house', x, z] as Prop)] }),
 
-  def({ id: 'crossfire', name: 'Crossfire Steppe', desc: '2v2 on open grass. A river cuts only the outer flanks (one ford each); the dry centre holds a ruined town.', size: 512, maxPlayers: 4, biome: 'temperate',
+  def({ id: 'crossfire', name: 'Crossfire Steppe', desc: '2v2 on open grass. A river cuts only the outer flanks (one ford each); the dry centre holds a ruined town.', size: 512, maxPlayers: 4, biome: 'temperate', streams: [[[256, -20], [256, 140]], [[256, 372], [256, 532]]],
     slots: [[72, 96], [440, 416], [72, 416], [440, 96]],
     points: [['plant', 256, 256], ['rig', 256, 182], ['rig', 256, 330], ['rig', 172, 256], ['rig', 340, 256], ['supply', 204, 60], ['supply', 308, 60], ['supply', 204, 452], ['supply', 308, 452]],
     sculpt(t) {
@@ -111,7 +111,7 @@ export const SCULPTED_MAPS: MapDef[] = [
       clearTrees(t, R(0, 0, 512, 512), [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => ([[226, 24], [228, 122], [186, 150], [104, 196], [130, 250]] as P[]).map(([x, z]) => [a ? 512 - x : x, b ? 512 - z : z] as P)), 12);
     },
     props: ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as P[]).flatMap(([s, q]) => [['hall', 256 + s * 26, 256 + q * 26, 2] as Prop, ['house', 256 + s * 46, 256 + q * 20, 1] as Prop, ['shop', 256 + s * 20,256 + q * 46, 1] as Prop, ['house', 256 + s * 44, 256 + q * 44, 1, true] as Prop]) }),
-  { id: 'ashford', name: 'Ashford Crossing', desc: 'A river valley with one road bridge and a village at the crossroads.', size: 448, maxPlayers: 3, biome: 'temperate', hidden: true, fill: 0,
+  { id: 'ashford', name: 'Ashford Crossing', desc: 'A river valley with one road bridge and a village at the crossroads.', size: 448, maxPlayers: 3, biome: 'temperate', hidden: true, fill: 0, streams: [ASHFORD_RIVER],
     slots: [[40, 40], [408, 408], [40, 40]], points: [], bridges: [ASHFORD_BRIDGE],
     sculpt(t) {
       relief(t, (x, z, v) => { const r = Math.min(...ASHFORD_RIVER.slice(1).map((b, k) => seg(x, z, ASHFORD_RIVER[k], b))); return 8.5 + v + 3.5 * smooth(30, 150, r) * (0.6 + 0.4 * Math.sin(x * 0.023 + 1.3) * Math.cos(z * 0.019)) + edge(448, x, z); });

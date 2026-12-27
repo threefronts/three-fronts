@@ -36,12 +36,17 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
       .replace('#include <common>', `#include <common>
         ${TERR_FETCH}
         uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; uniform int uBiome; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
-        float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0; vec3 gLampC = vec3(0.0), gInkT = vec3(0.3,0.32,0.4);
+        float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0, gRough = 0.94, gRock = 0.0; vec2 gFacet = vec2(0.0); vec3 gLampC = vec3(0.0), gInkT = vec3(0.3,0.32,0.4);
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
         // ~2.5px ink line where a blend mask crosses 0.5; thinner lines shimmer as the camera moves
         float seam(float m){ float fw = fwidth(m) + 1e-4; return 1.0 - smoothstep(fw*1.0, fw*2.6, abs(m - 0.5)); }
         const mat2 DROT = mat2(0.8, -0.6, 0.6, 0.8);
+        // xy: offset from the cell centre, z: gap to the next cell, w: cell id
+        vec4 cells(vec2 p){ vec2 i = floor(p), f = fract(p), best = vec2(0.0); float d1 = 8.0, d2 = 8.0, id = 0.0;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), h = fract(sin(vec2(dot(i+g, vec2(127.1,311.7)), dot(i+g, vec2(269.5,183.3))))*43758.5453), r = g + h - f;
+            float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; best = -r; id = h.x; } else if (d < d2) d2 = d; }
+          return vec4(best, sqrt(d2) - sqrt(d1), id); }
         float aaLine(float d, float w){ float fw = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
         #ifdef TERR_LINEAR
         vec4 terr(vec2 p){ return texture2D(uTerrain, (clamp(p, 0.0, uMax) + 0.5) / (uMax + 1.0)); }
@@ -72,8 +77,10 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             gDirt = 0.35;
             vec3 strata = mix(vec3(0.36,0.17,0.09), vec3(0.58,0.32,0.17), smoothstep(0.3,0.7, fract(vH*0.28 + n2.r*0.25)));
             float rockM = smoothstep(0.22,0.46, slope + (n2.r-0.5)*0.12);
-            col = mix(sand, strata, rockM);
-            col = mix(col, vec3(0.1,0.2,0.06)*(0.8+0.5*n3.g), smoothstep(uWater+2.6, uWater+0.9, vH)*0.7);
+            col = mix(sand, strata, rockM); gRock = rockM; gRough = 0.86;
+            float oasis = smoothstep(uWater+3.0, uWater+0.9, vH) + (n2.g-0.5)*0.7 + (dh-0.5)*0.45;
+            col = mix(col, vec3(0.2,0.24,0.07), smoothstep(0.2,0.34,oasis)*0.55*(1.0 - rockM));
+            col = mix(col, vec3(0.1,0.21,0.045)*(0.85+0.4*n3.g), smoothstep(0.52,0.62,oasis)*(1.0 - rockM));
             float padM = smoothstep(0.2,0.4,T.a + (n3.g-0.5)*0.3 + (n2.b-0.5)*0.35);
             col = mix(col, vec3(0.36,0.27,0.15)*(0.85+0.3*n3.r), padM*0.75);
             gSand = (1.0 - rockM) * (1.0 - padM*0.8) * (1.0 - wet) * (1.0 - gravel*0.6); gInk = max(seam(rockM), seam(padM)) * 0.6; gInkT = vec3(0.6,0.45,0.3);
@@ -109,36 +116,86 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             gWetR = RD.r * smoothstep(0.15, 0.55, uNight) * (1.0 - 0.6*smoothstep(0.8, 1.0, uNight));
             gLampC = vec3(1.0,0.74,0.42) * texture2D(uLamp, vXZ / uMax).r;
           } else {
-            vec3 grass = mix(vec3(0.065,0.125,0.03), vec3(0.11,0.165,0.045), smoothstep(0.44,0.56,n1.r)) * (0.95 + 0.1*n3.g);
-            grass *= mix(vec3(0.9,1.0,0.8), vec3(1.06,1.1,0.85), macro) * mix(0.85, 1.1, n2.g);
-            grass *= 0.72 + 0.56*gd;
-            vec3 dry = mix(vec3(0.17,0.12,0.06), vec3(0.24,0.18,0.09), smoothstep(0.4,0.6,n2.g)) * (0.86 + 0.28*D2.a);
-            float dryM = smoothstep(0.53,0.57, n1.g + (vH-8.0)*0.03 + (macro-0.5)*0.5 + (dh-0.5)*0.22);
-            col = mix(grass, dry, dryM*0.85);
-            float rockM = smoothstep(0.26,0.5, slope + (n2.r-0.5)*0.15);
-            col = mix(col, rock, rockM);
+            vec3 grass = mix(vec3(0.105,0.215,0.045), vec3(0.165,0.28,0.06), smoothstep(0.47,0.53,n1.r)) * (0.97 + 0.06*n3.g);
+            grass *= mix(vec3(0.88,0.98,0.95), vec3(1.14,1.08,0.85), smoothstep(0.3,0.7,macro)) * mix(0.94, 1.06, n2.g);
+            grass *= 0.86 + 0.28*gd;
+            vec3 dry = mix(vec3(0.25,0.27,0.075), vec3(0.31,0.28,0.095), smoothstep(0.4,0.6,n2.g)) * (0.93 + 0.14*D2.a);
+            float dryM = smoothstep(0.5,0.66, n1.g + (vH-8.0)*0.012 + (macro-0.5)*0.5 + (dh-0.5)*0.12);
+            col = mix(grass, dry, dryM*0.7);
+            float rockM = smoothstep(0.22,0.4, slope + (n2.r-0.5)*0.15 + (dh-0.5)*0.12);
+            col = mix(col, rock*1.3, rockM); gRock = rockM;
             float padM = smoothstep(0.24,0.34, T.a + (dh-0.5)*0.4 + (n2.b-0.5)*0.3);
-            col = mix(col, vec3(0.2,0.17,0.11)*(0.85+0.3*n3.r)*(0.86 + 0.28*D.a), padM*0.85);
-            gDirt = max(dryM*0.85, padM*0.85); gInk = max(seam(dryM), seam(rockM));
+            col = mix(col, vec3(0.34,0.25,0.12)*(0.9+0.2*n3.r)*(0.92 + 0.16*D.a), padM*0.85);
+            gDirt = max(dryM*0.2, padM*0.85); gInk = seam(rockM);
           }
           col = mix(col, col*vec3(0.78,0.78,0.84)*(0.5 + 0.55*D.g), smoothstep(0.05,0.3,D.g)*gDirt*0.75);
           col *= 1.0 - 0.4*D.b*gDirt;
-          float shoreEdge = smoothstep(uWater+1.6, uWater+0.3, vH + (n3.r-0.5)*0.9);
-          col = mix(col, vec3(0.38,0.32,0.18)*(0.85+0.3*n3.r), wet*0.85);
-          col = mix(col, col*vec3(0.6,0.58,0.54), shoreEdge*0.75);
-          col = mix(col, vec3(0.04,0.03,0.02), smoothstep(uWater+0.5, uWater-0.2, vH));
+          float over = vH - uWater;
+          if (uBiome == 2) {
+            float shoreEdge = smoothstep(1.6, 0.3, over + (n3.r-0.5)*0.9);
+            col = mix(col, vec3(0.38,0.32,0.18)*(0.85+0.3*n3.r), wet*0.85);
+            col = mix(col, col*vec3(0.6,0.58,0.54), shoreEdge*0.75);
+            col = mix(col, vec3(0.04,0.03,0.02), smoothstep(0.5, -0.2, over));
+          } else {
+            float grad = length(vWN.xz)/max(vWN.y, 0.2), reach = max(over, 0.0)/max(grad, 0.125);
+            float jag = (n2.b-0.5)*0.55 + (n3.r-0.5)*0.16 + (dh-0.5)*0.5;
+            float far = max(reach/4.6, over/1.45) + jag;
+            float steep = smoothstep(0.2, 0.4, slope);
+            float beach = (1.0 - smoothstep(0.82, 0.98, far + (D.g-0.5)*0.5)) * (1.0 - steep);
+            vec3 shore = mix(vec3(0.66,0.55,0.33), vec3(0.54,0.43,0.22), smoothstep(0.25, 0.9, far)) * (0.96 + 0.08*n3.g);
+            if (uBiome == 1) shore *= vec3(1.05,0.98,0.9);
+            float detail = 1.0 - smoothstep(0.12, 0.45, max(fwidth(vXZ.x), fwidth(vXZ.y)));
+            shore *= 1.0 + 0.06*sin(reach*3.3 + n2.r*9.0)*detail;
+            shore *= 1.0 - 0.28*smoothstep(0.62, 0.74, D2.b)*detail;
+            col = mix(col, col*vec3(1.18,1.06,0.7), (1.0 - smoothstep(0.95, 1.7, far))*0.65*(1.0 - float(uBiome))*(1.0 - steep));
+            col = mix(col, shore, beach);
+            float tide = 1.0 - smoothstep(0.09, 0.22, abs(reach - 1.9 + (n2.g-0.5)*1.6));
+            col = mix(col, vec3(0.78,0.72,0.55), tide*smoothstep(0.45, 0.6, n3.b)*beach*0.55*step(over, 0.7));
+            float damp = (1.0 - smoothstep(0.75, 1.05, reach + (n2.g-0.5)*0.9)) * (1.0 - smoothstep(0.3, 0.5, over)) * (1.0 - steep);
+            col = mix(col, shore*vec3(0.64,0.6,0.52), damp);
+            col = mix(col, shore*vec3(0.82,0.86,0.74), smoothstep(0.02, -0.12, over));
+            col = mix(col, vec3(0.05,0.15,0.13), smoothstep(-0.3, -1.25, over));
+            col *= mix(vec3(1.0), vec3(0.55,0.56,0.64), uNight*max(beach, damp));
+            gInk *= 1.0 - beach;
+            gRough = mix(mix(gRough, 0.84, beach), 0.34, damp); gRock *= 1.0 - beach;
+          }
+          if (uBiome != 2) {
+            float dryLand = smoothstep(1.2, 2.2, over), bank = smoothstep(0.018, 0.085, slope) * dryLand;
+            col *= mix(vec3(1.0), mix(vec3(0.8,0.9,0.97), vec3(1.2,1.19,1.08), smoothstep(7.0, 21.0, vH)), dryLand);
+            float facing = dot(normalize(vWN).xz, normalize(uSun.xz + 1e-4));
+            col *= 1.0 + clamp(facing*1.1, -0.34, 0.3) * dryLand;
+            col = mix(col, col*vec3(0.84,0.76,0.66), bank*0.55);
+            float rag = texture2D(uNoise, vXZ*0.047 + 0.61).g - 0.5;
+            float cliff = smoothstep(0.05, 0.12, slope + (n2.r-0.5)*0.05 + rag*0.06) * dryLand;
+            if (cliff > 0.001) {
+              float near = 1.0 - smoothstep(0.18, 0.55, max(fwidth(vXZ.x), fwidth(vXZ.y)));
+              vec2 rp = vXZ*0.36 + (n1.rg - 0.5)*0.5 + vec2(vH*0.09);
+              vec4 C = cells(rp), F = cells(rp*2.3 + 7.1);
+              vec3 lo = uBiome == 1 ? vec3(0.32,0.19,0.095) : vec3(0.15,0.125,0.09), hi = uBiome == 1 ? vec3(0.52,0.36,0.19) : vec3(0.33,0.28,0.19);
+              vec3 rk = mix(lo, hi, C.w*0.8 + 0.1);
+              rk *= mix(1.0, mix(0.55, 1.0, smoothstep(0.02, 0.16, C.z)) * mix(0.82, 1.0, smoothstep(0.02, 0.14, F.z)), near);
+              rk *= 1.0 + clamp(dot(C.xy + F.xy*0.5, normalize(uSun.xz + 1e-4))*0.55, -0.28, 0.28)*near;
+              rk *= 1.0 + clamp(facing*1.2, -0.38, 0.32);
+              float tuft = smoothstep(0.55, 0.68, n2.g*0.65 + n3.b*0.2 + n1.g*0.15 + (1.0 - smoothstep(0.02, 0.1, C.z))*0.1);
+              col = mix(col, rk, cliff*(1.0 - tuft*(uBiome == 1 ? 0.35 : 0.85)));
+              gFacet = (C.xy + F.xy*0.45) * cliff * (1.0 - tuft) * near;
+              gRock = max(gRock, cliff);
+            }
+          }
           col = mix(col, mix(vec3(0.1,0.07,0.045), vec3(0.2,0.15,0.11), n3.r), clamp(T.b*1.3,0.0,1.0));
           float sc = smoothstep(0.08,0.85, T.g + (n3.b-0.5)*0.45);
           col = mix(col, vec3(0.006,0.005,0.005), sc*0.9);
           { float fwd = max(fwidth(vXZ.x), fwidth(vXZ.y)), dt = 1.0 - smoothstep(0.12, 0.4, fwd);
-            float hs = smoothstep(0.14, 0.34, slope), hline = step(0.62, fract((vXZ.x + vXZ.y) * 0.8 + n2.r * 0.7));
             col = mix(col, col*gInkT, gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
-            col *= (1.0 - 0.16 * hs * hline * dt * (1.0 - gPave)) * (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
+            col *= (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
           float avg = (terr(vXZ + vec2(2.0, 0.0)).r + terr(vXZ - vec2(2.0, 0.0)).r + terr(vXZ + vec2(0.0, 2.0)).r + terr(vXZ - vec2(0.0, 2.0)).r) * 0.25;
-          diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*0.4*(1.0 - gPave*0.7), 0.5, 1.15);
+          diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*(uBiome == 2 ? 0.4 : 0.6)*(1.0 - gPave*0.7)*smoothstep(uWater, uWater+1.5, vH), 0.55, 1.35);
           gPave *= 1.0 - sc;
+          gRough = mix(gRough, 0.72, gRock);
+          gRough = mix(gRough, 0.38, wet*(1.0 - gRock)*(1.0 - gPave)*smoothstep(uWater+0.55, uWater+0.2, vH));
+          gRough = mix(gRough, 0.96, sc);
         }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, gWetR);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(gRough, 0.32, gWetR);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.02, 1.0, gLampC.r) * (0.7 + 0.6*texture2D(uNoise, vXZ*0.011 + 0.2).g) * vec3(1.0, 0.62, 0.3) * uNight * 1.8;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float fw = max(fwidth(vXZ.x), fwidth(vXZ.y)), dF = 1.0 - smoothstep(0.05, 0.22, fw);
@@ -146,6 +203,8 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
           if (dF > 0.005) pn += ((texture2D(uNoise, vXZ*3.9).rgb - 0.5)*0.45 + (texture2D(uNoise, vXZ*11.3).rgb - 0.5)*0.25)*dF;
           vec2 dq = vXZ*0.125; pn.rg -= vec2(texture2D(uDetail, dq + vec2(0.012, 0.0)).a - texture2D(uDetail, dq - vec2(0.012, 0.0)).a, texture2D(uDetail, dq + vec2(0.0, 0.012)).a - texture2D(uDetail, dq - vec2(0.0, 0.012)).a) * 2.5;
           normal = normalize(normal + (viewMatrix * vec4(pn.r*0.12, 0.0, pn.g*0.12, 0.0)).xyz * (1.0 - 0.8*gPave));
+          if (gRock > 0.01) { vec2 rk = texture2D(uNoise, vXZ*0.21).rg - 0.5 + (texture2D(uNoise, vXZ*0.57).gb - 0.5)*0.5; normal = normalize(normal + (viewMatrix * vec4(rk.x, 0.0, rk.y, 0.0)).xyz * 0.55 * gRock); }
+          normal = normalize(normal + (viewMatrix * vec4(gFacet.x, 0.0, gFacet.y, 0.0)).xyz * 0.6);
           if (gSand > 0.01) { vec2 g = sandRip(vXZ).yz * 0.12 * gSand * (1.0 - smoothstep(0.1, 0.35, fw)); normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz); } }`);
   };
   return m;
@@ -161,44 +220,63 @@ export function terrainDepthMaterial(tex: THREE.DataTexture, size: number) {
   return m;
 }
 
-export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, level: number, size: number) {
+export function waterMaterial(noise: THREE.Texture, tex: THREE.DataTexture, level: number, size: number, flow: THREE.DataTexture, flowCell: number) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uMax: { value: size }, uTerrain: { value: tex }, uNoise: { value: noise }, uTime: { value: 0 }, uLevel: { value: level }, uSun: { value: SHARED.sunDir }, uView: { value: new THREE.Vector3(0, 1, 0) }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
+    uniforms: { uMax: { value: size }, uTerrain: { value: tex }, uFlow: { value: flow }, uCell: { value: flowCell }, uNoise: { value: noise }, uTime: { value: 0 }, uLevel: { value: level }, uNight: SHARED.uNight, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, uFogTex: FOG.uFogTex, uFogOn: FOG.uFogOn, uFogInv: FOG.uFogInv },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `
-      precision highp float; uniform highp sampler2D uTerrain; uniform sampler2D uNoise; uniform float uTime, uLevel, uMax, uNight; uniform vec3 uSun, uView, uSunCol, uWind; varying vec3 vW;
+      precision highp float; uniform highp sampler2D uTerrain, uFlow; uniform sampler2D uNoise; uniform float uTime, uLevel, uMax, uNight, uCell; uniform vec3 uSunCol, uWind; varying vec3 vW;
       ${FOG_GLSL}
-      float hAt(vec2 p){ p = clamp(p, 0.0, uMax - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
-        float a=texelFetch(uTerrain,i,0).r, b=texelFetch(uTerrain,i+ivec2(1,0),0).r, c=texelFetch(uTerrain,i+ivec2(0,1),0).r, d=texelFetch(uTerrain,i+ivec2(1,1),0).r;
-        return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
-      vec2 nd(vec2 uv){ vec4 t = texture2D(uNoise, uv); return t.rg - 0.5; }
+      vec4 bil(highp sampler2D s, vec2 p, float m){ p = clamp(p, 0.0, m - 0.001); ivec2 i = ivec2(floor(p)); vec2 f = fract(p);
+        return mix(mix(texelFetch(s,i,0), texelFetch(s,i+ivec2(1,0),0), f.x), mix(texelFetch(s,i+ivec2(0,1),0), texelFetch(s,i+ivec2(1,1),0), f.x), f.y); }
+      float line(float v, float w){ float fw = fwidth(v); return (1.0 - smoothstep(w, w + fw*1.5, abs(v))) * clamp(w*3.0/(fw + 1e-4), 0.0, 1.0); }
       void main(){
-        vec2 p = vW.xz; float depth = uLevel - hAt(p);
+        vec2 p = vW.xz; float depth = uLevel - bil(uTerrain, p, uMax).r;
         if (depth <= 0.0) discard;
         float t = uTime;
-        vec2 g = nd(p*0.035 + vec2(t*0.010, t*0.006))*1.0 + nd(p*0.09 - vec2(t*0.018, -t*0.012))*0.7 + nd(p*0.27 + vec2(-t*0.03, t*0.035))*0.35 + nd(p*0.8 + vec2(t*0.06, t*0.05))*0.15;
-        vec3 n = normalize(vec3(g.x, 1.15, g.y));
-        vec3 V = normalize(uView), L = normalize(uSun), H = normalize(V+L), R = reflect(-V, n);
-        float sunL = dot(uSunCol, vec3(0.333)), day = 1.0 - uNight;
-        float fres = 0.02 + 0.98*pow(1.0 - max(dot(n,V),0.0), 5.0);
-        vec3 zen = mix(vec3(0.012,0.02,0.045), vec3(0.16,0.3,0.55), day), hor = mix(vec3(0.03,0.04,0.07), vec3(0.55,0.62,0.68), day);
-        vec3 sky = mix(hor, zen, smoothstep(0.0, 0.7, R.y));
-        float shallowK = smoothstep(0.1, 3.2, depth);
-        vec3 body = mix(vec3(0.16,0.42,0.37), vec3(0.012,0.08,0.11), shallowK) * (0.12 + 0.88*clamp(sunL,0.0,1.0)) + vec3(0.004,0.008,0.014)*uNight;
-        float c1 = texture2D(uNoise, p*0.32 + vec2(t*0.05, t*0.03)).r, c2 = texture2D(uNoise, p*0.41 - vec2(t*0.04, -t*0.05)).g;
-        float caus = pow(1.0 - clamp(abs(c1 - c2)*3.2, 0.0, 1.0), 7.0) * (1.0 - smoothstep(0.2, 2.2, depth));
-        body += uSunCol * caus * 0.22;
-        vec3 col = mix(body, sky, clamp(fres*1.8 + 0.1, 0.0, 1.0));
-        float st = texture2D(uNoise, vec2(p.x*0.045 - t*0.07, p.y*0.4 + t*0.01)).g;
-        col += uSunCol * smoothstep(0.64, 0.74, st) * 0.16 * (1.0 - fres) * (0.25 + sunL);
-        float sp = max(dot(n,H), 0.0), nv = dot(fwidth(n), fwidth(n)), e = 900.0/(1.0 + 900.0*nv*6.0);
-        col += uSunCol * (pow(sp, e)*9.0*sqrt(e/900.0) + pow(sp, 120.0/(1.0 + 120.0*nv*6.0))*0.35);
-        float shore = 1.0 - smoothstep(0.0, 0.7, depth), fn = texture2D(uNoise, p*0.25 + t*0.02).b;
-        float band = smoothstep(0.55, 0.95, sin(depth*9.0 - t*1.6 + fn*6.0)*0.5 + 0.5) * smoothstep(1.4, 0.2, depth);
-        float foam = clamp(shore * smoothstep(0.3, 0.75, fn + 0.25) + band*0.45*smoothstep(0.35, 0.7, texture2D(uNoise, p*0.6 - t*0.03).g), 0.0, 1.0);
-        col = mix(col, vec3(0.8,0.84,0.86) * (0.15 + 0.85*clamp(sunL + 0.1,0.0,1.0)), foam*0.85);
-        float a = clamp(smoothstep(0.0, 0.6, depth)*0.82 + 0.1 + fres*0.3 + foam*0.4, 0.0, 0.95);
+        vec3 F = bil(uFlow, p/uCell, float(textureSize(uFlow, 0).x - 1)).xyz;
+        float run = smoothstep(0.05, 0.6, F.z);
+        vec2 wp = p + (texture2D(uNoise, p*0.031 + vec2(t*0.006, -t*0.004)).rg - 0.5)*5.0;
+        float d = depth + (texture2D(uNoise, p*0.11 + t*0.012).b - 0.5)*0.16;
+        vec2 gr = vec2(bil(uTerrain, p+vec2(1.5,0.0), uMax).r - bil(uTerrain, p-vec2(1.5,0.0), uMax).r, bil(uTerrain, p+vec2(0.0,1.5), uMax).r - bil(uTerrain, p-vec2(0.0,1.5), uMax).r)/3.0;
+        float off = depth/max(length(gr), 0.14), sh = min(off/3.4, depth/0.7);
+        float wob = texture2D(uNoise, p*0.21 + vec2(t*0.03, -t*0.022)).g - 0.5;
+        vec3 col = mix(vec3(0.085,0.51,0.66), vec3(0.022,0.31,0.69), smoothstep(0.08, 0.7, d));
+        col = mix(col, vec3(0.009,0.125,0.47), smoothstep(0.75, 1.7, d));
+        float open = smoothstep(0.18, 0.6, depth);
+
+        vec2 drift = uWind.xz*t*0.35;
+        float pool = texture2D(uNoise, (wp - drift)*0.022).r;
+        vec3 still = mix(col, col*1.35 + vec3(0.0,0.02,0.03), smoothstep(0.52, 0.58, pool)*open);
+        float squig = line(texture2D(uNoise, (wp - drift*1.6)*0.075).g - 0.5, 0.012) * smoothstep(0.58, 0.68, texture2D(uNoise, p*0.047 + vec2(t*0.015, t*0.01)).b);
+        still = mix(still, vec3(0.5,0.78,0.9), squig*0.8*open);
+
+        vec2 q = vec2(F.x, F.y + (texture2D(uNoise, vec2(F.x*0.012 - t*0.05, F.y*0.03)).r - 0.5)*2.6);
+        float broad = texture2D(uNoise, vec2(q.x*0.017 - t*0.085, q.y*0.11)).g;
+        float thin = texture2D(uNoise, vec2(q.x*0.04 - t*0.34, q.y*0.21) + 0.37).r;
+        vec3 river = mix(col, col*0.72, smoothstep(0.47, 0.4, broad)*open);
+        river = mix(river, col*1.3 + vec3(0.02,0.07,0.09), smoothstep(0.56, 0.61, broad)*open);
+        river = mix(river, vec3(0.62,0.84,0.93), smoothstep(0.72, 0.77, thin)*smoothstep(0.3, 0.55, broad)*open*0.75);
+        col = mix(still, river, run);
+
+        float net = line(texture2D(uNoise, wp*0.09 + vec2(t*0.02, t*0.013)).r - texture2D(uNoise, wp*0.113 - vec2(t*0.017, -t*0.02)).g, 0.018);
+        col = mix(col, vec3(0.155,0.64,0.78), 1.0 - smoothstep(0.15, 1.0, sh + wob*0.35));
+        col = mix(col, vec3(0.62,0.86,0.8), net * (1.0 - smoothstep(0.35, 1.0, sh)) * 0.6);
+
+        float edge = 1.0 - smoothstep(0.3, 0.44, off + wob*0.9);
+        float ph = fract(t*mix(0.14, 0.26, run));
+        float ring = line(off + wob*2.0 - mix(2.3, 0.45, ph), 0.11) * smoothstep(0.0, 0.25, ph) * (1.0 - ph*0.5) * (1.0 - smoothstep(2.8, 3.4, off)) * smoothstep(0.3, 0.5, texture2D(uNoise, p*0.13 - t*0.02).b);
+        float spark = smoothstep(0.76, 0.82, texture2D(uNoise, wp*0.19 + vec2(t*0.05, t*0.021)).r) * smoothstep(0.62, 0.72, texture2D(uNoise, wp*0.27 - vec2(t*0.043, t*0.06)).g);
+        col += uSunCol * spark * open * 0.9;
+        float foam = clamp(edge + ring*0.85, 0.0, 1.0);
+        col = mix(col, vec3(0.82,0.9,0.92), foam);
+
+        float sunL = clamp(dot(uSunCol, vec3(0.333)), 0.0, 1.0);
+        col = mix(col, vec3(dot(col, vec3(0.299,0.587,0.114))), uNight*0.5);
+        col *= mix(vec3(0.08,0.15,0.17), vec3(0.3) + 0.7*uSunCol/max(sunL, 0.001)*sunL, 1.0 - uNight*0.85);
+        float a = mix(0.34, 0.95, smoothstep(0.0, 1.0, sh));
+        a = max(a, foam*0.95);
         gl_FragColor = vec4(col, a);
         gl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vW.xz));
         #include <colorspace_fragment>

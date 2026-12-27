@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SimClient, ViewUnit, ViewWreck } from '../client/client';
 import { BTYPES, P_STRIDE, UF } from '../host/protocol';
+import { FLOW_CELL, flowTexture } from './flow';
+import { getMap } from '../sim/maps';
 import { buildingMaterial, ghostify, inkScenery, PROP_TIME, propMaterial, roofMaterial, SHARED, terrainDepthMaterial, terrainMaterial, waterMaterial } from './materials';
 import { SPOT, SPOTS, updateFog, withFog } from './fog';
 import { PointView, Puffs } from './points';
@@ -236,10 +238,10 @@ export class WorldView {
     }
     stage.scene.add(this.terrain);
 
-    this.waterMat = waterMaterial(this.noise, this.tex, 2.4, SIZE);
+    this.waterMat = waterMaterial(this.noise, this.tex, 2.4, SIZE, flowTexture(getMap(client.mapName), SIZE), FLOW_CELL);
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2).translate(SIZE / 2, 2.4, SIZE / 2), this.waterMat);
     this.water.renderOrder = 5; stage.scene.add(this.water);
-    const skirtCol = client.biome === 'desert' ? 0xa88a62 : client.biome === 'urban' ? 0x6a6e68 : 0x56653e;
+    const skirtCol = client.biome === 'desert' ? 0xa88a62 : client.biome === 'urban' ? 0x6a6e68 : 0x4f6b34;
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2).translate(SIZE / 2, -1, SIZE / 2), new THREE.MeshStandardMaterial({ color: skirtCol, roughness: 1 }));
     stage.scene.add(skirt);
     stage.scene.add(horizon(SIZE, client.biome, skirtCol));
@@ -468,7 +470,7 @@ export class WorldView {
       if (same && W > 0 && W * (d[3] - d[1] + 1) < N * N / 2) for (let z = d[1]; z <= d[3]; z++) tx.addUpdateRange((z * N + d[0]) * 4, W * 4);
       d[0] = d[1] = Infinity; d[2] = d[3] = -Infinity; tx.needsUpdate = true;
     }
-    this.waterMat.uniforms.uTime.value = now / 1000; this.waterMat.uniforms.uView.value.copy(this.stage.viewDir);
+    this.waterMat.uniforms.uTime.value = now / 1000;
     this.marks.update(now); this.steps.update(now); this.bridges.update(dt);
     if (!terrainChanged) this.veg.update(now); updateFog(c.fog, c.fogN, c.fogVersion, c.size, dt); this.main.pan.lod(this.stage.target.x, this.stage.target.z, this.stage.zoom * 0.5);
     for (const b of c.buildings) { const p = this.prevC.get(b.id); if (p !== undefined && b.construct > p) { this.workAt.set(b.id, now); if (b.construct >= 1) this.builtAt.set(b.id, now); } this.prevC.set(b.id, b.construct); }

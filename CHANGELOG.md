@@ -4,6 +4,8 @@ Add notes for the next release under **Unreleased** as `- ` bullets. The release
 
 ## Unreleased
 
+- Landscapes redrawn: rivers visibly flow and lakes lie calm with reeds and lily pads, shores have sand, wet sand and surf, and steep hills are rocky cliffs so height is easy to read.
+
 ## v0.13.0 - 2026-12-26
 
 - New campaign screen: a world map with faction tabs, a list of operations, the flight route from home base and a briefing with a recon view of each mission.

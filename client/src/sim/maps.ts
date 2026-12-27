@@ -16,7 +16,7 @@ export interface MapDef {
   rivers?: [number, number][][]; fords?: [number, number][]; plateaus?: [number, number, number, number][];
   hidden?: boolean; daynight?: 'day' | 'night' | 'cycle';
   sculpt?: (t: Terrain) => void; landmark?: (t: Terrain) => void;
-  props?: Prop[]; fill?: number; hills?: number; lakes?: number; bridges?: BridgeDef[];
+  props?: Prop[]; fill?: number; hills?: number; lakes?: number; bridges?: BridgeDef[]; streams?: [number, number][][];
 }
 
 const C4 = (m: number, s: number): [number, number][] => [[m, m], [s - m, s - m], [m, s - m], [s - m, m]];
@@ -59,7 +59,7 @@ export function baseSupply(def: MapDef, i: number): [number, number] {
   const [bx, bz] = def.slots[i], m = def.size / 2, dx = m - bx, dz = m - bz, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 1 : -1;
   return [bx + dx / l * 34 - dz / l * 10 * s, bz + dz / l * 34 + dx / l * 10 * s];
 }
-export const getMap = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[1];
+export const getMap = (id: string) => MAPS.find((m) => m.id === id || m.name === id) ?? MAPS[1];
 export const PUBLIC_MAPS = MAPS.filter((m) => !m.hidden).sort((a, b) => a.maxPlayers - b.maxPlayers);
 
 const BASE_FLAT = [58, 92], BASE_CLEAR = 64;
