@@ -230,14 +230,18 @@ export class WorldView {
     const tm = ground(this.tex), dm = terrainDepthMaterial(this.tex, SIZE);
     this.carve = buildCrossings(getMap(client.mapName), client.terrain, stage.scene, this.tex.magFilter as THREE.MagnificationTextureFilter, ground); this.carve(client.terrainTex);
     this.terrain = new THREE.Group();
-    const T = 48;
-    for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {
-      const w = Math.min(T, SIZE - tx), d = Math.min(T, SIZE - tz), W = w + 1, pos = new Float32Array(W * (d + 1) * 3), idx = new Uint16Array(w * d * 6); let k = 0;
-      for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const o = (j * W + i) * 3; pos[o] = tx + i; pos[o + 2] = tz + j; }
+    const T = 48, grids = new Map<string, THREE.BufferGeometry>();
+    const grid = (w: number, d: number) => {
+      const known = grids.get(`${w}x${d}`); if (known) return known;
+      const W = w + 1, pos = new Float32Array(W * (d + 1) * 3), idx = new Uint16Array(w * d * 6); let k = 0;
+      for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const o = (j * W + i) * 3; pos[o] = i; pos[o + 2] = j; }
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * W + i, b = a + 1, c = a + W, e = c + 1; idx.set([a, c, b, b, c, e], k); k += 6; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-      g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, -40, tz), new THREE.Vector3(tx + w, 90, tz + d)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(g, tm); m.customDepthMaterial = dm; m.receiveShadow = true; m.castShadow = true; this.terrain.add(m);
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(0, -40, 0), new THREE.Vector3(w, 90, d)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      grids.set(`${w}x${d}`, g); return g;
+    };
+    for (let tz = 0; tz < SIZE; tz += T) for (let tx = 0; tx < SIZE; tx += T) {
+      const m = new THREE.Mesh(grid(Math.min(T, SIZE - tx), Math.min(T, SIZE - tz)), tm); m.position.set(tx, 0, tz); m.customDepthMaterial = dm; m.receiveShadow = true; m.castShadow = true; this.terrain.add(m);
       // drawn after other opaques so covered ground is never shaded
       m.renderOrder = 1;
     }
@@ -755,8 +759,8 @@ export class WorldView {
     const k = SHARED.uNight.value;
     for (let i = 0; i < SPOTS; i++) {
       const s = sp[i];
-      if (!s) { SPOT.uD.value[i].w = 0; continue; }
-      SPOT.uP.value[i].set(s[0], s[1], s[2], s[3]); SPOT.uD.value[i].set(s[4] * 0.97, -0.24, s[5] * 0.97, s[6] * k);
+      if (!s) { SPOT.dir[i].w = 0; continue; }
+      SPOT.pos[i].set(s[0], s[1], s[2], s[3]); SPOT.dir[i].set(s[4] * 0.97, -0.24, s[5] * 0.97, s[6] * k);
     }
     let fn = 0;
     for (const z of c.zones) {

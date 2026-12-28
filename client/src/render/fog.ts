@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 export const FOG = {
   uFogTex: { value: null as THREE.Texture | null }, uFogOn: { value: 0 }, uFogInv: { value: 1 / 256 },
@@ -71,7 +72,7 @@ vec3 applyFogOfWar(vec3 c, float v){
 }`;
 
 export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
-  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uFlP = FLASH.uP; s.uniforms.uFlC = FLASH.uC; s.uniforms.uCloud = CLOUD.uCloud; s.uniforms.uSpP = SPOT.uP; s.uniforms.uSpD = SPOT.uD;
+  s.uniforms.uFogTex = FOG.uFogTex; s.uniforms.uFogOn = FOG.uFogOn; s.uniforms.uFogInv = FOG.uFogInv; s.uniforms.uCloud = CLOUD.uCloud; s.uniforms.uCloudTex = CLOUD.uCloudTex; Object.assign(s.uniforms, LIGHTS);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFogWP;')
     .replace('#include <project_vertex>', `#include <project_vertex>
       #ifdef USE_INSTANCING
@@ -81,7 +82,7 @@ export function fogShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
       #endif`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFogWP;\n${FOG_GLSL}\n${FLASH_GLSL}\n${SPOT_GLSL}\n${CLOUD_GLSL}`)
     .replace('#include <lights_fragment_maps>', '{ float cs = cloudShade(vFogWP); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }\n#include <lights_fragment_maps>')
-    .replace('#include <tonemapping_fragment>', '{ vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz), fl = flashAt(vFogWP, wn); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6);  gl_FragColor.rgb += spotAt(vFogWP, wn) * (0.03 + diffuseColor.rgb * 1.8); }\ngl_FragColor.rgb *= 1.0 + 0.4 * pow(1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))), 3.0);\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
+    .replace('#include <tonemapping_fragment>', 'uint near = lightsAt(vFogWP.xz); if (near != 0u) { vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz), fl = flashAt(vFogWP, wn, near); gl_FragColor.rgb += fl / max(1.0, max(fl.r, max(fl.g, fl.b))) * (0.12 + gl_FragColor.rgb * 1.6);  gl_FragColor.rgb += spotAt(vFogWP, wn, near) * (0.03 + diffuseColor.rgb * 1.8); }\n{ float rim = 1.0 - abs(dot(normal / max(length(normal), 1e-3), normalize(vViewPosition + 1e-5))); gl_FragColor.rgb *= 1.0 + 0.4 * rim * rim * rim; }\ngl_FragColor.rgb = applyFogOfWar(gl_FragColor.rgb, fogVis(vFogWP.xz));\n#include <tonemapping_fragment>');
 }
 
 export function withFog<T extends THREE.Material>(m: T): T {
@@ -93,38 +94,61 @@ export function withFog<T extends THREE.Material>(m: T): T {
 (globalThis as { __fog?: typeof FOG }).__fog = FOG;
 
 // fixed-size arrays: a varying light count would recompile the shader
-// slots [0, PULSE) are decaying flashes; the rest are held each frame (fires)
-const FLASH_SLOTS = 20, PULSE = 12;
+// slots [0, HELD) are held each frame (fires); the rest are decaying flashes
+const FLASH_SLOTS = 20, HELD = 8;
+const slots = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 export const FLASH = {
-  uP: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uC: { value: Array.from({ length: FLASH_SLOTS }, () => new THREE.Vector4()) },
+  pos: slots(FLASH_SLOTS), col: slots(FLASH_SLOTS),
   push(x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
-    const C = FLASH.uC.value, lum = (c: THREE.Vector4) => c.w * Math.max(c.x, c.y, c.z); let i = 0;
-    for (let j = 1; j < PULSE; j++) if (lum(C[j]) < lum(C[i])) i = j;
-    FLASH.uP.value[i].set(x, y, z, r); FLASH.uC.value[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
+    const C = FLASH.col, lum = (c: THREE.Vector4) => c.w * Math.max(c.x, c.y, c.z); let i = HELD;
+    for (let j = HELD + 1; j < FLASH_SLOTS; j++) if (lum(C[j]) < lum(C[i])) i = j;
+    FLASH.pos[i].set(x, y, z, r); FLASH.col[i].set(col[0] * k, col[1] * k, col[2] * k, 1);
   },
-  decay(dt: number) { const f = Math.exp(-dt * 9); for (let i = 0; i < PULSE; i++) { const c = FLASH.uC.value[i]; if (c.w > 0.01) c.multiplyScalar(f); } },
+  decay(dt: number) { const f = Math.exp(-dt * 9); for (let i = HELD; i < FLASH_SLOTS; i++) { const c = FLASH.col[i]; if (c.w > 0.01) c.multiplyScalar(f); } },
   hold(j: number, x: number, y: number, z: number, r: number, col: [number, number, number], k: number) {
-    if (j >= FLASH_SLOTS - PULSE) return;
-    FLASH.uP.value[PULSE + j].set(x, y, z, r); FLASH.uC.value[PULSE + j].set(col[0] * k, col[1] * k, col[2] * k, 1);
+    if (j >= HELD) return;
+    FLASH.pos[j].set(x, y, z, r); FLASH.col[j].set(col[0] * k, col[1] * k, col[2] * k, 1);
   },
-  release(from: number) { for (let i = PULSE + from; i < FLASH_SLOTS; i++) FLASH.uC.value[i].set(0, 0, 0, 0); },
+  release(from: number) { for (let i = from; i < HELD; i++) FLASH.col[i].set(0, 0, 0, 0); },
 };
 // Headlights/searchlights nearest the camera: P = origin + range, D = direction + intensity (0 = off).
 export const SPOTS = 12;
-export const SPOT = {
-  uP: { value: Array.from({ length: SPOTS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, uD: { value: Array.from({ length: SPOTS }, () => new THREE.Vector4()) },
-};
-const SPOT_GLSL = `uniform vec4 uSpP[${SPOTS}]; uniform vec4 uSpD[${SPOTS}];
-vec3 spotAt(vec3 p, vec3 n){ float s = 0.0; for (int i = 0; i < ${SPOTS}; i++) { vec4 d = uSpD[i]; if (d.w <= 0.0) continue; vec4 l = uSpP[i];
-  vec3 v = p - l.xyz; float r = length(v); vec3 L = v / max(r, 1e-3); float a = max(0.0, 1.0 - r / l.w);
+export const SPOT = { pos: slots(SPOTS), dir: slots(SPOTS) };
+// which lights reach each map cell, one bit per slot (flashes, then spots): looping over every slot in every fragment cost a third of the frame
+const CELLS = 64, lightTex = new THREE.DataTexture(new Uint32Array(CELLS * CELLS), CELLS, CELLS, THREE.RedIntegerFormat, THREE.UnsignedIntType); lightTex.internalFormat = 'R32UI';
+// position row, then colour/direction row: one upload per frame instead of 64 vectors per material
+const dataTex = new THREE.DataTexture(new Float32Array((FLASH_SLOTS + SPOTS) * 8), FLASH_SLOTS + SPOTS, 2, THREE.RGBAFormat, THREE.FloatType);
+export const LIGHTS = { uLights: { value: lightTex }, uLightData: { value: dataTex }, uLit: { value: true } };
+export function binLights() {
+  const mask = lightTex.image.data as Uint32Array, data = dataTex.image.data as Float32Array, k = CELLS * FOG.uFogInv.value, at = (v: number) => Math.min(CELLS - 1, Math.max(0, Math.floor(v * k)));
+  let any = false; if (LIGHTS.uLit.value) mask.fill(0);
+  const bin = (pos: THREE.Vector4[], on: THREE.Vector4[], bit: number) => pos.forEach((p, i) => {
+    if (on[i].w < 0.01) return;
+    any = true; p.toArray(data, (bit + i) * 4); on[i].toArray(data, (FLASH_SLOTS + SPOTS + bit + i) * 4);
+    for (let z = at(p.z - p.w); z <= at(p.z + p.w); z++) for (let x = at(p.x - p.w); x <= at(p.x + p.w); x++) mask[z * CELLS + x] |= 1 << (bit + i);
+  });
+  bin(FLASH.pos, FLASH.col, 0); bin(SPOT.pos, SPOT.dir, FLASH_SLOTS);
+  if (any) lightTex.needsUpdate = dataTex.needsUpdate = true;
+  LIGHTS.uLit.value = any;
+}
+const SPOT_GLSL = `vec3 spotAt(vec3 p, vec3 n, uint near){ float s = 0.0; for (int i = ${FLASH_SLOTS}; i < ${FLASH_SLOTS + SPOTS}; i++) { if ((near >> i & 1u) == 0u) continue; vec4 l = texelFetch(uLightData, ivec2(i, 0), 0), d = texelFetch(uLightData, ivec2(i, 1), 0);
+  vec3 v = p - l.xyz; if (dot(v, v) >= l.w * l.w) continue; float r = length(v); vec3 L = v / max(r, 1e-3); float a = max(0.0, 1.0 - r / l.w);
   s += d.w * smoothstep(0.84, 0.96, dot(L, d.xyz)) * a * a * clamp(-dot(n, L) * 1.6 + 0.04, 0.0, 1.0); } return vec3(1.0, 0.93, 0.78) * s; }`;
-export const CLOUD = { uCloud: { value: new THREE.Vector4(0, 0, 0.45, 0.47) } };
-const CLOUD_GLSL = `uniform vec4 uCloud;
+export const CLOUD = { uCloud: { value: new THREE.Vector4(0, 0, 0.45, 0.47) }, uCloudTex: { value: null as THREE.Texture | null } };
+const CLOUD_GLSL = `uniform vec4 uCloud; uniform sampler2D uCloudTex;
+float cloudShade(vec3 p){ return 1.0 - uCloud.z * smoothstep(uCloud.w - 0.06, uCloud.w + 0.06, texture2D(uCloudTex, p.xz * uFogInv).r); }`;
+// one value-noise map per frame over the whole map instead of 12 sin hashes in every lit fragment; its smallest lattice (14 units) spans many texels
+export class CloudMap {
+  private rt = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false });
+  private quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uCloud: CLOUD.uCloud, uFogInv: FOG.uFogInv }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `varying vec2 vUv; uniform vec4 uCloud; uniform float uFogInv;
 float cH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
-float cloudShade(vec3 p){ vec2 q = (p.xz + uCloud.xy) * 0.016; float n = 0.55*cN(q) + 0.3*cN(q*2.1 + 5.2) + 0.15*cN(q*4.3 + 1.7);
-  return 1.0 - uCloud.z * smoothstep(uCloud.w - 0.06, uCloud.w + 0.06, n); }`;
-export const FLASH_GLSL = `uniform vec4 uFlP[${FLASH_SLOTS}]; uniform vec4 uFlC[${FLASH_SLOTS}];
-vec3 flashAt(vec3 p, vec3 n){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { if (uFlC[i].w < 0.01) continue; vec4 l = uFlP[i]; vec3 v = l.xyz - p; float d = length(v) / l.w, a = max(0.0, 1.0 - d);
-  s += uFlC[i].rgb * a * a * (dot(n, n) < 0.5 ? 1.0 : 0.2 + 0.8 * clamp((dot(n, v / max(length(v), 1e-3)) + 0.3) / 1.3, 0.0, 1.0)); } return s; }
-vec3 flashAt(vec3 p){ return flashAt(p, vec3(0.0)); }`;
+void main(){ vec2 q = (vUv / uFogInv + uCloud.xy) * 0.016; gl_FragColor = vec4(0.55*cN(q) + 0.3*cN(q*2.1 + 5.2) + 0.15*cN(q*4.3 + 1.7), 0.0, 0.0, 1.0); }` }));
+  render(r: THREE.WebGLRenderer) { CLOUD.uCloudTex.value = this.rt.texture; r.setRenderTarget(this.rt); this.quad.render(r); }
+}
+// constant loop bounds: ANGLE guards loops it cannot prove finite with a volatile, which slowed every fragment of the shader, lit or not
+export const FLASH_GLSL = `uniform highp sampler2D uLightData; uniform highp usampler2D uLights; uniform bool uLit;
+uint lightsAt(vec2 xz){ return !uLit ? 0u : texelFetch(uLights, clamp(ivec2(xz * uFogInv * ${CELLS}.0), 0, ${CELLS - 1}), 0).r; }
+vec3 flashAt(vec3 p, vec3 n, uint near){ vec3 s = vec3(0.0); for (int i = 0; i < ${FLASH_SLOTS}; i++) { if ((near >> i & 1u) == 0u) continue; vec4 l = texelFetch(uLightData, ivec2(i, 0), 0); vec3 v = l.xyz - p; if (dot(v, v) >= l.w * l.w) continue; float d = length(v) / l.w, a = max(0.0, 1.0 - d);
+  s += texelFetch(uLightData, ivec2(i, 1), 0).rgb * a * a * (dot(n, n) < 0.5 ? 1.0 : 0.2 + 0.8 * clamp((dot(n, v / max(length(v), 1e-3)) + 0.3) / 1.3, 0.0, 1.0)); } return s; }
+vec3 flashAt(vec3 p){ return flashAt(p, vec3(0.0), lightsAt(p.xz)); }`;

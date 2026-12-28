@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FX_LAYER, SOFT } from './stage';
+import { FX_LAYER, occluded, SOFT } from './stage';
 import { SHARED } from './materials';
 import { FLASH } from './fog';
 
@@ -15,10 +15,11 @@ const upload = (g: THREE.InstancedBufferGeometry, n: number) => {
 };
 
 const FIRE_CAP = 160;
-const NOISE3 = `float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(h31(i), h31(i+vec3(1,0,0)), f.x), mix(h31(i+vec3(0,1,0)), h31(i+vec3(1,1,0)), f.x), f.y),
-             mix(mix(h31(i+vec3(0,0,1)), h31(i+vec3(1,0,1)), f.x), mix(h31(i+vec3(0,1,1)), h31(i+vec3(1,1,1)), f.x), f.y), f.z); }
+// value noise reads its random lattice from a tiling volume: the hardware blends the eight corners that were hashed one by one in every march step
+const LATTICE = 32, lattice = new THREE.Data3DTexture(Uint8Array.from({ length: LATTICE ** 3 }, () => Math.random() * 256), LATTICE, LATTICE, LATTICE);
+lattice.format = THREE.RedFormat; lattice.minFilter = lattice.magFilter = THREE.LinearFilter; lattice.wrapS = lattice.wrapT = lattice.wrapR = THREE.RepeatWrapping; lattice.unpackAlignment = 1; lattice.needsUpdate = true;
+const NOISE3 = `uniform highp sampler3D uLattice;
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); return texture(uLattice, (i + f*f*(3.0-2.0*f) + 0.5)/${LATTICE}.0).r; }
 float fbm(vec3 p){ return 0.5*vn(p) + 0.25*vn(p*2.03 + 3.1) + 0.125*vn(p*4.01 + 7.7); }`;
 
 // Raymarched volumes, by mode in iB.w: flame cone (-1), sun-lit smoke plume (-2), or a fireball cooling into smoke (age 0..1).
@@ -31,7 +32,7 @@ export class Flames {
   constructor(scene: THREE.Scene, light: { value: THREE.Color }) {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime: { value: 0 }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, ...SOFT },
+      uniforms: { uTime: { value: 0 }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, uSunCol: SHARED.uSunCol, uWind: SHARED.uWind, uLattice: { value: lattice }, ...SOFT },
       vertexShader: `attribute vec4 iA, iB; attribute vec2 iC; varying vec3 vW; varying vec4 vA, vB; varying vec2 vC;
         void main(){ vA = iA; vB = iB; vC = iC;
           vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -153,10 +154,10 @@ export class Bolts {
   private sA = new Float32Array(SCORCH_CAP * 4); private sB = new Float32Array(SCORCH_CAP * 2); private scorch: { x: number; y: number; z: number; r: number; t: number; seed: number }[] = []; decal: THREE.Mesh;
   constructor(scene: THREE.Scene) {
     this.decal = new THREE.Mesh(quad({ iS: new THREE.InstancedBufferAttribute(this.sA, 4), iT: new THREE.InstancedBufferAttribute(this.sB, 2) }), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uLattice: { value: lattice }, ...SOFT },
       vertexShader: `attribute vec4 iS; attribute vec2 iT; varying vec2 vP; varying vec2 vT;
-        void main(){ vP = position.xy*2.0; vT = iT; gl_Position = projectionMatrix*viewMatrix*vec4(iS.xyz + vec3(position.x, 0.0, position.y)*2.0*iS.w, 1.0); }`,
-      fragmentShader: `varying vec2 vP; varying vec2 vT;
+        void main(){ vP = position.xy*2.0; vT = iT; gl_Position = projectionMatrix*viewMatrix*vec4(iS.xyz + vec3(position.x, 0.0, position.y)*2.0*iS.w, 1.0); gl_Position.z -= 2e-4; }`,
+      fragmentShader: occluded(`varying vec2 vP; varying vec2 vT;
         ${NOISE3}
         void main(){ float r = length(vP); if (r > 1.0) discard;
           float age = vT.x, cn = 1.0 - abs(vn(vec3(vP/max(r, 1e-3)*3.0, r*2.5 + vT.y*17.0))*2.0 - 1.0), cracks = pow(cn, 5.0)*(1.0 - smoothstep(0.15, 0.85, r));
@@ -164,18 +165,18 @@ export class Bolts {
           float sa = clamp((1.0 - smoothstep(0.1, 0.7, r))*0.7*fade + cracks*0.35*fade, 0.0, 1.0);
           vec3 em = mix(vec3(1.0, 0.35, 0.05), vec3(0.7, 0.9, 1.0), heat)*cracks*heat*3.0 + vec3(0.85, 0.92, 1.0)*ring*2.0;
           if (sa < 0.01 && dot(em, em) < 1e-4) discard;
-          gl_FragColor = vec4(vec3(0.06, 0.05, 0.05)*sa + em, sa); }`,
+          gl_FragColor = vec4(vec3(0.06, 0.05, 0.05)*sa + em, sa); }`),
     }));
     this.decal.frustumCulled = false; this.decal.renderOrder = 9; this.decal.layers.set(FX_LAYER); scene.add(this.decal);
     this.mesh = new THREE.Mesh(quad({ aA: new THREE.InstancedBufferAttribute(this.a, 4), aB: new THREE.InstancedBufferAttribute(this.b, 4) }), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: SHARED.uNight },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: SHARED.uNight, ...SOFT },
       vertexShader: `attribute vec4 aA, aB; varying float vV, vI;
         void main(){ vec3 d = aB.xyz - aA.xyz, cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), sd = normalize(cross(d, cz) + 1e-5), dn = normalize(d + 1e-5);
           vV = position.y*2.0; vI = aB.w;
           gl_Position = projectionMatrix*viewMatrix*vec4(aA.xyz + d*(position.x + 0.5) + dn*position.x*2.0*aA.w + sd*position.y*5.0*aA.w, 1.0); }`,
-      fragmentShader: `uniform float uNight; varying float vV, vI;
+      fragmentShader: occluded(`uniform float uNight; varying float vV, vI;
         void main(){ float v = abs(vV), core = pow(clamp(1.0 - v*4.5, 0.0, 1.0), 3.0)*4.0, corona = exp(-v*5.2)*0.7*(1.0 - smoothstep(0.75, 0.98, v));
-          gl_FragColor = vec4((vec3(0.3,0.5,1.0)*corona + vec3(0.95,0.97,1.0)*core) * vI * (1.0 + 0.6*uNight), 1.0); }`,
+          gl_FragColor = vec4((vec3(0.3,0.5,1.0)*corona + vec3(0.95,0.97,1.0)*core) * vI * (1.0 + 0.6*uNight), 1.0); }`),
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 13; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FX_LAYER } from './stage';
+import { FX_LAYER, occluded, SOFT } from './stage';
 import type { SimClient } from '../client/client';
 
 const CAP = 64;
@@ -11,15 +11,15 @@ export class Lasers {
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position);
     g.setAttribute('aA', new THREE.InstancedBufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(this.b, 4).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: this.time },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: this.time, ...SOFT },
       vertexShader: `attribute vec4 aA, aB; varying vec2 vQ; varying float vL, vK, vD;
         void main(){ vQ = position.xy + 0.5; vK = aA.w; vD = aB.w; vec3 d = aB.xyz - aA.xyz, cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), sd = normalize(cross(d, cz) + 1e-5);
           vL = length(d) * vQ.x; gl_Position = projectionMatrix * viewMatrix * vec4(aA.xyz + d * vQ.x + sd * position.y * 0.35, 1.0); }`,
-      fragmentShader: `uniform float uTime; varying vec2 vQ; varying float vL, vK, vD;
+      fragmentShader: occluded(`uniform float uTime; varying vec2 vQ; varying float vL, vK, vD;
         void main(){ float core = exp(-abs(vQ.y * 2.0 - 1.0) * 9.0), ends = smoothstep(0.0, 1.5, vL) * smoothstep(0.0, 0.08, 1.0 - vQ.x);
           float dash = smoothstep(0.3, 0.5, fract(vL * 0.35 - uTime * 2.5)) * smoothstep(1.0, 0.8, fract(vL * 0.35 - uTime * 2.5));
           float shimmer = 0.8 + 0.2 * sin(vL * 1.7 - uTime * 30.0), k = mix(dash * (0.35 + 0.65 * vK), shimmer, vD);
-          gl_FragColor = vec4(vec3(1.0, 0.16 + 0.6 * core * core, 0.1 + 0.4 * core * core) * core * ends * k * 1.4, 1.0); }`,
+          gl_FragColor = vec4(vec3(1.0, 0.16 + 0.6 * core * core, 0.1 + 0.4 * core * core) * core * ends * k * 1.4, 1.0); }`),
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 13; this.mesh.layers.set(FX_LAYER); scene.add(this.mesh);
   }

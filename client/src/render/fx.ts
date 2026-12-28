@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { FX_LAYER, SOFT, type Stage } from './stage';
+import { FX_LAYER, occluded, SOFT, type Stage } from './stage';
 import type { SimClient, ViewUnit } from '../client/client';
 import { P_STRIDE } from '../host/protocol';
 import { makePuffTexture, makeSmokeTexture } from './textures';
 import { type FactionKey } from './factionModels';
 import { vehicles } from './vehicles';
 import { SHARED } from './materials';
-import { CLOUD, FLASH, FLASH_GLSL, FOG } from './fog';
+import { CLOUD, FLASH, FLASH_GLSL, FOG, LIGHTS } from './fog';
 import { Bolts, Flames } from './volumetrics';
 import { Lasers } from './lasers';
 import type { GameEvent } from '../sim/world';
@@ -42,7 +42,7 @@ class Particles {
     this.aVel = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPos', this.aPos); g.setAttribute('iCol', this.aCol); g.setAttribute('iRot', this.aRot); g.setAttribute('iVel', this.aVel); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTex: { value: tex }, uStretch: { value: stretch }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, uFlP: FLASH.uP, uFlC: FLASH.uC, ...SOFT },
+      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTex: { value: tex }, uStretch: { value: stretch }, uLight: light, uNight: SHARED.uNight, uSun: { value: SHARED.sunDir }, ...LIGHTS, uFogInv: FOG.uFogInv, ...SOFT },
       vertexShader: `attribute vec4 iPos; attribute vec4 iCol; attribute vec2 iRot; attribute vec3 iVel; uniform float uStretch; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW; varying vec2 vRot;
         void main(){ vRot = iRot; vUv = uv; vCol = iCol; vSz = iPos.w;
           vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -51,7 +51,7 @@ class Particles {
           else { float c = cos(iRot.x), s = sin(iRot.x); p = vec2(p.x*c - p.y*s, p.x*s + p.y*c); }
           vQ = p / iPos.w * 2.0; vec3 w = iPos.xyz + r*p.x + u*p.y; vW = w; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`,
       fragmentShader: `uniform sampler2D uTex, tDepth; uniform vec3 uLight, uSun; uniform vec2 uSoftRes; uniform float uDepthR, uNight; varying vec2 vUv; varying vec4 vCol; varying float vSz; varying vec2 vQ; varying vec3 vW; varying vec2 vRot;
-        ${additive ? '' : FLASH_GLSL}
+        ${additive ? '' : `uniform float uFogInv;\n${FLASH_GLSL}`}
         void main(){ vec4 tx = texture2D(uTex, vUv); float soft = clamp((texture2D(tDepth, gl_FragCoord.xy / uSoftRes).r - gl_FragCoord.z) * uDepthR / clamp(vSz*0.1, 0.25, 0.8), 0.0, 1.0); ${additive ? 'float a = smoothstep(0.12, 0.45, tx.a) * vCol.a * soft; vec3 cc = mix(vec3(dot(vCol.rgb, vec3(0.333))), vCol.rgb, 1.0 + 0.8*uNight) * (1.0 - 0.3*uNight); gl_FragColor = vec4(max(cc, 0.0) * a, a);' : `float age = vRot.y, c = cos(vRot.x), s = sin(vRot.x), d = tx.b + (texture2D(uTex, vUv*1.9 + vRot.x).b - 0.5)*0.45, cut = 0.04 + 0.55*age*age;
           float a = smoothstep(cut, cut + 0.2, d) * tx.a * min(1.0, vCol.a*1.5) * soft;
           if (a < 0.004) discard;
@@ -170,15 +170,15 @@ export class Fx {
     const tg = new THREE.InstancedBufferGeometry(), tq = new THREE.PlaneGeometry(1, 1); tg.index = tq.index; tg.setAttribute('position', tq.attributes.position);
     tg.setAttribute('aA', new THREE.InstancedBufferAttribute(this.trA, 4).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('aB', new THREE.InstancedBufferAttribute(this.trB, 4).setUsage(THREE.DynamicDrawUsage)); tg.instanceCount = 0;
     this.tracers = new THREE.Mesh(tg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: SHARED.uNight },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: SHARED.uNight, ...SOFT },
       vertexShader: `attribute vec4 aA, aB; varying vec2 vQ; varying float vF, vB;
         void main(){ vQ = position.xy + 0.5; vF = aA.w; vB = aB.w; vec3 d = aB.xyz - aA.xyz, cz = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), sd = normalize(cross(d, cz) + 1e-5);
           gl_Position = projectionMatrix * viewMatrix * vec4(aA.xyz + d * vQ.x + sd * position.y * 0.16, 1.0); }`,
-      fragmentShader: `uniform float uNight; varying vec2 vQ; varying float vF, vB;
+      fragmentShader: occluded(`uniform float uNight; varying vec2 vQ; varying float vF, vB;
         void main(){ float t = clamp(vF, 0.0, 1.0), fade = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.65, 1.0, t));
           float glow = exp(-abs(vQ.y*2.0 - 1.0) * 12.0);
           vec3 color = mix(mix(vec3(1.0, 0.25, 0.03), vec3(1.0, 0.95, 0.45), glow), vec3(1.0, 0.97, 0.88), smoothstep(0.7, 1.0, vQ.x) * glow * 0.7);
-          gl_FragColor = vec4(color * glow * fade * smoothstep(0.0, 0.8, vQ.x) * (1.6 - 0.5*uNight) * vB, 1.0); }`,
+          gl_FragColor = vec4(color * glow * fade * smoothstep(0.0, 0.8, vQ.x) * (1.6 - 0.5*uNight) * vB, 1.0); }`),
     }));
     this.tracers.frustumCulled = false; this.tracers.renderOrder = 13; this.tracers.layers.set(FX_LAYER); scene.add(this.tracers);
   }

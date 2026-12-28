@@ -26,17 +26,18 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
     s.uniforms.uRoad = { value: road }; s.uniforms.uLamp = { value: light }; s.uniforms.uNight = SHARED.uNight; s.uniforms.uTerrain = { value: tex }; s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = { value: detail }; s.uniforms.uWater = { value: water }; s.uniforms.uMax = { value: size }; s.uniforms.uWind = SHARED.uWind; s.uniforms.uSun = { value: SHARED.sunDir };
     (m as any).userData.shader = s;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${TERR_FETCH}\nvarying vec2 vXZ; varying vec3 vWN; varying float vH;`)
+      .replace('#include <common>', `#include <common>\n${TERR_FETCH}\nvarying vec2 vXZ; varying vec3 vWN; varying float vH, vBump;`)
       .replace('#include <beginnormal_vertex>', `
-        ivec2 tc = ivec2(position.xz + 0.5);
+        vec2 at = position.xz + modelMatrix[3].xz; ivec2 tc = ivec2(at + 0.5);
         float hC = tH(tc);
         vec3 objectNormal = normalize(vec3(tH(tc-ivec2(1,0)) - tH(tc+ivec2(1,0)), 2.0, tH(tc-ivec2(0,1)) - tH(tc+ivec2(0,1))));
-        vXZ = position.xz; vWN = objectNormal; vH = hC;`)
+        vBump = hC - (tH(tc+ivec2(2,0)) + tH(tc-ivec2(2,0)) + tH(tc+ivec2(0,2)) + tH(tc-ivec2(0,2)))*0.25;
+        vXZ = at; vWN = objectNormal; vH = hC;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, hC, position.z);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         ${TERR_FETCH}
-        uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; const int uBiome = BIOME; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH;
+        uniform sampler2D uNoise, uRoad, uLamp, uDetail; uniform float uWater, uNight; const int uBiome = BIOME; uniform vec3 uWind, uSun; varying vec2 vXZ; varying vec3 vWN; varying float vH, vBump;
         float gPave = 0.0, gWetR = 0.0, gDirt = 0.0, gSand = 0.0, gInk = 0.0, gRough = 0.94, gRock = 0.0; vec2 gFacet = vec2(0.0); vec3 gLampC = vec3(0.0), gInkT = vec3(0.3,0.32,0.4);
         vec3 sandRip(vec2 p){ vec2 wd = normalize(uWind.xz + 1e-4); float ph = dot(p, wd)*2.4 + texture2D(uNoise, p*0.02).r*9.0, s = 0.5 + 0.5*sin(ph);
           return vec3(pow(s, 1.6), wd*(1.92*pow(max(s, 1e-3), 0.6)*cos(ph))); }
@@ -200,8 +201,7 @@ export function terrainMaterial(noise: THREE.Texture, tex: THREE.DataTexture, wa
             col = mix(col, col*gInkT, gInk*0.7*(1.0 - smoothstep(0.25, 0.8, fwd))*(1.0 - wet));
             col *= (1.0 + (texture2D(uNoise, vXZ * 1.7).g - 0.5) * 0.07 * dt); }
           if (uBiome != 1) col = mix(col, mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.68) * 0.94, smoothstep(-0.03, 0.01, col.g - col.r) * smoothstep(1.3, 1.6, col.g / max(col.b, 0.001)));
-          float avg = (terr(vXZ + vec2(2.0, 0.0)).r + terr(vXZ - vec2(2.0, 0.0)).r + terr(vXZ + vec2(0.0, 2.0)).r + terr(vXZ - vec2(0.0, 2.0)).r) * 0.25;
-          diffuseColor.rgb = col * clamp(1.0 + (T.r - avg)*(uBiome == 2 ? 0.4 : 0.6)*(1.0 - gPave*0.7)*smoothstep(uWater, uWater+1.5, vH), 0.55, 1.35);
+          diffuseColor.rgb = col * clamp(1.0 + vBump*(uBiome == 2 ? 0.4 : 0.6)*(1.0 - gPave*0.7)*smoothstep(uWater, uWater+1.5, vH), 0.55, 1.35);
           gPave *= 1.0 - sc;
           gRough = mix(gRough, 0.72, gRock);
           gRough = mix(gRough, 0.38, wet*(1.0 - gRock)*(1.0 - gPave)*smoothstep(uWater+0.55, uWater+0.2, vH));
@@ -227,7 +227,7 @@ export function terrainDepthMaterial(tex: THREE.DataTexture, size: number) {
   m.onBeforeCompile = (s) => {
     s.uniforms.uTerrain = { value: tex }; s.uniforms.uMax = { value: size };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERR_FETCH}`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, tH(ivec2(position.xz + 0.5)), position.z);');
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, tH(ivec2(position.xz + modelMatrix[3].xz + 0.5)), position.z);');
   };
   return m;
 }

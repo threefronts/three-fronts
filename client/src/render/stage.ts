@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SHARED } from './materials';
+import { binLights, CloudMap } from './fog';
 import { cloneBalance, type Balance } from '../sim/config';
 import { daylight } from '../sim/daycycle';
 import { LOOKS, LUT_GLSL, makeLut } from './lut';
@@ -90,41 +91,56 @@ const GradeShader = {
 
 export const FX_LAYER = 1;
 export const SOFT = { tDepth: { value: null as THREE.Texture | null }, uSoftRes: { value: new THREE.Vector2(1, 1) }, uDepthR: { value: 1499 } };
+// the FX pass has no depth buffer, because it reads the scene depth as a texture
+export const occluded = (fs: string) => `uniform sampler2D tDepth; ${fs.replace('void main(){', 'void main(){ if (gl_FragCoord.z > texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r) discard;')}`;
 const FSQ_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 class ScenePass {
-  depth = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, format: THREE.RGFormat, depthBuffer: false });
-  private copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, tC: { value: null } }, vertexShader: FSQ_VS, fragmentShader: 'uniform sampler2D tD, tC; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).x, texture2D(tC, vUv).a, 0.0, 1.0); }', depthTest: false, depthWrite: false }));
-  ink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { tD: { value: this.depth.texture }, uDepthR: SOFT.uDepthR, uPx: { value: new THREE.Vector2() }, uInk: { value: 0.85 }, uK: { value: 1 } }, vertexShader: FSQ_VS,
-    fragmentShader: `uniform sampler2D tD; uniform float uDepthR, uInk, uK; uniform vec2 uPx; varying vec2 vUv;
-      float dz(vec2 uv){ return texture2D(tD, uv).x * uDepthR; }
-      void main(){ float c0 = dz(vUv), e = 0.0;
+  // resolved scene colour without depth: effects are soft-edged, so drawing them multisampled only cost a second load, store and resolve of the big target
+  private fx = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  private inkMap = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
+  private edges = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { tD: SOFT.tDepth, tC: { value: null }, uDepthR: SOFT.uDepthR, uPx: { value: 1 }, uInk: { value: 0.85 }, uK: { value: 1 } }, vertexShader: FSQ_VS,
+    fragmentShader: `uniform sampler2D tD, tC; uniform float uDepthR, uInk, uK, uPx;
+      ivec2 at, last;
+      float dz(ivec2 o){ return texelFetch(tD, clamp(at + o, ivec2(0), last), 0).x * uDepthR; }
+      // depth textures cannot be filtered, so blend the two texels around a fractional offset here
+      vec4 ring(float r){ int i = int(r); vec2 k = vec2(1.0 - fract(r), fract(r)); ivec4 o = ivec4(i, i + 1, 0, 0);
+        return vec4(dot(vec2(dz(-o.xz), dz(-o.yz)), k), dot(vec2(dz(o.xz), dz(o.yz)), k), dot(vec2(dz(o.zx), dz(o.zy)), k), dot(vec2(dz(-o.zx), dz(-o.zy)), k)); }
+      void main(){ at = ivec2(gl_FragCoord.xy); last = textureSize(tD, 0) - 1; float c0 = dz(ivec2(0)), e = 0.0;
         if (c0 < uDepthR * 0.999) {
-          vec4 d1 = vec4(dz(vUv - vec2(uPx.x, 0.0)), dz(vUv + vec2(uPx.x, 0.0)), dz(vUv + vec2(0.0, uPx.y)), dz(vUv - vec2(0.0, uPx.y))) - c0;
-          vec4 d2 = vec4(dz(vUv - vec2(uPx.x * 2.0, 0.0)), dz(vUv + vec2(uPx.x * 2.0, 0.0)), dz(vUv + vec2(0.0, uPx.y * 2.0)), dz(vUv - vec2(0.0, uPx.y * 2.0))) - c0;
+          vec4 d1 = ring(uPx) - c0, d2 = ring(uPx * 2.0) - c0;
           // only the nearer side of a depth step gets ink: abs() also inked the pixels around sub-pixel parts (cables, antennas), stamping the 4-tap kernel as black crosses
           float sil = max(max(d1.x, d1.y), max(d1.z, d1.w)) / uK, sil2 = max(max(d2.x, d2.y), max(d2.z, d2.w)) / uK;
           float crease = min(min(d1.x, d1.y), min(d1.z, d1.w)) < -0.35 * uK ? 0.0 : abs(dot(d1, vec4(1.0))) / uK;
-          float w = texture2D(tD, vUv).y;
+          float w = texelFetch(tC, at, 0).a;
           e = max(max(smoothstep(0.35, 1.0, sil), smoothstep(0.2, 0.5, crease) * 0.6), smoothstep(1.5, 3.5, sil2)) * uInk * inversesqrt(uK) * (w < 0.99 ? w / uK : 1.0); }
-        if (e < 0.004) discard;
-        gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }`,
+        gl_FragColor = vec4(e, 0.0, 0.0, 1.0); }`, depthTest: false, depthWrite: false,
+  }));
+  ink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { tInk: { value: this.inkMap.texture } }, vertexShader: FSQ_VS,
+    fragmentShader: 'uniform sampler2D tInk; varying vec2 vUv; void main(){ float e = texture2D(tInk, vUv).r; if (e < 0.004) discard; gl_FragColor = vec4(vec3(0.035, 0.03, 0.028) * e, e); }',
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }));
   inkPx = 1;
   constructor(private scene: THREE.Scene, private camera: THREE.Camera) { this.ink.frustumCulled = false; this.ink.renderOrder = -1e6; this.ink.layers.set(FX_LAYER); }
-  setSize(w: number, h: number) { this.depth.setSize(w, h); SOFT.uSoftRes.value.set(w, h); (this.ink.material as THREE.ShaderMaterial).uniforms.uPx.value.set(this.inkPx / w, this.inkPx / h); }
+  get edgeUniforms() { return (this.edges.material as THREE.ShaderMaterial).uniforms; }
+  setSize(r: THREE.WebGLRenderer, read: THREE.WebGLRenderTarget, w: number, h: number) {
+    this.inkMap.setSize(w, h); this.fx.setSize(w, h); this.fx.textures[0] = read.texture; SOFT.uSoftRes.value.set(w, h); this.edgeUniforms.uPx.value = this.inkPx;
+    // both targets allocate the shared texture when set up: do it now, not between the scene and the effects
+    r.initRenderTarget(read); r.initRenderTarget(this.fx);
+  }
   render(r: THREE.WebGLRenderer, read: THREE.WebGLRenderTarget) {
     const cam = this.camera, ac = r.autoClear, bg = this.scene.background;
     if (this.ink.parent !== this.scene) this.scene.add(this.ink);
     r.setRenderTarget(read); r.autoClear = true; cam.layers.set(0); r.render(this.scene, cam); r.autoClear = false;
-    const cu = (this.copy.material as THREE.ShaderMaterial).uniforms; cu.tD.value = read.depthTexture; cu.tC.value = read.texture; r.setRenderTarget(this.depth); this.copy.render(r);
-    r.setRenderTarget(read);
+    const gl = r.getContext() as WebGL2RenderingContext; if (read.samples) gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    SOFT.tDepth.value = read.depthTexture; this.edgeUniforms.tC.value = read.texture; r.setRenderTarget(this.inkMap); this.edges.render(r);
+    r.setRenderTarget(this.fx);
     const mu = this.scene.matrixWorldAutoUpdate; this.scene.matrixWorldAutoUpdate = false;
-    SOFT.tDepth.value = this.depth.texture; this.scene.background = null; cam.layers.set(FX_LAYER); r.render(this.scene, cam);
+    this.scene.background = null; cam.layers.set(FX_LAYER); r.render(this.scene, cam);
     cam.layers.set(0); this.scene.background = bg; r.autoClear = ac; this.scene.matrixWorldAutoUpdate = mu;
   }
-  dispose() { this.depth.dispose(); this.copy.dispose(); this.ink.removeFromParent(); this.ink.geometry.dispose(); (this.ink.material as THREE.Material).dispose(); }
+  dispose() { this.inkMap.dispose(); this.fx.dispose(); this.edges.material.dispose(); this.edges.dispose(); this.ink.removeFromParent(); this.ink.geometry.dispose(); (this.ink.material as THREE.Material).dispose(); }
 }
 
 const C_SUN = new THREE.Color(0xffe4bf), C_DAWN = new THREE.Color(0xff8a42), C_MOON = new THREE.Color(0xc8d4ff);
@@ -142,6 +158,7 @@ function shadowTarget(size: number) {
 type TrimAttr = THREE.BufferAttribute & { trimF?: number; trimN?: number };
 
 export class Stage {
+  private clouds = new CloudMap();
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene();
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500);
   sun = new THREE.DirectionalLight(0xffe2b8, 3.4); hemi = new THREE.HemisphereLight(0xa9c4e8, 0x3a3026, 1.1);
@@ -175,6 +192,8 @@ export class Stage {
 
   constructor(public canvas: HTMLCanvasElement, private readonly gfx: () => Gfx) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+    // reading the logs blocks until the shader has compiled, a visible hitch when a material first appears mid-battle
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = new THREE.Color(0x6d8190); this.scene.fog = new THREE.FogExp2(0x9fb4c4, 0.0004);
@@ -275,12 +294,12 @@ export class Stage {
     const w = innerWidth, h = innerHeight; if (this.scenePass) this.scenePass.inkPx = 1.7 * this.ratio;
     this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
-    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); this.scenePass?.setSize(W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.ft.length = 0;
+    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); if (this.rt) this.scenePass?.setSize(this.renderer, this.rt, W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.ft.length = 0;
     if (this.grade) { const u = this.grade.uniforms; u.uRes.value.set(w * this.ratio, h * this.ratio); u.uInvR.value = 1 / this.ratio; u.uSharp.value = Math.min(0.5, Math.max(0, (devicePixelRatio / this.ratio - 1) * 0.9)); }
   }
 
   updateCamera(dt: number, groundY: number) {
-    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10); if (this.scenePass) (this.scenePass.ink.material as THREE.ShaderMaterial).uniforms.uK.value = Math.max(1, this.zoom / 60); if (this.grade) { const k = Math.min(1, Math.max(0, (this.zoom - 26) / 54)); this.grade.uniforms.uTilt.value = this.tiltBase * (0.2 + 0.8 * k * k * (3 - 2 * k)); }
+    this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8); this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 10); if (this.scenePass) this.scenePass.edgeUniforms.uK.value = Math.max(1, this.zoom / 60); if (this.grade) { const k = Math.min(1, Math.max(0, (this.zoom - 26) / 54)); this.grade.uniforms.uTilt.value = this.tiltBase * (0.2 + 0.8 * k * k * (3 - 2 * k)); }
     const w = innerWidth, h = innerHeight, asp = w / h, vh = this.zoom;
     const cam = this.camera; cam.left = -vh * asp / 2; cam.right = vh * asp / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
     const cp = Math.cos(this.pitch), d = 500, s = this.shake;
@@ -338,7 +357,7 @@ export class Stage {
     if (this.renderer.shadowMap.needsUpdate) this.shadowDirty = false;
     const r = this.renderer, rt = this.rt, g = this.grade;
     if (!rt || !g || !this.scenePass || !this.gradeQ) { r.render(this.scene, this.camera); return; }
-    this.trimUploads(); this.scenePass.render(r, rt);
+    this.trimUploads(); binLights(); this.clouds.render(r); this.scenePass.render(r, rt);
     const bl = !!this.bloom?.enabled; if (bl) this.bloom!.render(r, rt, rt, 0, false);
     this.updateHeat(g, performance.now() / 1000); g.uniforms.tDiffuse.value = rt.texture; g.uniforms.tBloom.value = bl ? this.bloom!.renderTargetsHorizontal[0].texture : null; g.uniforms.uBloom.value = bl ? 1 : 0;
     r.setRenderTarget(null); this.gradeQ.render(r);
