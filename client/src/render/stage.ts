@@ -12,7 +12,9 @@ export interface Gfx { aa: string; shadow: string; bloom: string; scale: string;
 
 const CEL = 'float celBand(float x){ return 0.5*smoothstep(0.0, 0.07, x) + 0.5*smoothstep(0.42, 0.5, x); }\n';
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );';
-THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\(([^;]*?)\) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? smoothstep( 0.35, 0.65, getShadow($1) ) : 1.0;');
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\(([^;]*?)\) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? smoothstep( 0.35, 0.65, getShadow($1) ) : 1.0;')
+  // since r188 the hemisphere light also reflects on every standard material, which washes out the colours
+  .replace('getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness )', 'vec3( 0.0 )');
 // one hardware-filtered tap instead of five noise-rotated ones: the cel smoothstep above turned that per-pixel noise into crawling dithered shadow edges, and it was the costliest part of most fragments
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/g, 'shadow = texture( shadowMap, shadowCoord.xyz );');
 // instanced meshes are never frustum culled (instances span the map), so drop off-screen instances before skinning and lighting run; it also culls against the shadow camera in the shadow pass
@@ -292,9 +294,10 @@ export class Stage {
 
   resize() {
     const w = innerWidth, h = innerHeight; if (this.scenePass) this.scenePass.inkPx = 1.7 * this.ratio;
-    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
-    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio); this.rt?.setSize(W, H); if (this.rt) this.scenePass?.setSize(this.renderer, this.rt, W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.ft.length = 0;
+    const W = Math.floor(w * this.ratio), H = Math.floor(h * this.ratio);
+    // whole pixels instead of setPixelRatio: three floors the canvas but rounds the viewport, which blurs the image at fractional sizes
+    this.renderer.setSize(W, H, false); this.rt?.setSize(W, H); if (this.rt) this.scenePass?.setSize(this.renderer, this.rt, W, H); this.bloom?.setSize(Math.round(w * this.ratio / 2), Math.round(h * this.ratio / 2)); this.ft.length = 0;
     if (this.grade) { const u = this.grade.uniforms; u.uRes.value.set(w * this.ratio, h * this.ratio); u.uInvR.value = 1 / this.ratio; u.uSharp.value = Math.min(0.5, Math.max(0, (devicePixelRatio / this.ratio - 1) * 0.9)); }
   }
 
